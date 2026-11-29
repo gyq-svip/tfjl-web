@@ -13174,7 +13174,10 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                             } catch (e) {}
                         }
                         // 🟢 2026-11-04 皮肤可指定独立目录（幻精灵紫金铃铛/孔明灯在 jingling）
-                        const _skinRow = ((oh && oh.skins) || []).find(function (s) { return s.note === curSkin });
+                        // 🔴 2026-11-30 根因修复：这里原来写的是 curSkin，但本函数（旧版设置面板）里变量叫 currentSkin
+                        //    → 英雄带皮肤时 .find 回调一执行就抛 ReferenceError（被外层 catch 吞掉 → 画布隐藏），
+                        //    只有「没有皮肤数据」的英雄（冰鸟/火法…）因为回调不执行才侥幸有动图。用户看到的正是这个。
+                        const _skinRow = ((oh && oh.skins) || []).find(function (s) { return s.note === currentSkin });
                         let folder = (_skinRow && _skinRow.folder) || (oh && oh.spine) || '';
                         if (!folder) {
                             // 🔴 2026-11-30 名字没对上（融合名/短名/别名）→ 统一解析兜底，别再直接隐藏画布
