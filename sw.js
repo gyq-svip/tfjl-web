@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.556';
-const DEPLOY_TAG = 's20261130-0339';  // 网址条外层也加pointer-events:none：点网址任意处均可拖动浮窗
+const CACHE_VERSION = 's1.1.557';
+const DEPLOY_TAG = 's20261130-0342';  // 网址条加拖动转发兜底：mousedown/touchstart 转发给header，确保点网址能拖浮窗
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）

@@ -38499,6 +38499,26 @@ ${maSection}
         var dur = Math.min(26, Math.max(9, shift / 26 + 5));
         inner.style.animation = 'tfjlUrlSlide ' + dur.toFixed(1) + 's ease-in-out infinite';
     }
+    // 兜底：网址条若真的收到 mousedown/touchstart（pointer-events 失效时），
+    // 合成一个事件转发给父级 header，触发其 startPanelDrag 拖动逻辑（相当于点在标题栏上）。
+    function _bindDragForward(bar) {
+        function forward(e) {
+            var head = bar.parentElement;
+            if (!head) return;
+            // 避免重复：pointer-events:none 生效时本元素根本收不到事件，不会走到这里。
+            var Type = (e.type === 'touchstart') ? 'TouchEvent' : 'MouseEvent';
+            try {
+                var init = { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY,
+                    view: window };
+                var synthetic = (Type === 'TouchEvent' && e.touches && e.touches.length)
+                    ? new TouchEvent('touchstart', Object.assign(init, { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }))
+                    : new MouseEvent('mousedown', init);
+                head.dispatchEvent(synthetic);
+            } catch (err) {}
+        }
+        bar.addEventListener('mousedown', forward, { passive: true });
+        bar.addEventListener('touchstart', forward, { passive: true });
+    }
     function _makeBar(text) {
         var bar = document.createElement('span');
         bar.className = URL_CLS;
@@ -38510,8 +38530,10 @@ ${maSection}
         if (bar.firstElementChild) {
             try { bar.firstElementChild.setAttribute('unselectable', 'on'); } catch (e) {}
         }
-        // 🔴 不再拦截拖动事件：网址条 CSS pointer-events:none，鼠标直接穿透到标题栏，
-        //   点在网址上也能拖动浮窗（用户核心痛点）。禁止选中/复制全靠 CSS，无需 JS 拦截。
+        // 🔴 点网址也能拖动浮窗（用户核心痛点）：
+        //   CSS pointer-events:none 让事件穿透到 header（首选）；
+        //   个别 WebView 若仍把事件派到本元素，则主动转发 mousedown/touchstart 给父级 header 的拖动监听器兜底。
+        _bindDragForward(bar);
         return bar;
     }
     function _inject(head, text) {
@@ -38568,7 +38590,8 @@ ${maSection}
             clone.title = (clone.firstElementChild ? clone.firstElementChild.textContent : '') || _siteText();
             clone.setAttribute('unselectable', 'on');
             if (clone.firstElementChild) clone.firstElementChild.setAttribute('unselectable', 'on');
-            // CSS pointer-events:none 让鼠标穿透到标题栏 → 网址区域也能拖动窗口；不挂任何拦截监听。
+            // CSS pointer-events:none 穿透 + JS 转发兜底 → 点网址任意处都能拖动窗口。
+            _bindDragForward(clone);
             if (old.parentNode) old.parentNode.replaceChild(clone, old);
         }
     }
