@@ -3586,13 +3586,12 @@
     background: rgba(0, 0, 0, 0.38);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-    /* 可点选复制：不要继承标题栏的 user-select:none */
-    -webkit-user-select: text !important;
-    user-select: text !important;
-    cursor: pointer;
+    /* 不可选中、不可点复制：拖动窗口时不再误变成文字选择。
+       复制入口只保留软件标题栏那一个官方按钮。 */
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    cursor: default;
 }
-/* 选中态看得见：深色底上默认的选中色太暗 */
-.tfjl-site-url-in::selection { background: rgba(255, 214, 102, 0.55); color: #fff; }
 .tfjl-site-url:hover .tfjl-site-url-in {
     color: #fff;
     background: rgba(0, 0, 0, 0.48);

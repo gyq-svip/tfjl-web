@@ -36362,6 +36362,18 @@ ${maSection}
                 return d < 0 ? true : d >= daysThreshold;    // 无打卡记录也算久未活跃
             };
             const used = allUsed.filter(function(n){ return (!q || n.toLowerCase().indexOf(q) >= 0) && passesIdle(idleDaysOf(n)); });
+            // 排序方式：默认注册顺序 / 闲置最久优先（找僵尸号）/ 最近活跃优先 / 按昵称
+            const sortBy = (document.getElementById('nickSortBy') ? document.getElementById('nickSortBy').value : 'default');
+            if (sortBy === 'idleDesc' || sortBy === 'idleAsc') {
+                used.sort(function (a, b) {
+                    const ta = lastMap[a] || 0, tb = lastMap[b] || 0;
+                    // 从未活跃（无打卡记录）视为最久闲置
+                    const va = ta || -1, vb = tb || -1;
+                    return sortBy === 'idleDesc' ? va - vb : vb - va;
+                });
+            } else if (sortBy === 'name') {
+                used.sort(function (a, b) { return String(a).localeCompare(String(b), 'zh-CN'); });
+            }
             const cur = localStorage.getItem('TFJL_UserName');
             let filterLabel = '';
             if (idleFilter !== '0') {
@@ -38490,39 +38502,21 @@ ${maSection}
     function _makeBar(text) {
         var bar = document.createElement('span');
         bar.className = URL_CLS;
-        bar.title = text + '\n（点一下：选中并复制）';
+        // 只读展示：不再提示「点一下复制」；复制入口只保留软件标题栏的官方按钮。
+        bar.title = text;
         bar.innerHTML = '<span class="tfjl-site-url-in">' + _esc(text) + '</span>';
+        // 彻底禁止选中：拖动窗口时不再把网址变成选区（与阵容图库 #llSiteUrl 一致）。
+        try { bar.setAttribute('unselectable', 'on'); } catch (e) {}
+        if (bar.firstElementChild) {
+            try { bar.firstElementChild.setAttribute('unselectable', 'on'); } catch (e) {}
+        }
+        // 原有行为：阻止标题栏把网址当拖动柄/触发其它点击，但仍允许面板整体拖动。
         ['pointerdown', 'mousedown', 'touchstart'].forEach(function (k) {
             bar.addEventListener(k, function (ev) { ev.stopPropagation(); }, { passive: true });
         });
-        // 点一下：选中整串 + 顺手复制到剪贴板（剪贴板不可用时只选中，用户 Ctrl+C 即可）
-        bar.addEventListener('click', function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            var inner = bar.firstElementChild;
-            if (!inner) return;
-            var txt = inner.textContent || '';
-            try {
-                var sel = window.getSelection();
-                if (sel) {
-                    var r = document.createRange();
-                    r.selectNodeContents(inner);
-                    sel.removeAllRanges();
-                    sel.addRange(r);
-                }
-            } catch (e) {}
-            var done = function () {
-                try {
-                    if (typeof showToast === 'function') showToast('已复制：' + txt, 'success');
-                    else if (window.showToast) window.showToast('已复制：' + txt, 'success');
-                } catch (e) {}
-            };
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(txt).then(done).catch(function () {});
-                }
-            } catch (e2) {}
-        });
+        // 禁止选中（拖动时不再变蓝）；不再注册 click 复制 —— 复制只保留软件标题栏官方入口。
+        bar.addEventListener('selectstart', function (ev) { ev.preventDefault(); }, { passive: false });
+        bar.addEventListener('click', function (ev) { ev.stopPropagation(); }, { passive: true });
         return bar;
     }
     function _inject(head, text) {

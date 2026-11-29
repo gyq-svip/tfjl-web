@@ -2818,6 +2818,12 @@
                             <option value="180">≥180天未活跃</option>
                             <option value="never">从未活跃</option>
                         </select>
+                        <select id="nickSortBy" onchange="renderNickRegistry()" title="排序方式" style="padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.4);color:white;font-size:0.8rem;outline:none;max-width:150px;">
+                            <option value="default">默认顺序</option>
+                            <option value="idleDesc">闲置最久优先</option>
+                            <option value="idleAsc">最近活跃优先</option>
+                            <option value="name">按昵称排序</option>
+                        </select>
                         <button class="admin-btn" style="background:linear-gradient(135deg,#4caf50,#2e7d32);padding:8px 14px;font-size:0.8rem;white-space:nowrap;" onclick="adminAddUser()">➕ 新增</button>
                     </div>
                     <div style="color:rgba(255,255,255,0.5);font-size:0.72rem;margin-bottom:10px;">可在此 <strong style="color:#4ecdc4;">增 / 删 / 改 / 查</strong> 用户：搜索昵称过滤，「闲置筛选」按最后打卡时间找出久未上线的号（数据来自登录打卡，手动点「释放」才删，不会自动清理）。「改」同步需求墙署名；「删/释放」释放昵称可被他人重注册。</div>
