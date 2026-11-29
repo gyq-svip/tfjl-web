@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.554';
-const DEPLOY_TAG = 's20261130-0333';  // 网址条改与阵容图库一致：纯半透明白字、无底色、无悬浮
+const CACHE_VERSION = 's1.1.555';
+const DEPLOY_TAG = 's20261130-0337';  // 网址条 pointer-events:none 鼠标穿透：点网址也能拖动浮窗（用户核心痛点）
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）

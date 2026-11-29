@@ -38510,13 +38510,8 @@ ${maSection}
         if (bar.firstElementChild) {
             try { bar.firstElementChild.setAttribute('unselectable', 'on'); } catch (e) {}
         }
-        // 原有行为：阻止标题栏把网址当拖动柄/触发其它点击，但仍允许面板整体拖动。
-        ['pointerdown', 'mousedown', 'touchstart'].forEach(function (k) {
-            bar.addEventListener(k, function (ev) { ev.stopPropagation(); }, { passive: true });
-        });
-        // 禁止选中（拖动时不再变蓝）；不再注册 click 复制 —— 复制只保留软件标题栏官方入口。
-        bar.addEventListener('selectstart', function (ev) { ev.preventDefault(); }, { passive: false });
-        bar.addEventListener('click', function (ev) { ev.stopPropagation(); }, { passive: true });
+        // 🔴 不再拦截拖动事件：网址条 CSS pointer-events:none，鼠标直接穿透到标题栏，
+        //   点在网址上也能拖动浮窗（用户核心痛点）。禁止选中/复制全靠 CSS，无需 JS 拦截。
         return bar;
     }
     function _inject(head, text) {
@@ -38573,11 +38568,7 @@ ${maSection}
             clone.title = (clone.firstElementChild ? clone.firstElementChild.textContent : '') || _siteText();
             clone.setAttribute('unselectable', 'on');
             if (clone.firstElementChild) clone.firstElementChild.setAttribute('unselectable', 'on');
-            clone.addEventListener('selectstart', function (ev) { ev.preventDefault(); }, { passive: false });
-            clone.addEventListener('click', function (ev) { ev.stopPropagation(); }, { passive: true });
-            ['pointerdown', 'mousedown', 'touchstart'].forEach(function (k) {
-                clone.addEventListener(k, function (ev) { ev.stopPropagation(); }, { passive: true });
-            });
+            // CSS pointer-events:none 让鼠标穿透到标题栏 → 网址区域也能拖动窗口；不挂任何拦截监听。
             if (old.parentNode) old.parentNode.replaceChild(clone, old);
         }
     }

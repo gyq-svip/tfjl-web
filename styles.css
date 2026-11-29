@@ -3588,6 +3588,8 @@
     -webkit-user-select: none !important;
     user-select: none !important;
     cursor: default;
+    /* 🔴 鼠标事件直接穿透到标题栏：点在网址上也能拖动浮窗，且永远不会被选中/复制 */
+    pointer-events: none !important;
 }
 /* 鼠标悬浮无任何变化（对齐阵容图库：不给 hover 效果） */
 @media (max-width: 480px) {
