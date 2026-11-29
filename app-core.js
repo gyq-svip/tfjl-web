@@ -13123,7 +13123,17 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     try {
                         await ensureOfficialHeroes();
                         if (!csCanvas.isConnected) return;
-                        const oh = window.heroesOfficialMap && window.heroesOfficialMap[mainName];
+                        let oh = window.heroesOfficialMap && window.heroesOfficialMap[mainName];
+                        // 🔴 兜底：官方表异步加载失败/名字对不上时，直接从 data/heroes.json 按官方名查 spine 目录，
+                        //    避免「只有冰鸟等少数英雄有动态图、其他英雄没图」（用户反馈）。
+                        if (!oh) {
+                            try {
+                                const _b0 = location.pathname.endsWith('/') ? location.pathname : (location.pathname.lastIndexOf('/') >= 0 ? location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1) : '/');
+                                let _arr = window.__heroesRawArr;
+                                if (!_arr) { _arr = await (await fetch(_b0 + 'data/heroes.json?t=' + Date.now(), { cache: 'no-store' })).json(); window.__heroesRawArr = _arr; }
+                                if (Array.isArray(_arr)) oh = _arr.find(function (h) { return h && h.name === mainName; });
+                            } catch (e) {}
+                        }
                         // 🟢 2026-11-04 皮肤可指定独立目录（幻精灵紫金铃铛/孔明灯在 jingling）
                         const _skinRow = ((oh && oh.skins) || []).find(function (s) { return s.note === curSkin });
                         const folder = (_skinRow && _skinRow.folder) || (oh && oh.spine) || '';
@@ -35936,7 +35946,10 @@ ${maSection}
         (function () {
             // 这些不算遮挡层：工具条自己的折叠子面板（点开「卡组工具」时它本身可见，绝不能隐藏父容器）、登录门（由 mainContent.visible 管辖）
             const SKIP_IDS = { selSidePanel: 1, passwordOverlay: 1 };
+            // 🔴 遮挡层识别：Modal/Overlay/Panel 后缀 + adminPage 前缀（全屏管理子页如 adminPageDiag/BossRed/WallBackup/WallGist，
+            //    它们不以那三种后缀结尾，曾导致「写操作诊断页等页面仍显示全队合计/卡组工具」）。
             const LAYER_SUFFIX = /(Modal|Overlay|Panel)$/;
+            const LAYER_ID = function (id) { return LAYER_SUFFIX.test(id) || /^adminPage/.test(id); };
             function _isLayerVisible(el) {
                 try {
                     return window.getComputedStyle(el).display !== 'none';
@@ -35964,7 +35977,7 @@ ${maSection}
                     for (let i = 0; i < kids.length; i++) {
                         const el = kids[i];
                         const id = el.id || '';
-                        if (SKIP_IDS[id] || !LAYER_SUFFIX.test(id)) continue;
+                        if (SKIP_IDS[id] || !LAYER_ID(id)) continue;
                         if (_isLayerVisible(el)) { covered = true; break; }
                     }
                 }
