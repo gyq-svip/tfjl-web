@@ -38563,6 +38563,24 @@ ${maSection}
         var bars = document.querySelectorAll('.' + URL_CLS);
         for (var j = 0; j < bars.length; j++) { if (bars[j]._fitW === undefined) _fitBar(bars[j]); }
     }
+    // 🔴 自愈：旧版 JS 创建的网址条带 click 复制监听 + data-tfjl-site=1 标记，新版 _scan 会跳过它们。
+    //    cloneNode 替换可彻底移除挂在元素上的旧监听器，保证「点开/刷新后都能复制」问题根治。
+    function _healBars() {
+        var bars = document.querySelectorAll('.' + URL_CLS);
+        for (var i = 0; i < bars.length; i++) {
+            var old = bars[i];
+            var clone = old.cloneNode(true);          // cloneNode 不复制 addEventListener 的监听器
+            clone.title = (clone.firstElementChild ? clone.firstElementChild.textContent : '') || _siteText();
+            clone.setAttribute('unselectable', 'on');
+            if (clone.firstElementChild) clone.firstElementChild.setAttribute('unselectable', 'on');
+            clone.addEventListener('selectstart', function (ev) { ev.preventDefault(); }, { passive: false });
+            clone.addEventListener('click', function (ev) { ev.stopPropagation(); }, { passive: true });
+            ['pointerdown', 'mousedown', 'touchstart'].forEach(function (k) {
+                clone.addEventListener(k, function (ev) { ev.stopPropagation(); }, { passive: true });
+            });
+            if (old.parentNode) old.parentNode.replaceChild(clone, old);
+        }
+    }
     // 「窗口标题」公告变更后由 renderWindowTitle 调用：同步文本 + 补挂新面板
     window.__tfjlSyncPanelSiteUrl = function () {
         var text = _siteText();
@@ -38572,10 +38590,11 @@ ${maSection}
             if (!inner) continue;
             if (inner.textContent !== text) {
                 inner.textContent = text;
-                bar.title = text + '\n（点一下：选中并复制）';
+                bar.title = text;   // 不再提示「点一下复制」
                 _fitBar(bar);
             }
         }
+        _healBars();
         _scan();
     };
     // 兼容旧名（历史调用点若还在，不至于报错）
@@ -38583,8 +38602,9 @@ ${maSection}
 
     function _boot() {
         _scan();
-        [600, 1800, 4000, 8000].forEach(function (d) { setTimeout(_scan, d); });
-        setInterval(function () { if (!document.hidden) _scan(); }, 6000);
+        _healBars();
+        [600, 1800, 4000, 8000].forEach(function (d) { setTimeout(function () { _healBars(); _scan(); }, d); });
+        setInterval(function () { if (!document.hidden) { _healBars(); _scan(); } }, 6000);
         // 任何点击后补扫一次（面板基本都是点开的；capture 保证 stopPropagation 也拦不住）
         document.addEventListener('click', function () {
             clearTimeout(clickT);
