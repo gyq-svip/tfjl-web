@@ -10855,6 +10855,40 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             (arr || []).forEach(function (h) { if (h && h.name && !m[h.name]) m[h.name] = h; });
             return m;
         }
+        // 🔴 2026-11-30 统一 Spine 目录解析（卡牌设置「新版/旧版」两个面板共用）：
+        //    用户反馈「只有冰鸟有动态图，别的英雄没有」——实测 data/hero-spine 全量资源可播（6 个英雄探针全出图），
+        //    所以问题只可能在「按名字找目录」这一步：卡名是融合名/短名/别名时，
+        //    heroesOfficialMap[mainName] 与 heroes.json 都查不到 → folder 空 → 画布被隐藏。
+        //    这里做四级兜底：官方表精确 → heroes.json 精确 → 唯一子串 → spine 索引(hero 字段)模糊。
+        //    返回 { folder, model, pngs }，找不到返回 null。
+        window._spineResolve = function (heroName) {
+            if (!heroName) return null;
+            const idx = window.__heroSpineIndex || {};
+            const map = window.heroesOfficialMap || {};
+            const raw = window.__heroesRawArr || null;
+            let meta = map[heroName] || null;
+            if (!meta && Array.isArray(raw)) meta = raw.find(function (h) { return h && h.name === heroName; }) || null;
+            if (!meta) {
+                // 唯一子串（兼容「邪能火炮」↔「火炮」、「冰鸟·觉醒」↔「冰鸟」这类）
+                const hits = Object.keys(map).filter(function (k) { return k.indexOf(heroName) >= 0 || heroName.indexOf(k) >= 0; });
+                if (hits.length === 1) meta = map[hits[0]];
+            }
+            if (meta && meta.spine) {
+                return { folder: meta.spine, model: meta.spineModel || meta.spine, pngs: 0, meta: meta };
+            }
+            // 索引兜底：index.json 每个目录都带 hero 官方名
+            let key = idx[heroName] ? heroName : null;
+            if (!key) {
+                const ks = Object.keys(idx).filter(function (k) {
+                    const hn = (idx[k] && idx[k].hero) || '';
+                    return hn === heroName || (hn && (hn.indexOf(heroName) >= 0 || heroName.indexOf(hn) >= 0));
+                });
+                if (ks.length === 1) key = ks[0];
+            }
+            if (!key) return null;
+            const man = idx[key] || {};
+            return { folder: key, model: man.model || key, pngs: man.pngs || 0, meta: null };
+        };
         function _cacheRead(key, needArray) {
             try {
                 const o = JSON.parse(localStorage.getItem(key) || 'null');
@@ -12736,6 +12770,11 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         const _hits = Object.keys(_map).filter((k) => k.indexOf(mainName) >= 0)
                         if (_hits.length === 1) { mainName = _hits[0]; meta = _map[mainName] || null }
                     }
+                    // 🔴 2026-11-30 还没对上（融合名/皮肤短名/别名）→ 统一解析兜底，返回伪 meta 让动画照常播
+                    if (!meta) {
+                        const _sp = (typeof window._spineResolve === 'function') ? window._spineResolve(mainName) : null;
+                        if (_sp) meta = { spine: _sp.folder, spineModel: _sp.model, skins: [] };
+                    }
                     if (!card.isConnected) return
                     paintAll()
                     color = HD_COLOR[meta && meta.heroColor] || color
@@ -13136,7 +13175,15 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         }
                         // 🟢 2026-11-04 皮肤可指定独立目录（幻精灵紫金铃铛/孔明灯在 jingling）
                         const _skinRow = ((oh && oh.skins) || []).find(function (s) { return s.note === curSkin });
-                        const folder = (_skinRow && _skinRow.folder) || (oh && oh.spine) || '';
+                        let folder = (_skinRow && _skinRow.folder) || (oh && oh.spine) || '';
+                        if (!folder) {
+                            // 🔴 2026-11-30 名字没对上（融合名/短名/别名）→ 统一解析兜底，别再直接隐藏画布
+                            const _rr = (typeof window._spineResolve === 'function') ? window._spineResolve(mainName) : null;
+                            if (_rr) {
+                                folder = _rr.folder;
+                                if (!(oh && oh.spineModel) && !(_skinRow && _skinRow.model)) { oh = { spine: _rr.folder, spineModel: _rr.model, skins: [] }; }
+                            }
+                        }
                         if (!folder) { csStage.style.display = 'none'; return; }
                         if (!window.__heroSpineIndex) {
                             try {
@@ -35971,13 +36018,25 @@ ${maSection}
                     const bm = document.getElementById('backupMenu');
                     if (bm && bm.style.display && bm.style.display !== 'none') covered = true;
                 }
-                // ③ 任何遮挡浮层可见 → 隐藏（通用扫描，body 直属；管理子页都嵌在 adminPanelOverlay 内会被一并覆盖）
+                // ③ 任何遮挡浮层可见 → 隐藏（通用扫描，body 直属：聊天室/设置/阅读器等）
                 if (!covered) {
                     const kids = document.body.children;
                     for (let i = 0; i < kids.length; i++) {
                         const el = kids[i];
                         const id = el.id || '';
                         if (SKIP_IDS[id] || !LAYER_ID(id)) continue;
+                        if (_isLayerVisible(el)) { covered = true; break; }
+                    }
+                }
+                // ③-1 🔴 2026-11-30 修复「写操作诊断等管理子页仍显示全队合计/卡组工具」：
+                //    adminPanelOverlay → scrollableContent → mainContent 是**内嵌**的（不是 body 直属），
+                //    上面按 body.children 扫描永远看不到它们（所以 adminPage 前缀白加了）。
+                //    这里单独按 id 前缀全文档查：管理面板/任一管理子页可见即视为被遮挡。
+                if (!covered) {
+                    const adm = document.querySelectorAll('[id^="adminPage"], [id^="adminPanel"]');
+                    for (let i = 0; i < adm.length; i++) {
+                        const el = adm[i];
+                        if (SKIP_IDS[el.id]) continue;
                         if (_isLayerVisible(el)) { covered = true; break; }
                     }
                 }

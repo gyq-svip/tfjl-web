@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.559';
-const DEPLOY_TAG = 's20261130-0355';  // 悬浮工具条识别adminPage*全屏管理页；Spine动态图加heroes.json兜底
+const CACHE_VERSION = 's1.1.560';
+const DEPLOY_TAG = 's20261130-0415';  // 悬浮工具条:管理子页内嵌mainContent,改全文档按id前缀扫描;Spine:统一_spineResolve兜底名字解析
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
