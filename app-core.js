@@ -13144,6 +13144,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             box.appendChild(title);
 
             // 🔴 英雄 Spine 动画（与英雄图鉴同源资产 data/hero-spine/）：顶部播 idle，弹窗关闭即停
+            let csPlaySpine = null;   // 换皮肤后调用它按新模型重播
             if (window.spineHero && window.spineHero.play) {
                 const csStage = document.createElement('div');
                 csStage.style.cssText = 'position:relative;height:160px;margin:0 0 12px;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,rgba(20,26,50,0.6),rgba(13,27,42,0.6));border:1px solid rgba(79,155,255,0.25);';
@@ -13158,7 +13159,9 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     return _csOrigRemove();
                 };
                 // 异步起播：需要官方英雄数据（拿 spine 目录）+ 资产清单（确认已导出）
-                (async function () {
+                // 🔴 2026-11-30 抽成可重播函数：换皮肤后要立刻按新皮肤模型重播（原来只在开面板时播一次，
+                //    用户换肤后动画还是旧皮肤，必须关掉重开才变）。
+                csPlaySpine = async function () {
                     try {
                         await ensureOfficialHeroes();
                         if (!csCanvas.isConnected) return;
@@ -13203,7 +13206,8 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         const _pngs = _model ? ((man.modelPngs && man.modelPngs[_model]) || 0) : (man.pngs || 0);
                         window.spineHero.play(csCanvas, folder, window.spineHero.fitOptions(folder, _model, man, _pngs));
                     } catch (e) { csStage.style.display = 'none'; }
-                })();
+                };
+                csPlaySpine();
             }
 
             // 等级选择 + 当前等级属性（简洁文本）
@@ -13284,6 +13288,9 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 const sel = skin === currentSkin;
                 const b = createSkinThumb(cardName, skin, sel, async () => {
                     setSkinThumbSelected(skinWrap, skin);   // 🔴 2026-09-29 先亮选中态（瞬时反馈），再做后面的重刷新链
+                    // 🔴 2026-11-30 换肤即时切换动画模型（原来要关面板重开才变新皮肤）
+                    currentSkin = skin;
+                    try { if (csPlaySpine) csPlaySpine(); } catch (e0) {}
                     // 🔴 2026-10-07 皮肤属性是本地数据，先渲染让弹窗立刻有反应；重铺卡槽/刷新角标放后台（避免换肤要等图片加载）
                     _renderSkinAttrPanel(skin);
                     if (isProjectScope) { await setCardSkin(cardId, skin, handType); }
