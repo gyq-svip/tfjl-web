@@ -2126,10 +2126,11 @@
                             notepad.style.color = projColor;
                             const ed0 = getNotepadEditable();
                             if (ed0) ed0.style.color = projColor;
-                            // 逐字颜色标记回填：localStorage 丢失（缓存清理/换机）时从项目记录恢复，
-                            // 颜色随项目（IndexedDB + D盘备份）持久化，不再单点依赖 localStorage
+                            // 逐字颜色标记回填：项目记录才是权威（共享项目从云端带来颜色）。
+                            // 🔴 修复「共享项目在PC/手机没颜色」：旧逻辑 `!getNotebookMainMarks().length` 会在
+                            //    本机同名 key 有残留标记时拒绝导入云端颜色 → 显示丢色。改为无条件用项目 marks 覆盖。
                             try {
-                                if (!getNotebookMainMarks().length && Array.isArray(project.notepadMarks) && project.notepadMarks.length) {
+                                if (Array.isArray(project.notepadMarks) && project.notepadMarks.length) {
                                     persistNotebookMainMarks(project.notepadMarks);
                                 }
                             } catch (e) {}
@@ -3215,8 +3216,9 @@
                 notepad.style.color = projColor;
                 const ed0 = getNotepadEditable();
                 if (ed0) ed0.style.color = projColor;
+                // 同上一处：项目 marks 权威，共享项目颜色无条件回填（不再被本机残留标记挡住）
                 try {
-                    if (!getNotebookMainMarks().length && Array.isArray(projectData.notepadMarks) && projectData.notepadMarks.length) {
+                    if (Array.isArray(projectData.notepadMarks) && projectData.notepadMarks.length) {
                         persistNotebookMainMarks(projectData.notepadMarks);
                     }
                 } catch (e) {}
