@@ -36032,12 +36032,18 @@ ${maSection}
                 //    adminPanelOverlay → scrollableContent → mainContent 是**内嵌**的（不是 body 直属），
                 //    上面按 body.children 扫描永远看不到它们（所以 adminPage 前缀白加了）。
                 //    这里单独按 id 前缀全文档查：管理面板/任一管理子页可见即视为被遮挡。
+                //    ⚠️ 必须用 getClientRects() 判断「真的可见」——getComputedStyle 对 display:none 祖先里的
+                //    子元素仍返回 display:block，用它会把常驻隐藏的管理子页误判成可见 → 工具条永久消失。
                 if (!covered) {
                     const adm = document.querySelectorAll('[id^="adminPage"], [id^="adminPanel"]');
                     for (let i = 0; i < adm.length; i++) {
                         const el = adm[i];
                         if (SKIP_IDS[el.id]) continue;
-                        if (_isLayerVisible(el)) { covered = true; break; }
+                        let real = false;
+                        try {
+                            real = el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden';
+                        } catch (e) { real = false; }
+                        if (real) { covered = true; break; }
                     }
                 }
                 const want = covered ? 'none' : 'flex';
