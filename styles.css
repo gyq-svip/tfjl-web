@@ -3556,6 +3556,8 @@
     cursor: default;
     display: flex;
     align-items: center;
+    /* 整个网址条（含外层）鼠标事件穿透到标题栏：点网址任意处都能拖动浮窗 */
+    pointer-events: none !important;
 }
 /* 只有「装不下、正在滚」时才做两端淡出；静止时胶囊两端保持完整 */
 .tfjl-site-url.is-scroll {
