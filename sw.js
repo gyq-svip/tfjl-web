@@ -158,9 +158,11 @@ async function _pollLatestVersion() {
 // 在 WebView2 下易触发"缓存已删、新缓存未建好"的蓝屏卡死；且 app-picker.js 已改为纯点击更新。
 // ============================================================
 self.addEventListener('install', (event) => {
-    // 故意不调用 skipWaiting()，新 SW 安装后处于 waiting 状态，等用户点更新再激活
-    // 🔴 修复更新气泡滞后一个版本：原逻辑把 NEW_VERSION_READY 放在 activate（用户点更新之后）才发，
-    // 导致"有新版待更新"的提示永远在更新完成之后才弹。改为 install 完成时即通知现有页面，
+    // 🔴 2026-12-01 改为立即 skipWaiting：桌面端(exe)页面常驻托盘、从不导航，waiting SW 永远等不到激活时机，
+    //    用户每次重开看到的都是上一版缓存（时间戳永远慢一拍）。立即接管 + activate 里 clients.claim()，
+    //    配合页面侧「托盘/后台静默强刷、前台仅提示」的既有规则，前台不打断、下次打开必为新版。
+    self.skipWaiting();
+    // 故意保留通知逻辑：install 完成时即通知现有页面，
     // 且仅当存在已激活的旧 SW（self.registration.active）才提示，避免首次安装误弹。
     event.waitUntil(
         Promise.resolve().then(() => {
