@@ -856,8 +856,8 @@
             const probs = _wishParsePoolProb(p.poolProb);
             let html = '<div style="color:#4ecdc4;font-weight:600;margin-bottom:8px;font-size:0.85rem;">📊 ' + _oldNameEsc(tab.name) + ' · 参数</div>';
             html += '<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.78rem;line-height:1.7;color:rgba(255,255,255,0.8);">活动天数：<b style="color:#ffd700;">' + (p.days || 21) + ' 天</b><br>每天挑战/助战：<b style="color:#ffd700;">' + (p.dailyChallenge || 2) + ' / ' + (p.dailyHelp || 4) + '</b><br>许愿金箱：<b style="color:#ffd700;">' + (p.boxThreshold || 100) + ' 许愿值 / 次</b></div>';
-            html += '<div style="color:#4ecdc4;font-weight:600;margin-bottom:8px;font-size:0.85rem;">🎁 礼包（元 → 道具，含每日限购）</div>';
-            html += '<table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">礼包</th><th style="text-align:right;padding:4px;">金额</th><th style="text-align:right;padding:4px;">道具</th><th style="text-align:right;padding:4px;">每日限购</th></tr>';
+            html += '<div style="color:#4ecdc4;font-weight:600;margin-bottom:8px;font-size:0.85rem;">🎁 礼包（元 → 抽奖次数，含每日限购）</div>';
+            html += '<table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">礼包</th><th style="text-align:right;padding:4px;">金额</th><th style="text-align:right;padding:4px;">抽数</th><th style="text-align:right;padding:4px;">每日限购</th></tr>';
             packs.forEach(function (k) { html += '<tr><td style="padding:4px;">' + _oldNameEsc(k.name) + '</td><td style="text-align:right;padding:4px;">' + k.cost + '元</td><td style="text-align:right;padding:4px;">' + k.mat + '</td><td style="text-align:right;padding:4px;">' + (k.max ? k.max + '/天' : '不限') + '</td></tr>'; });
             html += '</table>';
             html += '<div style="color:#4ecdc4;font-weight:600;margin:12px 0 8px;font-size:0.85rem;">🎰 每天抽奖次数（按难度，助战不给抽奖道具）</div><table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">难度</th><th style="text-align:right;padding:4px;">每天抽奖次数</th></tr>';
@@ -887,22 +887,21 @@
             const tab = getActTab('wish');
             const p = (tab && tab.params) || {};
             const g = function (id, d) { const el = document.getElementById(id); return el ? (parseInt(el.value, 10) || 0) : d; };
-            const target = g('calcWishTargetInput', 0);
-            const owned = g('calcWishOwnedInput', 0);
+            const target = g('calcWishTargetInput', 0);        // 兑换道具数（Σ选中皮肤价格）
+            const owned = g('calcWishOwnedInput', 0);          // 已有兑换道具（个）
             const days = getWishRemainingDays() || (Number(p.days) || 21);
             const diffName = (document.getElementById('calcWishDiffSelect') || {}).value || '困难';
-            const drawsPer = _wishParseDiffDraw(p.diffDraw);          // 每次挑战的抽奖次数
+            const drawsPer = _wishParseDiffDraw(p.diffDraw);
             const perDraw = drawsPer[diffName] || 0;
-            const chal = g('calcWishChallengeInput', Number(p.dailyChallenge) || 2);  // 每天挑战次数(2)
-            const perDayDraw = chal * perDraw;                        // 每天抽奖次数 = 2 × 难度
-            const freeDraws = perDayDraw * days;                      // 活动期免费抽数
+            const chal = g('calcWishChallengeInput', Number(p.dailyChallenge) || 2);
+            const perDayDraw = chal * perDraw;                  // 每天抽数 = 挑战次数 × 难度
+            const freeDraws = perDayDraw * days;                // 活动期免费抽数
             const buyPass = !!(document.getElementById('calcWishBuyPass') && document.getElementById('calcWishBuyPass').checked);
             const passDraws = buyPass ? (Number(p.passDraw) || 88) : 0;
             const passCost = buyPass ? (Number(p.passPrice) || 98) : 0;
-            const pity = Number(p.pityDraw) || 100;                   // 保底：抽X次给1兑换道具
-            const exNeed = Number(p.exchangeNeed) || 5;               // 5道具换1皮肤
-            const drawCostItems = Number(p.drawCostItems) || 1;        // 每抽耗道具
-            const packs = _actParsePacks(p.packs);
+            const pity = Number(p.pityDraw) || 100;             // 100抽 = 1个兑换道具
+            const exNeed = Number(p.exchangeNeed) || 5;         // 5个道具 = 1皮肤
+            const packs = _actParsePacks(p.packs);              // 礼包 mat = 抽奖次数（不是皮肤道具！）
 
             const dsEl = document.getElementById('calcWishDrawShow');
             if (dsEl) dsEl.value = perDayDraw + ' 抽/天（' + chal + '×' + perDraw + '）';
@@ -911,61 +910,48 @@
             if (!box || !area) return;
             if (target <= 0) { alert('请先选择目标或输入目标道具数！'); return; }
 
-            // 方案A：商店直购
-            const needMat = Math.max(0, target - owned);
-            const best = _actOptimalPurchase(needMat, packs, days);
-
-            // 方案B：抽奖保底
-            const selCount = calcWishSelected.size || Math.max(1, Math.ceil(target / exNeed));
-            const needDraws = selCount * exNeed * pity;               // 保底总抽数（1件=5×100=500）
-            const availDraws = freeDraws + passDraws + owned;         // 已有道具可抵抽(1:1)
+            // 目标道具数 → 保底需要抽数
+            const needDraws = target * pity;
+            const ownedDraws = owned * pity;                    // 已有道具折抽
+            const availDraws = freeDraws + passDraws + ownedDraws;
             const leftDraws = Math.max(0, needDraws - availDraws);
-            const leftItems = leftDraws * drawCostItems;
-            const drawBest = _actOptimalPurchase(leftItems, packs, days);
-            const drawTotalCost = passCost + (drawBest.cost || 0);
+            const best = _actOptimalPurchase(leftDraws, packs, days);   // 差额抽数 → 买礼包
+            const totalCost = passCost + (best.cost || 0);
 
-            // 期望（直接抽出皮肤）
+            // 期望：直接抽出皮肤（每件 100/出率 抽）
             const probs = _wishParsePoolProb(p.poolProb);
             let expDraws = 0, probList = [];
             calcWishSelected.forEach(function (n) { const pr = probs[n]; if (pr > 0) { expDraws += Math.ceil(100 / pr); probList.push(n); } });
             const expLeft = Math.max(0, expDraws - availDraws);
-            const expBest = _actOptimalPurchase(expLeft * drawCostItems, packs, days);
+            const expBest = _actOptimalPurchase(expLeft, packs, days);
             const expCost = passCost + (expBest.cost || 0);
 
             let html = '<div style="font-size:0.82rem;line-height:1.9;color:rgba(255,255,255,0.85);">';
-            html += '🎯 已选 <b style="color:#ffd700;">' + selCount + '</b> 件，合计 <b>' + target + '</b> 枚；已有 <b>' + owned + '</b> 枚<br>';
+            html += '🎯 目标：<b style="color:#ffd700;">' + target + '</b> 个兑换道具（' + exNeed + ' 个换 1 皮肤）→ 保底需 <b style="color:#4ecdc4;">' + needDraws + '</b> 抽<br>';
             html += '⚔️ 难度「' + diffName + '」：每天 ' + chal + ' 次 × ' + perDraw + ' = <b style="color:#4ecdc4;">' + perDayDraw + '</b> 抽，' + days + ' 天共 <b style="color:#4ecdc4;">' + freeDraws + '</b> 抽';
-            if (buyPass) html += '；通行证 +<b style="color:#ffd700;">' + passDraws + '</b> 抽（' + passCost + '元）';
-            html += '</div>';
-
-            html += '<div style="margin:12px 0;padding:10px;background:rgba(76,175,80,0.12);border-radius:8px;border:1px solid rgba(76,175,80,0.3);">';
-            html += '<div style="color:#4caf50;font-weight:bold;margin-bottom:6px;">💰 方案A · 商店直购（最稳）</div>';
-            html += '<div style="font-size:0.8rem;color:rgba(255,255,255,0.8);">还差 ' + needMat + ' 枚，按礼包每日限购最优组合</div>';
-            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;margin-top:4px;">' + (needMat <= 0 ? '0 元（已够）' : (best.cost || 0) + ' 元') + '</div>';
-            if (needMat > 0 && best.plan && Object.keys(best.plan).length) {
-                html += '<div style="margin-top:6px;font-size:0.78rem;color:rgba(255,255,255,0.75);">';
-                Object.keys(best.plan).forEach(function (nm) { html += nm + ' ×' + best.plan[nm] + '　'; });
-                html += '</div>';
-            }
+            if (buyPass) html += '<br>🎫 通行证 +<b style="color:#ffd700;">' + passDraws + '</b> 抽（' + passCost + ' 元，每期限 ' + (p.passLimit || 1) + ' 次）';
+            if (owned > 0) html += '<br>📦 已有 ' + owned + ' 个道具 = ' + ownedDraws + ' 抽';
             html += '</div>';
 
             html += '<div style="margin:12px 0;padding:10px;background:rgba(255,152,0,0.12);border-radius:8px;border:1px solid rgba(255,152,0,0.3);">';
-            html += '<div style="color:#ff9800;font-weight:bold;margin-bottom:6px;">🎰 方案B · 抽奖保底（100抽=1道具，5道具=1皮肤）</div>';
-            html += '<div style="font-size:0.8rem;color:rgba(255,255,255,0.8);">' + selCount + ' 件保底需 <b>' + needDraws + '</b> 抽；免费+通行证+已有共 <b>' + Math.min(availDraws, needDraws) + '</b> 抽，还差 <b style="color:#ff6b6b;">' + leftDraws + '</b> 抽</div>';
-            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;margin-top:4px;">保底花费：' + drawTotalCost + ' 元</div>';
-            if (leftDraws > 0 && drawBest.plan && Object.keys(drawBest.plan).length) {
-                html += '<div style="margin-top:4px;font-size:0.78rem;color:rgba(255,255,255,0.7);">补抽买礼包：';
-                Object.keys(drawBest.plan).forEach(function (nm) { html += nm + ' ×' + drawBest.plan[nm] + '　'; });
+            html += '<div style="color:#ff9800;font-weight:bold;margin-bottom:6px;">🎰 抽奖保底（100抽=1道具，' + exNeed + '道具=1皮肤）</div>';
+            html += '<div style="font-size:0.8rem;color:rgba(255,255,255,0.8);">可用抽数共 <b>' + Math.min(availDraws, needDraws) + '</b> / 需要 ' + needDraws + ' 抽，还差 <b style="color:#ff6b6b;">' + leftDraws + '</b> 抽</div>';
+            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;margin-top:6px;">保底总花费：' + totalCost + ' 元</div>';
+            if (leftDraws > 0 && best.plan && Object.keys(best.plan).length) {
+                html += '<div style="margin-top:4px;font-size:0.78rem;color:rgba(255,255,255,0.7);">补抽买礼包（元→抽数）：';
+                Object.keys(best.plan).forEach(function (nm) { html += nm + ' ×' + best.plan[nm] + '　'; });
                 html += '</div>';
+            } else if (leftDraws <= 0) {
+                html += '<div style="margin-top:4px;font-size:0.78rem;color:#4caf50;">免费抽数已够，不用额外买礼包</div>';
             }
             if (buyPass) html += '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-top:2px;">含通行证 ' + passCost + ' 元</div>';
             if (probList.length) {
                 html += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);font-size:0.78rem;color:rgba(255,255,255,0.75);">'
-                    + '💡 若算直接抽出（出率 ' + probList.map(function (n) { return n + ' ' + probs[n] + '%'; }).join('、') + '）：期望 ' + expDraws + ' 抽 → 期望花费 <b style="color:#ffd700;">' + expCost + ' 元</b>（运气好更少）</div>';
+                    + '💡 若按出率直接抽出（' + probList.map(function (n) { return n + ' ' + probs[n] + '%'; }).join('、') + '）：期望 ' + expDraws + ' 抽 → 期望花费 <b style="color:#ffd700;">' + expCost + ' 元</b>（运气好更少）</div>';
             }
             html += '</div>';
 
-            html += '<div style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:0.72rem;">限购已按「每天限购 × 剩余天数」封顶；通行证每期限 ' + (p.passLimit || 1) + ' 次</div>';
+            html += '<div style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:0.72rem;">礼包给的是「抽奖次数」；限购按「每天限购 × 剩余天数」封顶</div>';
             box.innerHTML = html;
             area.style.display = 'block';
         };
