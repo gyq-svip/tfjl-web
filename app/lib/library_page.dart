@@ -33,6 +33,10 @@ class _LibraryPageState extends State<LibraryPage> {
   /// 航海搜索：多关键词（空格/逗号分隔）AND，对齐 PC 版 lineup-library.js
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQ = '';
+  /// 🏆 活动阵容云端覆盖（管理员在网页「活动阵容」页保存到 Gist activity_lineup.json）
+  List<Map<String, dynamic>> _actCloud = [];
+  String _actTitle = '';
+  static const _actCacheKey = 'library_activity_cache';
 
   @override
   void initState() {
@@ -67,6 +71,19 @@ class _LibraryPageState extends State<LibraryPage> {
       } catch (_) {}
     }
     _loadFeatured();
+    // 活动阵容也从云端拉（缓存秒开）
+    final actCached = prefs.getString(_actCacheKey);
+    if (actCached != null && actCached.isNotEmpty) {
+      try {
+        final aj = jsonDecode(actCached) as Map<String, dynamic>;
+        final list = (aj['list'] as List?) ?? [];
+        if (list.isNotEmpty) {
+          _actCloud = list.cast<Map<String, dynamic>>();
+          _actTitle = (aj['title'] ?? '').toString();
+        }
+      } catch (_) {}
+    }
+    _loadActivity();
   }
 
   static String _fmtTime(int ms) {
@@ -102,18 +119,40 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   /// 两路并行读取 featured_lineups.json，先成功者胜（20s 封顶，避免单路卡死拖满超时预算）
-  Future<String?> _raceRead(String gid) {
+  Future<String?> _raceRead(String gid, [String fileName = 'featured_lineups.json']) {
     final c = Completer<String?>();
     void win(String? v) {
       if (!c.isCompleted && v != null && v.isNotEmpty) c.complete(v);
     }
-    GistClient.readFileApiFirst(gid, 'featured_lineups.json').then(win).catchError((_) {});
-    GistClient.readFile(gid, 'featured_lineups.json').then(win).catchError((_) {});
-    GistClient.readFile(GistClient.masterGist, 'featured_lineups.json').then(win).catchError((_) {});
+    GistClient.readFileApiFirst(gid, fileName).then(win).catchError((_) {});
+    GistClient.readFile(gid, fileName).then(win).catchError((_) {});
+    GistClient.readFile(GistClient.masterGist, fileName).then(win).catchError((_) {});
     Future.delayed(const Duration(seconds: 20), () {
       if (!c.isCompleted) c.complete(null);
     });
     return c.future;
+  }
+
+  /// 🏆 活动阵容：优先云端 activity_lineup.json（管理员在网页「🏆 活动阵容」保存），失败用包内数据
+  Future<void> _loadActivity() async {
+    try {
+      const gid = 'eba2aa1c41025fd2ff5beecff2668c3f';
+      final txt = await _raceRead(gid, 'activity_lineup.json');
+      if (txt == null || txt.isEmpty) return;
+      final j = jsonDecode(txt) as Map<String, dynamic>;
+      final list = (j['list'] as List?) ?? [];
+      if (list.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_actCacheKey, txt);
+      if (mounted) {
+        setState(() {
+          _actCloud = list.cast<Map<String, dynamic>>();
+          _actTitle = (j['title'] ?? '').toString();
+        });
+      }
+    } catch (_) {
+      // 失败保留包内/缓存数据
+    }
   }
 
   Future<String?> httpGet(String url) async {
@@ -664,11 +703,15 @@ class _LibraryPageState extends State<LibraryPage> {
 
   // ------------------------------------------------------------ 🏆 活动
   Widget _activity() {
-    final act = (AppData.I.lineupLib?['activity'] as List?) ?? [];
+    final act = _actCloud.isNotEmpty
+        ? _actCloud
+        : (((AppData.I.lineupLib?['activity'] as List?) ?? []).cast<Map<String, dynamic>>());
+    final title = _actTitle.isNotEmpty ? _actTitle : '迷城每日轮转';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-          child: Text('🏆 迷城每日轮转 · 双人 A/B（${act.length} 天）', style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8)))),
-      for (var i = 0; i < act.length; i++) _activityCard(act[i] as Map<String, dynamic>, i),
+          child: Text('🏆 $title · 双人 A/B（${act.length} 天）${_actCloud.isNotEmpty ? '' : ' · 包内数据'}',
+              style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8)))),
+      for (var i = 0; i < act.length; i++) _activityCard(act[i], i),
     ]);
   }
 
