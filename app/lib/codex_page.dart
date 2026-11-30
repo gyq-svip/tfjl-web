@@ -1,0 +1,352 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+/// 英雄图鉴：英雄 / 皮肤 / 魔化 / 融合 的技能与属性详情
+/// 数据来自 assets/data/codex.json（由官方静态表包生成），卡图在 assets/codex/
+class CodexPage extends StatefulWidget {
+  const CodexPage({super.key});
+  @override
+  State<CodexPage> createState() => _CodexPageState();
+}
+
+class _CodexPageState extends State<CodexPage> {
+  List<Map<String, dynamic>> _all = [];
+  String _q = '';
+  String _tab = '全部';
+  bool _loading = true;
+  String _err = '';
+
+  static const _tabs = ['全部', '有皮肤', '有魔化', '有融合'];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await rootBundle.loadString('assets/data/codex.json');
+      final d = jsonDecode(s) as Map<String, dynamic>;
+      final list = (d['heroes'] as List).cast<Map<String, dynamic>>();
+      setState(() { _all = list; _loading = false; });
+    } catch (e) {
+      setState(() { _loading = false; _err = '$e'; });
+    }
+  }
+
+  List<Map<String, dynamic>> get _filtered {
+    var l = _all;
+    if (_tab == '有皮肤') l = l.where((h) => (h['skins'] as List?)?.isNotEmpty == true).toList();
+    if (_tab == '有魔化') l = l.where((h) => (h['wk'] as List?)?.isNotEmpty == true).toList();
+    if (_tab == '有融合') l = l.where((h) => (h['fu'] as List?)?.isNotEmpty == true).toList();
+    final q = _q.trim();
+    if (q.isNotEmpty) {
+      l = l.where((h) {
+        if ((h['n'] ?? '').toString().contains(q)) return true;
+        for (final s in (h['skins'] as List?) ?? []) {
+          if ((s['n'] ?? '').toString().contains(q)) return true;
+        }
+        return false;
+      }).toList();
+    }
+    return l;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B1220),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF132033),
+        title: Text('英雄图鉴 · ${_all.length}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A))),
+        iconTheme: const IconThemeData(color: Colors.white70),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _err.isNotEmpty
+              ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('图鉴数据加载失败\n$_err', style: const TextStyle(color: Colors.white54, fontSize: 12))))
+              : Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                    child: SizedBox(
+                      height: 36,
+                      child: TextField(
+                        style: const TextStyle(fontSize: 12, color: Colors.white),
+                        decoration: InputDecoration(
+                          hintText: '搜索英雄 / 皮肤名…',
+                          hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
+                          prefixIcon: const Icon(Icons.search, size: 18, color: Colors.white38),
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white.withAlpha(12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                        ),
+                        onChanged: (v) => setState(() => _q = v),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 34,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      children: [
+                        for (final t in _tabs)
+                          GestureDetector(
+                            onTap: () => setState(() => _tab = t),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: _tab == t ? const Color(0xFF4CAF50) : Colors.white.withAlpha(18),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+                                  color: _tab == t ? Colors.white : Colors.white60)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: GridView.builder(
+                      padding: const EdgeInsets.all(8),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3, mainAxisSpacing: 6, crossAxisSpacing: 6, childAspectRatio: 0.74),
+                      itemCount: _filtered.length,
+                      itemBuilder: (_, i) {
+                        final h = _filtered[i];
+                        return _heroCell(h);
+                      },
+                    ),
+                  ),
+                ]),
+    );
+  }
+
+  Widget _heroCell(Map<String, dynamic> h) {
+    final q = (h['q'] as num?)?.toInt() ?? 3;
+    return GestureDetector(
+      onTap: () => _openDetail(h),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF16233A),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _qualityColor(q).withAlpha(120), width: 1),
+        ),
+        child: Column(children: [
+          Expanded(child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            child: _cardImg(h['id'], fit: BoxFit.cover),
+          )),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: Text((h['n'] ?? '').toString(),
+                maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _cardImg(dynamic id, {BoxFit fit = BoxFit.contain}) {
+    return Image.asset(
+      'assets/codex/$id.png',
+      fit: fit,
+      errorBuilder: (_, __, ___) => Container(
+        color: const Color(0xFF1E2C44),
+        child: const Center(child: Icon(Icons.image_not_supported_outlined, size: 18, color: Colors.white24)),
+      ),
+    );
+  }
+
+  Color _qualityColor(int q) {
+    switch (q) {
+      case 1: return const Color(0xFF9E9E9E);
+      case 2: return const Color(0xFF64B5F6);
+      case 3: return const Color(0xFFBA68C8);
+      default: return const Color(0xFFFFD24A);
+    }
+  }
+
+  void _openDetail(Map<String, dynamic> h) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F1A2B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.9,
+        minChildSize: 0.4,
+        maxChildSize: 0.96,
+        builder: (ctx, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+          children: _detailChildren(h),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _detailChildren(Map<String, dynamic> h) {
+    final q = (h['q'] as num?)?.toInt() ?? 3;
+    final out = <Widget>[];
+
+    out.add(Row(children: [
+      Container(
+        width: 86, height: 86,
+        decoration: BoxDecoration(
+          color: const Color(0xFF16233A), borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _qualityColor(q).withAlpha(160)),
+        ),
+        child: _cardImg(h['id']),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text((h['n'] ?? '').toString(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A))),
+        const SizedBox(height: 4),
+        if ((h['pos'] ?? '').toString().isNotEmpty)
+          Text('定位：${h['pos']}', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, children: [
+          if ((h['skins'] as List?)?.isNotEmpty == true) _chip('皮肤 ${(h['skins'] as List).length}'),
+          if ((h['wk'] as List?)?.isNotEmpty == true) _chip('魔化'),
+          if ((h['fu'] as List?)?.isNotEmpty == true) _chip('融合'),
+        ]),
+      ])),
+    ]));
+
+    final sk = h['sk'] as Map<String, dynamic>?;
+    if (sk != null) {
+      out.add(_section('主动技能', [
+        _line((sk['n'] ?? '').toString(), size: 13, bold: true, color: const Color(0xFF4ECDC4)),
+        if ((sk['cd'] as num?) != null && (sk['cd'] as num) > 0)
+          _line('冷却 ${sk['cd']} 秒', size: 10.5, color: Colors.white38),
+        _line((sk['d'] ?? '').toString(), size: 11.5, color: Colors.white.withAlpha(210)),
+      ]));
+    }
+
+    final ip = (h['ip'] ?? '').toString();
+    final fp = (h['fp'] ?? '').toString();
+    if (ip.isNotEmpty || fp.isNotEmpty) {
+      out.add(_section('被动', [
+        if (ip.isNotEmpty) _line('初始被动：$ip', size: 11.5, color: Colors.white.withAlpha(215)),
+        if (fp.isNotEmpty) _line('满星被动：$fp', size: 11.5, color: Colors.white.withAlpha(215)),
+      ]));
+    }
+
+    final tl = (h['t'] as List?) ?? [];
+    if (tl.isNotEmpty) {
+      out.add(_section('等级天赋', [
+        for (final t in tl)
+          Padding(padding: const EdgeInsets.only(bottom: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 32, padding: const EdgeInsets.symmetric(vertical: 1),
+              decoration: BoxDecoration(color: const Color(0xFF4CAF50).withAlpha(40), borderRadius: BorderRadius.circular(4)),
+              child: Text('Lv${t['lv']}', textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF81C784))),
+            ),
+            const SizedBox(width: 6),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((t['n'] ?? '').toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+              if ((t['d'] ?? '').toString().isNotEmpty)
+                Text((t['d'] ?? '').toString(), style: const TextStyle(fontSize: 10.5, color: Colors.white54, height: 1.35)),
+            ])),
+          ])),
+      ]));
+    }
+
+    final skinsList = (h['skins'] as List?) ?? [];
+    if (skinsList.isNotEmpty) {
+      out.add(_section('皮肤（${skinsList.length}）', [
+        for (final s in skinsList)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: Colors.white.withAlpha(10), borderRadius: BorderRadius.circular(8)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 54, height: 54, child: _cardImg(s['img'])),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text((s['n'] ?? '').toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFE0E0E0))),
+                if ((s['hp'] as num?) != null && (s['hp'] as num) > 0)
+                  Text('加血 +${s['hp']}', style: const TextStyle(fontSize: 10, color: Color(0xFF81C784))),
+                if ((s['p'] ?? '').toString().isNotEmpty)
+                  Text((s['p'] ?? '').toString(), style: const TextStyle(fontSize: 10.5, color: Colors.white70, height: 1.35)),
+                if ((s['from'] ?? '').toString().isNotEmpty)
+                  Text('获取：${s['from']}', style: const TextStyle(fontSize: 9.5, color: Colors.white30)),
+              ])),
+            ]),
+          ),
+      ]));
+    }
+
+    final wk = (h['wk'] as List?) ?? [];
+    if (wk.isNotEmpty) {
+      out.add(_section('魔化', [
+        for (final w in wk)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: const Color(0xFF7B1FA2).withAlpha(30), borderRadius: BorderRadius.circular(8)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 48, height: 48, child: _cardImg(w['img'])),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text((w['n'] ?? '').toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFCE93D8))),
+                if ((w['d'] ?? '').toString().isNotEmpty)
+                  Text((w['d'] ?? '').toString(), style: const TextStyle(fontSize: 10.5, color: Colors.white70, height: 1.35)),
+              ])),
+            ]),
+          ),
+      ]));
+    }
+
+    final fu = (h['fu'] as List?) ?? [];
+    if (fu.isNotEmpty) {
+      out.add(_section('融合', [
+        for (final f in fu)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: const Color(0xFF00838F).withAlpha(30), borderRadius: BorderRadius.circular(8)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((f['n'] ?? '').toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF4DD0E1))),
+              Text('融合对象：${f['p']}', style: const TextStyle(fontSize: 10, color: Colors.white38)),
+              if ((f['d'] ?? '').toString().isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 2),
+                    child: Text((f['d'] ?? '').toString(), style: const TextStyle(fontSize: 10.5, color: Colors.white70, height: 1.35))),
+            ]),
+          ),
+      ]));
+    }
+
+    return out;
+  }
+
+  Widget _chip(String t) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(color: const Color(0xFF4ECDC4).withAlpha(30), borderRadius: BorderRadius.circular(4)),
+        child: Text(t, style: const TextStyle(fontSize: 9.5, color: Color(0xFF80DEEA))),
+      );
+
+  Widget _section(String title, List<Widget> children) => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white.withAlpha(8), borderRadius: BorderRadius.circular(10)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF4ECDC4))),
+          const SizedBox(height: 6),
+          ...children,
+        ]),
+      );
+
+  Widget _line(String t, {double size = 11, bool bold = false, Color color = Colors.white70}) => Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Text(t, style: TextStyle(fontSize: size, fontWeight: bold ? FontWeight.bold : FontWeight.normal, color: color, height: 1.4)),
+      );
+}

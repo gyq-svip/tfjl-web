@@ -15,6 +15,7 @@ import 'notepad_sheet.dart';
 import 'script_sheet.dart';
 import 'activity_calc.dart';
 import 'calc_sheet.dart';
+import 'codex_page.dart';
 import 'mobile_heartbeat.dart';
 import 'version_check.dart';
 import 'backup_transfer.dart';
@@ -1176,6 +1177,8 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
             child: Column(children: [
               tool('📚', '阵容图库', '精选 · 活动 7 天 A/B · 大航海 223 套', () { Navigator.push(context, MaterialPageRoute(builder: (_) => const LibraryPage())); },
                   accent: const Color(0xFF4ECDC4)),
+              tool('📖', '英雄图鉴', '英雄 · 皮肤 · 魔化 · 融合 技能与属性详情', () { Navigator.push(context, MaterialPageRoute(builder: (_) => const CodexPage())); },
+                  accent: const Color(0xFFFFD24A)),
               tool('📖', '使用说明', '上下卡 / 设置 / 卡池的用法', _showHelp, accent: const Color(0xFF7986CB)),
               tool('📝', '记事本', '当前阵容的笔记，随项目走、自动保存', () => setState(() { navTab = 0; notepadOverlayOpen = true; }),
                   accent: const Color(0xFF9BE9E0)),
