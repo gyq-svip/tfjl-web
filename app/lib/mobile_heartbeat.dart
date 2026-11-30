@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data_store.dart';
 import 'telemetry.dart';
+import 'desktop_stats_report.dart';
 
 /// 手机在线心跳 —— 上报到诊断 Gist（与桌面托盘同款），platform='mobile'。
 /// 网页诊断面板会显示 📱 手机在线（昵称·版本·平台）。
@@ -81,6 +82,13 @@ class MobileHeartbeat {
         await Telemetry.I.confirmFlush((tel['seq'] as num?)?.toInt() ?? 0);
       }
       debugPrint('[心跳] 手机在线上报 ${ok ? '成功' : '失败'} ($anonId)');
+      // 🔴 和 PC 端一样随心跳写统计：管理端「数据分析」读 counter.json、「登录打卡」读 login-log.json，
+      //    之前手机只写诊断 Gist，所以两个面板都看不到安卓/苹果 APP。
+      await DesktopStatsReport.I.report(
+        deviceId: anonId,
+        nick: nick,
+        os: Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : 'other'),
+      );
     } catch (e) {
       debugPrint('[心跳] 异常: $e');
     } finally {

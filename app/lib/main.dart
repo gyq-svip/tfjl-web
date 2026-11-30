@@ -25,6 +25,7 @@ import 'bg_setting.dart';
 import 'ui_alpha.dart';
 import 'share_import.dart';
 import 'telemetry.dart';
+import 'chat_page.dart';
 import 'dart:ui' show PlatformDispatcher;
 import 'package:file_picker/file_picker.dart';
 
@@ -88,7 +89,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
   bool layoutEditing = false;            // 默认锁定
   bool topBarAutoHide = false;           // 顶栏自动隐藏（可开关）
   bool topBarExpanded = true;            // 下拉行当前是否展开
-  int navTab = 0;                        // 底部 TAB：0主页 1工具 2设置
+  int navTab = 0;                        // 底部 TAB：0主页 1聊天 2工具 3设置
   bool poolSideMine = true;              // 悬浮卡池当前服务哪一侧
   bool poolOverlayOpen = false;          // 悬浮卡池是否显示
   bool notepadOverlayOpen = false;       // 悬浮记事本是否显示
@@ -653,7 +654,58 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
           );
         },
       ),
+      // 🗑 删除当前本地阵容（App 之前没有删除入口，只能新增不能删）
+      GestureDetector(
+        onTap: _deleteCurrentProject,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 5),
+          child: Icon(Icons.delete_outline, size: 17, color: Color(0xFFFF8A80)),
+        ),
+      ),
     ];
+  }
+
+  /// 删除当前本地阵容（含记事本/脚本/站位，本地库与上次选择一起更新）
+  Future<void> _deleteCurrentProject() async {
+    final name = proj?['name']?.toString() ?? '';
+    if (name.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A2E),
+        title: const Text('删除本地阵容', style: TextStyle(fontSize: 15, color: Color(0xFFFF8A80))),
+        content: Text('确定删除「$name」？\n卡组、记事本、脚本、站位会一起删除，不可恢复。',
+            style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD64B4B)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final lib = await ProjectLibrary.load();
+    lib.removeWhere((e) => (e as Map)['name']?.toString() == name);
+    // 删到最后一个：补一个空阵容，避免主界面没有项目可选
+    if (lib.isEmpty) {
+      lib.add({
+        'name': '新阵容',
+        'category': '默认',
+        'project': <String, dynamic>{'name': '新阵容', 'category': '默认', 'myHandCards': [], 'teammateHandCards': []},
+      });
+    }
+    await ProjectLibrary.save(lib);
+    lastLocalName = (lib.first as Map)['name']?.toString() ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('lastLocal', lastLocalName);
+    await _loadLocalCurrent();
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已删除「$name」')));
+    }
   }
 
   List<Widget> _shareSelectors({VoidCallback? onPicked}) {
@@ -900,8 +952,9 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
           else
             IndexedStack(index: navTab, children: [
               _homeBody(),   // 0 主页：画布 + 悬浮面板
-              _toolsPage(),  // 1 工具
-              _settingsPage(), // 2 设置
+              const ChatPage(), // 1 聊天：需求墙移植
+              _toolsPage(),  // 2 工具
+              _settingsPage(), // 3 设置
             ]),
         ]),
         bottomNavigationBar: loading ? null : _bottomNav(),
@@ -918,7 +971,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
           behavior: HitTestBehavior.opaque,
           onTap: () {
             Telemetry.I.action('tab', {'tab': idx});
-            Telemetry.I.enterPage(idx == 0 ? 'home' : (idx == 1 ? 'tools' : 'settings'));
+            Telemetry.I.enterPage(idx == 0 ? 'home' : (idx == 1 ? 'chat' : (idx == 2 ? 'tools' : 'settings')));
             setState(() => navTab = idx);
           },
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -941,8 +994,9 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
           height: 48,
           child: Row(children: [
             item(0, '🏠', '主页'),
-            item(1, '🧰', '工具'),
-            item(2, '⚙️', '设置'),
+            item(1, '💬', '聊天'),
+            item(2, '🧰', '工具'),
+            item(3, '⚙️', '设置'),
           ]),
         ),
       ),

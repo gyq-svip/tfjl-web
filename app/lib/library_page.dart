@@ -30,6 +30,9 @@ class _LibraryPageState extends State<LibraryPage> {
   /// ⭐精选本机设置：{ '<阵容id>_a'/'_b': { chariot:{main,sub,mainLv,subLv}, table:'我的'|'队友' } }
   Map<String, dynamic> _featCfg = {};
   static const _featCfgKey = 'library_feat_cfg';
+  /// 航海搜索：多关键词（空格/逗号分隔）AND，对齐 PC 版 lineup-library.js
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQ = '';
 
   @override
   void initState() {
@@ -126,6 +129,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     Telemetry.I.enterPage('home');
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -167,6 +171,30 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
             ]),
           ),
+          // 🔍 航海搜索框（对齐 PC 版：多关键词 AND，按英雄名筛）
+          if (tab == 2)
+            Container(
+              color: UiAlpha.bg(const Color(0xFF12122A)),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (v) => setState(() => _searchQ = v),
+                style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                decoration: InputDecoration(
+                  hintText: '🔍 搜英雄名（空格分隔多个=同时包含），如：冰鸟 风灵',
+                  hintStyle: const TextStyle(color: Colors.white30, fontSize: 10.5),
+                  prefixIcon: const Icon(Icons.search, size: 16, color: Color(0xFF4ECDC4)),
+                  suffixIcon: _searchQ.isEmpty ? null : IconButton(
+                    icon: const Icon(Icons.clear, size: 15, color: Colors.white54),
+                    onPressed: () { _searchCtrl.clear(); setState(() => _searchQ = ''); },
+                  ),
+                  filled: true,
+                  fillColor: Colors.white.withAlpha(15),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                ),
+              ),
+            ),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(5),
@@ -681,10 +709,21 @@ class _LibraryPageState extends State<LibraryPage> {
 
   // ------------------------------------------------------------ 🚢 大航海
   Widget _sailing() {
-    final sail = (AppData.I.lineupLib?['sailing'] as List?) ?? [];
+    final all = (AppData.I.lineupLib?['sailing'] as List?) ?? [];
+    // 多关键词 AND：空格/逗号/顿号分隔，每套卡组的英雄名必须同时包含所有关键词
+    final keys = _searchQ.split(RegExp(r'[,，、\s]+')).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final sail = keys.isEmpty ? all : all.where((s) {
+      final heroes = ((s as Map)['heroes'] as List?)?.map((e) => e.toString()).toList() ?? [];
+      final joined = heroes.join(',');
+      return keys.every((k) => joined.contains(k));
+    }).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-          child: Text('🚢 大航海固定卡组 · 共 ${sail.length} 套 · 点行展开卡图', style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8)))),
+          child: Text('🚢 大航海固定卡组 · ${keys.isEmpty ? '' : '筛出 '}${sail.length} 套${keys.isEmpty ? ' / 共 ${all.length} 套' : ''} · 点行展开卡图',
+              style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8)))),
+      if (sail.isEmpty)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 30),
+          child: Center(child: Text('没有匹配的卡组，换个关键词试试', style: TextStyle(fontSize: 11, color: Colors.white38)))),
       for (var i = 0; i < sail.length; i++) _sailingRow(sail[i] as Map<String, dynamic>, i),
     ]);
   }

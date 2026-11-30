@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'data_store.dart';
 import 'dr_system.dart';
+import 'import_util.dart';
 
 /// 📤📥 阵容备份导入导出 —— 与 PC 端「数据导出/导入」同格式（TFJL-backup-*.json）
 /// PC 格式：{ version:'2.1', exportDate, categories:[], projects:[扁平项目行], localStorage:{} }
@@ -22,33 +23,11 @@ class BackupTransfer {
       if (data is! Map || data['projects'] is! List) {
         return '❌ 文件格式不正确（不是 PC 端导出的 TFJL-backup 备份）';
       }
-      final lib = await ProjectLibrary.load();
-      final existing = lib.map((e) => (e as Map)['name']?.toString() ?? '').toSet();
-      var added = 0, skipped = 0;
-      final cats = <String>{};
-      for (final row in (data['projects'] as List)) {
-        if (row is! Map) continue;
-        final name = row['name']?.toString() ?? '';
-        if (name.isEmpty) continue;
-        if (existing.contains(name)) { skipped++; continue; }
-        // 扁平 PC 项目行 → APP 嵌套结构（字段原样拷贝，卡结构两边一致）
-        final project = Map<String, dynamic>.from(row);
-        project['name'] = name;
-        final cat = row['category']?.toString().isNotEmpty == true ? row['category'].toString() : 'PC导入';
-        project['category'] = cat;
-        cats.add(cat);
-        lib.add({'name': name, 'category': cat, 'project': project});
-        existing.add(name);
-        added++;
-      }
-      await ProjectLibrary.save(lib);
-      // 减伤表随 PC 备份恢复（PC localStorage 里的 tdjl_dr_tables_v2）
-      final ls = data['localStorage'];
-      if (ls is Map && ls['tdjl_dr_tables_v2'] != null) {
-        await DrSystem.restoreFromPcLocal(ls['tdjl_dr_tables_v2'].toString());
-      }
+      // 统一走 ImportUtil（与需求墙智能导入、系统分享导入同一套逻辑）
+      final result = await ImportUtil.fromJsonText(txt, defaultCategory: 'PC导入');
       final pcVer = data['version']?.toString() ?? '?';
-      return '✅ 导入成功（PC备份 v$pcVer）：新增 $added 个项目${cats.isNotEmpty ? '，分类 ${cats.join('、')}' : ''}${skipped > 0 ? '；跳过 $skipped 个同名' : ''}';
+      if (!result.ok) return '❌ ${result.message}';
+      return '✅ 导入成功（PC备份 v$pcVer）：${result.message.replaceFirst('✅ 导入成功：', '')}';
     } catch (e) {
       return '❌ 导入失败：$e';
     }
