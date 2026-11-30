@@ -31016,7 +31016,24 @@ ${maSection}
                     + (hint ? '<div style="color:rgba(255,255,255,0.35);font-size:0.63rem;margin-top:2px;">' + hint + '</div>' : '')
                     + '</div>';
             };
-            let h = '<div style="margin-top:14px;background:rgba(78,205,196,0.07);border:1px solid rgba(78,205,196,0.25);border-radius:8px;padding:10px;">';
+            let h = '';
+            if (tab && tab.id === 'wish') {
+                h += '<div style="margin-top:14px;background:rgba(78,205,196,0.07);border:1px solid rgba(78,205,196,0.25);border-radius:8px;padding:10px;">';
+                h += '<div style="color:#4ecdc4;font-size:0.82rem;font-weight:600;margin-bottom:8px;">⚙️ 火麒麟·许愿参数（每期改这里的数字即可复用）</div>';
+                h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">';
+                h += I('dailyChallenge', '每天挑战次数', p.dailyChallenge == null ? 2 : p.dailyChallenge);
+                h += I('dailyHelp', '每天助战次数', p.dailyHelp == null ? 4 : p.dailyHelp);
+                h += I('boxThreshold', '金箱需许愿值', p.boxThreshold == null ? 100 : p.boxThreshold);
+                h += I('perVal', '每1许愿值耗道具', p.perVal == null ? 1 : p.perVal);
+                h += '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">';
+                h += I('packs', '礼包表', p.packs || '', '格式：名称:金额:道具:金卡:限购:紫卡，多个用 <b>|</b> 分隔（限购 0=不限）', true);
+                h += '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">';
+                h += I('diffOut', '难度产出', p.diffOut || '', '格式：难度:每局:每助战，多个用 <b>|</b> 分隔（如 简单:2:1|普通:3:1|困难:4:2|噩梦:6:3）', true);
+                h += I('poolProb', '抽奖出率%', p.poolProb || '', '格式：奖励名:出率%，多个用 <b>|</b> 分隔（如 步惊云·血魔:2.5）', true);
+                h += '</div></div>';
+                return h;
+            }
+            h = '<div style="margin-top:14px;background:rgba(78,205,196,0.07);border:1px solid rgba(78,205,196,0.25);border-radius:8px;padding:10px;">';
             h += '<div style="color:#4ecdc4;font-size:0.82rem;font-weight:600;margin-bottom:8px;">⚙️ 该活动的参数（这一期的波数规则和其他活动不一样，改这里）</div>';
             h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">';
             // 活动总天数已上移到上方统一的「📅 活动总天数」（三个活动都有），这里不再重复
@@ -31129,7 +31146,7 @@ ${maSection}
                     const t = _actAdminCurTab();
                     if (!t) return;
                     const k = this.getAttribute('data-pf');
-                    const numeric = ['days', 'maxWaves', 'bonusWaves', 'bonusShards', 'waveStepWaves', 'waveStepShards', 'zhanlingCost', 'zhanlingMat'];
+                    const numeric = ['days', 'maxWaves', 'bonusWaves', 'bonusShards', 'waveStepWaves', 'waveStepShards', 'zhanlingCost', 'zhanlingMat', 'dailyChallenge', 'dailyHelp', 'boxThreshold', 'perVal'];
                     t.params = t.params || {};
                     t.params[k] = numeric.indexOf(k) >= 0 ? Math.max(0, Number(this.value) || 0) : this.value.trim();
                 });

@@ -140,6 +140,30 @@
                     packs: '30礼包:30:20:0:3:5|128礼包:128:60:2:3:0|328礼包:328:120:5:3:0|648礼包:648:240:9:0:90',
                     waveRef: '480:129|640:169|720:189|960:200|1280:200'
                 }
+            },
+            // 🆕 2026-11-30 火麒麟·许愿：双人合作玩法，活动道具换皮肤/战车。
+            //   产出按难度（挑战/助战）；礼包每日限购 30/128/328=3次、648=不限；抽奖=许愿金箱(100许愿值/次)。
+            //   数据明天(12-01)活动正式下发后，管理员「🎪 活动道具」里改 items / packs / diffOut / poolProb 即可复用。
+            {
+                id: 'wish',
+                name: '火麒麟·许愿',
+                title: '火麒麟 · 许愿商店',
+                icon: '🐉',
+                noParams: false,
+                items: [
+                    { name: '步惊云·血魔', cost: 5 }, { name: '秦霜·冰鸟', cost: 5 },
+                    { name: '楚楚·鲛女', cost: 4 }, { name: '深海典狱长·领主', cost: 4 },
+                    { name: '太平乐·土灵', cost: 3 }, { name: '浴火凤凰号', cost: 4 },
+                    { name: '天青', cost: 1 }
+                ],
+                params: {
+                    days: 21,
+                    packs: '30礼包:30:20:0:3:0|128礼包:128:60:0:3:0|328礼包:328:120:0:3:0|648礼包:648:240:0:0:0',
+                    dailyChallenge: 2, dailyHelp: 4,
+                    diffOut: '简单:0:0|普通:0:0|困难:0:0|噩梦:0:0',
+                    boxThreshold: 100, perVal: 1,
+                    poolProb: '步惊云·血魔:2.5|秦霜·冰鸟:2.5|楚楚·鲛女:2.5|深海典狱长·领主:3|太平乐·土灵:5|浴火凤凰号:3|天青:5'
+                }
             }
         ];
         // 内置默认要暴露到 window：管理端（app-core.js）「活动道具」维护页读它做"恢复内置默认"与兜底
@@ -719,7 +743,7 @@
 
         // 顶层 Tab：新活动 / 旧活动 / 🏪活动tab(状元商店) / Boss减伤 / 龙珠升星
         function switchCalcTopTab(tab) {
-            const isNew = tab === 'new', isOld = tab === 'old', isBoss = tab === 'boss', isDragon = tab === 'dragon', isShop = tab === 'shop';
+            const isNew = tab === 'new', isOld = tab === 'old', isBoss = tab === 'boss', isDragon = tab === 'dragon', isShop = tab === 'shop', isWish = tab === 'wish';
             const body = document.getElementById('calcPanelBody');
             // 始终显示 calcPanelBody（内含顶层 Tab 按钮栏），否则切到 Boss 后切换按钮也被隐藏，无法返回
             if (body) body.style.display = 'block';
@@ -729,9 +753,11 @@
             document.getElementById('calcOldContainer').style.display = isOld ? 'block' : 'none';
             const shop = document.getElementById('calcShopContainer');
             if (shop) shop.style.display = isShop ? 'block' : 'none';
+            const wish = document.getElementById('calcWishContainer');
+            if (wish) wish.style.display = isWish ? 'block' : 'none';
             const dragon = document.getElementById('calcDragonContainer');
             if (dragon) dragon.style.display = isDragon ? 'block' : 'none';
-            const defs = [['calcTopNew', isNew], ['calcTopOld', isOld], ['calcTopShop', isShop], ['calcTopBoss', isBoss], ['calcTopDragon', isDragon]];
+            const defs = [['calcTopNew', isNew], ['calcTopOld', isOld], ['calcTopShop', isShop], ['calcTopWish', isWish], ['calcTopBoss', isBoss], ['calcTopDragon', isDragon]];
             defs.forEach(function (d) {
                 const b = document.getElementById(d[0]); if (!b) return;
                 if (d[1]) { b.style.background = 'linear-gradient(135deg,#4caf50,#2e7d32)'; b.style.color = 'white'; }
@@ -740,10 +766,175 @@
             if (isNew) { switchNewCalcTab('target'); }
             else if (isOld) { renderCalcSkins(); updateCalcSummary(); switchOldCalcTab('skins'); }
             else if (isShop) { switchShopCalcTab('skins'); }
+            else if (isWish) { switchWishCalcTab('skins'); }
             else if (isBoss) { if (window.renderBossRed) renderBossRed(); }
             else if (isDragon) { renderDragonStarTable(); }
         }
 
+        // ==================== 🐉 火麒麟·许愿 ====================
+        let calcWishSelected = new Set();
+        let _wishItemsFlat = [];
+        function _wishParseDiffOut(s) {
+            const out = {};
+            String(s || '').split('|').forEach(function (seg) {
+                const p = seg.split(':');
+                if (p.length >= 3) out[p[0].trim()] = { perChallenge: Number(p[1]) || 0, perHelp: Number(p[2]) || 0 };
+            });
+            return out;
+        }
+        function _wishParsePoolProb(s) {
+            const out = {};
+            String(s || '').split('|').forEach(function (seg) {
+                const p = seg.split(':');
+                if (p.length >= 2) out[p[0].trim()] = Number(p[1]) || 0;
+            });
+            return out;
+        }
+        async function renderWishSkins() {
+            const box = document.getElementById('calcWishSkinsList');
+            if (!box) return;
+            await loadActivityTabs();
+            const tab = getActTab('wish');
+            let all = (tab && tab.items) || [];
+            if (!all.length) { const def = ACTIVITY_TABS_DEFAULT.find(function (t) { return t.id === 'wish'; }) || {}; all = def.items || []; }
+            const cats = Array.from(new Set(all.map(function (s) { return Number(s.cost) || 0; }))).sort(function (a, b) { return a - b; });
+            _wishItemsFlat = [];
+            let html = '';
+            cats.forEach(function (cat, ci) {
+                const items = all.filter(function (s) { return (Number(s.cost) || 0) === cat; });
+                if (!items.length) return;
+                const color = OLD_CAT_COLORS[ci % OLD_CAT_COLORS.length];
+                html += '<div style="margin-bottom:12px;"><div style="color:' + color + ';font-size:0.8rem;font-weight:600;margin-bottom:6px;">' + cat + ' 道具档</div><div style="display:flex;flex-wrap:wrap;gap:6px;">';
+                items.forEach(function (it) {
+                    const idx = _wishItemsFlat.length;
+                    _wishItemsFlat.push({ name: it.name, cost: it.cost });
+                    const sel = calcWishSelected.has(it.name);
+                    const bg = sel ? 'background:linear-gradient(135deg,' + color + ',#2e7d32);border-color:' + color + ';' : 'background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.1);';
+                    html += '<div onclick="toggleWishSkinByIdx(' + idx + ')" style="' + bg + 'border:1px solid;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:0.8rem;color:' + (sel ? '#fff' : 'rgba(255,255,255,0.8)') + ';user-select:none;">' + (sel ? '<span style="margin-right:4px;">✓</span>' : '') + _oldNameEsc(it.name) + '<span style="opacity:0.7;margin-left:4px;font-size:0.7rem;">' + it.cost + '</span></div>';
+                });
+                html += '</div></div>';
+            });
+            box.innerHTML = html || '<div style="color:rgba(255,255,255,0.4);padding:10px;text-align:center;">该活动还没有道具，请在管理端「🎪 活动道具」里添加</div>';
+            updateWishSummary();
+        }
+        window.toggleWishSkinByIdx = function (idx) {
+            const it = _wishItemsFlat[idx]; if (!it) return;
+            if (calcWishSelected.has(it.name)) calcWishSelected.delete(it.name); else calcWishSelected.add(it.name);
+            renderWishSkins();
+        };
+        window.clearWishSelection = function () { calcWishSelected.clear(); renderWishSkins(); };
+        function updateWishSummary() {
+            const tab = getActTab('wish'); const all = (tab && tab.items) || [];
+            let total = 0;
+            calcWishSelected.forEach(function (n) { const it = all.find(function (x) { return x.name === n; }); if (it) total += Number(it.cost) || 0; });
+            const t = document.getElementById('calcWishTargetTotal'); if (t) t.textContent = total;
+            const c = document.getElementById('calcWishSelectedCount'); if (c) c.textContent = calcWishSelected.size;
+            const inp = document.getElementById('calcWishTargetInput'); if (inp) inp.value = total;
+        }
+        window.switchWishCalcTab = function (which) {
+            const map = { skins: 'calcWishSkinsPanel', data: 'calcWishDataPanel', calc: 'calcWishCalcPanel' };
+            Object.keys(map).forEach(function (k) { const el = document.getElementById(map[k]); if (el) el.style.display = (k === which) ? 'block' : 'none'; });
+            const btns = { skins: 'calcWishTabSkins', data: 'calcWishTabData', calc: 'calcWishTabCalc' };
+            Object.keys(btns).forEach(function (k) {
+                const b = document.getElementById(btns[k]); if (!b) return;
+                if (k === which) { b.style.background = 'linear-gradient(135deg,#4caf50,#2e7d32)'; b.style.color = 'white'; }
+                else { b.style.background = 'rgba(255,255,255,0.1)'; b.style.color = 'rgba(255,255,255,0.7)'; }
+            });
+            if (which === 'skins') renderWishSkins();
+            if (which === 'data') renderWishDataPanel();
+            if (which === 'calc') updateWishRemainDays();
+        };
+        async function renderWishDataPanel() {
+            const box = document.getElementById('calcWishDataBody'); if (!box) return;
+            await loadActivityTabs();
+            const tab = getActTab('wish'); if (!tab) { box.innerHTML = ''; return; }
+            const p = tab.params || {};
+            const packs = _actParsePacks(p.packs);
+            const diffs = _wishParseDiffOut(p.diffOut);
+            const probs = _wishParsePoolProb(p.poolProb);
+            let html = '<div style="color:#4ecdc4;font-weight:600;margin-bottom:8px;font-size:0.85rem;">📊 ' + _oldNameEsc(tab.name) + ' · 参数</div>';
+            html += '<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.78rem;line-height:1.7;color:rgba(255,255,255,0.8);">活动天数：<b style="color:#ffd700;">' + (p.days || 21) + ' 天</b><br>每天挑战/助战：<b style="color:#ffd700;">' + (p.dailyChallenge || 2) + ' / ' + (p.dailyHelp || 4) + '</b><br>许愿金箱：<b style="color:#ffd700;">' + (p.boxThreshold || 100) + ' 许愿值 / 次</b></div>';
+            html += '<div style="color:#4ecdc4;font-weight:600;margin-bottom:8px;font-size:0.85rem;">🎁 礼包（元 → 道具，含每日限购）</div>';
+            html += '<table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">礼包</th><th style="text-align:right;padding:4px;">金额</th><th style="text-align:right;padding:4px;">道具</th><th style="text-align:right;padding:4px;">每日限购</th></tr>';
+            packs.forEach(function (k) { html += '<tr><td style="padding:4px;">' + _oldNameEsc(k.name) + '</td><td style="text-align:right;padding:4px;">' + k.cost + '元</td><td style="text-align:right;padding:4px;">' + k.mat + '</td><td style="text-align:right;padding:4px;">' + (k.max ? k.max + '/天' : '不限') + '</td></tr>'; });
+            html += '</table>';
+            html += '<div style="color:#4ecdc4;font-weight:600;margin:12px 0 8px;font-size:0.85rem;">⚔️ 难度产出（每局 / 每助战）</div><table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">难度</th><th style="text-align:right;padding:4px;">每局</th><th style="text-align:right;padding:4px;">每助战</th></tr>';
+            ['简单', '普通', '困难', '噩梦'].forEach(function (d) { const o = diffs[d] || { perChallenge: 0, perHelp: 0 }; html += '<tr><td style="padding:4px;">' + d + '</td><td style="text-align:right;padding:4px;">' + o.perChallenge + '</td><td style="text-align:right;padding:4px;">' + o.perHelp + '</td></tr>'; });
+            html += '</table>';
+            html += '<div style="color:#4ecdc4;font-weight:600;margin:12px 0 8px;font-size:0.85rem;">🎰 许愿金箱出率（抽奖）</div><table style="width:100%;font-size:0.78rem;color:rgba(255,255,255,0.8);border-collapse:collapse;"><tr style="border-bottom:1px solid rgba(255,255,255,0.1);"><th style="text-align:left;padding:4px;">奖励</th><th style="text-align:right;padding:4px;">出率</th><th style="text-align:right;padding:4px;">期望抽数</th></tr>';
+            Object.keys(probs).forEach(function (n) { const pr = probs[n]; if (!pr) return; html += '<tr><td style="padding:4px;">' + _oldNameEsc(n) + '</td><td style="text-align:right;padding:4px;color:#ffd700;">' + pr + '%</td><td style="text-align:right;padding:4px;">' + Math.ceil(100 / pr) + '</td></tr>'; });
+            html += '</table>';
+            html += '<div style="color:rgba(255,255,255,0.5);font-size:0.72rem;margin-top:10px;line-height:1.5;">难度产出/礼包限购/出率可在管理员「🎪 活动道具」维护，每期活动改数字即可复用。</div>';
+            box.innerHTML = html;
+        }
+        function getWishRemainingDays() {
+            const total = parseInt((document.getElementById('calcWishTotalDaysInput') || {}).value) || 0;
+            const cur = parseInt((document.getElementById('calcWishCurrentDayInput') || {}).value) || 1;
+            const rem = total - cur + 1;
+            if (rem > 0) return rem;
+            return total > 0 ? 1 : (Number(((getActTab('wish') || {}).params || {}).days) || 21);
+        }
+        window.updateWishRemainDays = function () {
+            const el = document.getElementById('calcWishRemainDaysShow'); if (el) el.textContent = getWishRemainingDays();
+        };
+        window.doWishCalc = async function () {
+            await loadActivityTabs();
+            const tab = getActTab('wish');
+            const p = (tab && tab.params) || {};
+            const g = function (id, d) { const el = document.getElementById(id); return el ? (parseInt(el.value, 10) || 0) : d; };
+            const target = g('calcWishTargetInput', 0);
+            const owned = g('calcWishOwnedInput', 0);
+            const days = getWishRemainingDays() || (Number(p.days) || 21);
+            const diffName = (document.getElementById('calcWishDiffSelect') || {}).value || '困难';
+            const diffs = _wishParseDiffOut(p.diffOut);
+            const d = diffs[diffName] || { perChallenge: 0, perHelp: 0 };
+            const chal = g('calcWishChallengeInput', Number(p.dailyChallenge) || 2);
+            const help = g('calcWishHelpInput', Number(p.dailyHelp) || 4);
+            const perDay = chal * (d.perChallenge || 0) + help * (d.perHelp || 0);
+            const gained = perDay * days;
+            const free = owned + gained;
+            const needMat = Math.max(0, target - free);
+            const packs = _actParsePacks(p.packs);
+            const best = _actOptimalPurchase(needMat, packs, days);
+            const probs = _wishParsePoolProb(p.poolProb);
+            let drawVals = 0, drawChosen = [];
+            calcWishSelected.forEach(function (n) {
+                const pr = probs[n]; if (!pr) return;
+                drawVals += Math.ceil(100 / pr) * (Number(p.boxThreshold) || 100);
+                drawChosen.push(n);
+            });
+            const perVal = Number(p.perVal) || 1;
+            const drawItems = Math.ceil(drawVals * perVal);
+            const drawBest = _actOptimalPurchase(drawItems, packs, days);
+            const box = document.getElementById('calcWishResultContent'), area = document.getElementById('calcWishResultArea');
+            if (!box || !area) return;
+            if (target <= 0) { alert('请先选择目标或输入目标道具数！'); return; }
+            let html = '<div style="font-size:0.82rem;line-height:1.9;color:rgba(255,255,255,0.85);">';
+            html += '🎯 目标道具：<b style="color:#ffd700;">' + target + '</b>；已有：<b>' + owned + '</b><br>';
+            html += '⚔️ 难度「' + diffName + '」：每天约 <b style="color:#4ecdc4;">' + perDay + '</b> 枚，' + days + ' 天共 <b style="color:#4ecdc4;">' + gained + '</b><br>';
+            html += '📦 还需购买：<b style="color:#ff6b6b;">' + needMat + '</b> 枚</div>';
+            html += '<div style="margin:12px 0;padding:10px;background:rgba(76,175,80,0.12);border-radius:8px;border:1px solid rgba(76,175,80,0.3);">';
+            html += '<div style="color:#4caf50;font-weight:bold;margin-bottom:6px;">💰 方案A · 商店直购（最稳）</div>';
+            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;">' + (needMat <= 0 ? '0 元（已够）' : (best.cost || 0) + ' 元') + '</div>';
+            if (needMat > 0 && best.plan && Object.keys(best.plan).length) {
+                html += '<div style="margin-top:6px;font-size:0.78rem;color:rgba(255,255,255,0.75);">';
+                Object.keys(best.plan).forEach(function (nm) { html += nm + ' ×' + best.plan[nm] + '　'; });
+                html += '</div>';
+            }
+            html += '</div>';
+            if (drawChosen.length) {
+                html += '<div style="margin:12px 0;padding:10px;background:rgba(255,152,0,0.12);border-radius:8px;border:1px solid rgba(255,152,0,0.3);">';
+                html += '<div style="color:#ff9800;font-weight:bold;margin-bottom:6px;">🎰 方案B · 抽许愿金箱（看脸，做对比）</div>';
+                html += '<div style="font-size:0.78rem;color:rgba(255,255,255,0.8);">按已选 ' + drawChosen.length + ' 件出率合计：期望 <b style="color:#ffd700;">' + Math.round(drawVals) + '</b> 许愿值 → 约 <b>' + drawItems + '</b> 枚道具</div>';
+                html += '<div style="font-size:1.1rem;color:#ffd700;font-weight:bold;margin-top:6px;">期望花费：' + (drawBest.cost || 0) + ' 元</div>';
+                html += '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-top:4px;">抽奖是概率事件，通常直购更划算</div></div>';
+            } else {
+                html += '<div style="margin:12px 0;padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;color:rgba(255,255,255,0.5);font-size:0.75rem;">勾选的目标在出率表里没有记录，暂不计算抽奖方案（可在管理端补 poolProb）</div>';
+            }
+            html += '<div style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:0.72rem;">限购已按「每天限购 × 剩余天数」封顶计算</div>';
+            box.innerHTML = html;
+            area.style.display = 'block';
+        };
 
         // 新活动内部子 Tab：选择目标 / 数据参考 / 氪金计算器
         function switchNewCalcTab(tab) {

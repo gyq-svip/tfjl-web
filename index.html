@@ -571,6 +571,7 @@
                     <button onclick="switchCalcTopTab('shop')" id="calcTopShop" data-tip="该期活动（状元商店）：按波数产出计算 —— 选目标 → 填活动天数/每天打几波 → 算出还差多少材料、推荐买哪几个礼包；道具与参数（每N波=M碎片、礼包表、参考波数）在管理员「🎪 活动道具」里维护" style="flex:1;min-width:110px;padding:8px;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">🏪 活动·状元商店</button>
                     <button onclick="switchCalcTopTab('boss')" id="calcTopBoss" data-tip="Boss减伤表：各Boss波次的减伤/血量数据（存云端 Gist，全员共享）" style="flex:1;padding:8px;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">🛡️ Boss减伤</button>
                     <button onclick="switchCalcTopTab('dragon')" id="calcTopDragon" data-tip="龙珠升星计算器：算龙珠升到指定星级所需的材料/花费" style="flex:1;padding:8px;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">🐉 龙珠升星</button>
+                    <button onclick="switchCalcTopTab('wish')" id="calcTopWish" data-tip="火麒麟·许愿：选皮肤（可多选）→ 按能打的难度产出 + 礼包每日限购 + 许愿金箱抽奖，算出要花多少钱拿到" style="flex:1;min-width:110px;padding:8px;border:none;border-radius:6px;cursor:pointer;font-size:0.85rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">🐉 火麒麟·许愿</button>
                 </div>
 
                 <!-- ============ 新活动容器 ============ -->
@@ -830,6 +831,48 @@
                             <div style="color:#4ecdc4;font-weight:600;margin-bottom:10px;font-size:0.9rem;">💰 计算结果</div>
                             <div id="calcShopResultContent" style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px;"></div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- ============ 🐉 活动 Tab：火麒麟·许愿（道具/礼包限购/抽奖，管理员维护） ============ -->
+                <div id="calcWishContainer" style="display:none;">
+                    <div style="display:flex;gap:4px;margin-bottom:12px;">
+                        <button onclick="switchWishCalcTab('skins')" id="calcWishTabSkins" style="flex:1;padding:7px;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;background:linear-gradient(135deg,#4caf50,#2e7d32);color:white;">🎯 选择目标</button>
+                        <button onclick="switchWishCalcTab('data')" id="calcWishTabData" style="flex:1;padding:7px;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">📊 数据参考</button>
+                        <button onclick="switchWishCalcTab('calc')" id="calcWishTabCalc" style="flex:1;padding:7px;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);">💰 氪金计算器</button>
+                    </div>
+                    <div id="calcWishSkinsPanel">
+                        <div style="color:#ff9800;font-weight:600;margin-bottom:10px;font-size:0.9rem;">🐉 选择目标（可多选，拿几个勾几个）</div>
+                        <div id="calcWishSkinsList" style="max-height:55vh;overflow-y:auto;"></div>
+                        <div style="margin-top:12px;padding:10px;background:rgba(255,255,255,0.05);border-radius:8px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;"><span style="color:rgba(255,255,255,0.7);font-size:0.85rem;">已选目标道具总数：</span><span id="calcWishTargetTotal" style="color:#ffd700;font-weight:bold;font-size:1.1rem;">0</span></div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;"><span style="color:rgba(255,255,255,0.7);font-size:0.85rem;">已选项目数：</span><span id="calcWishSelectedCount" style="color:#4ecdc4;font-weight:bold;">0</span></div>
+                        </div>
+                        <div style="margin-top:10px;display:flex;gap:8px;">
+                            <button onclick="clearWishSelection()" style="flex:1;padding:8px;border:none;border-radius:6px;background:rgba(239,68,68,0.3);color:#ef4444;cursor:pointer;font-size:0.8rem;">清空选择</button>
+                            <button onclick="switchWishCalcTab('calc')" style="flex:1;padding:8px;border:none;border-radius:6px;background:linear-gradient(135deg,#ff6b6b,#feca57);color:white;cursor:pointer;font-size:0.8rem;font-weight:bold;">下一步 →</button>
+                        </div>
+                    </div>
+                    <div id="calcWishDataPanel" style="display:none;"><div id="calcWishDataBody"></div></div>
+                    <div id="calcWishCalcPanel" style="display:none;">
+                        <div style="color:#ff9800;font-weight:600;margin-bottom:10px;font-size:0.9rem;">⚙️ 计算参数</div>
+                        <div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px;margin-bottom:12px;">
+                            <div style="margin-bottom:10px;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">目标道具总数</label><input type="number" id="calcWishTargetInput" value="0" min="0" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                            <div style="margin-bottom:10px;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">已有道具</label><input type="number" id="calcWishOwnedInput" value="0" min="0" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                            <div style="display:flex;gap:10px;margin-bottom:10px;">
+                                <div style="flex:1;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">活动总天数</label><input type="number" id="calcWishTotalDaysInput" value="21" min="1" max="60" oninput="updateWishRemainDays()" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                                <div style="flex:1;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">当前第几天</label><input type="number" id="calcWishCurrentDayInput" value="1" min="1" max="60" oninput="updateWishRemainDays()" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                            </div>
+                            <div style="color:#4ecdc4;font-size:0.78rem;margin-bottom:10px;line-height:1.5;">📅 剩余可购买天数：<b id="calcWishRemainDaysShow" style="color:#ffd700;">21</b> 天（限购上限 = 每天限购 × 剩余天数）</div>
+                            <div style="margin-bottom:10px;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">我能打的难度（决定每天产出）</label><select id="calcWishDiffSelect" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"><option value="简单">简单</option><option value="普通">普通</option><option value="困难">困难</option><option value="噩梦">噩梦</option></select></div>
+                            <div style="display:flex;gap:10px;margin-bottom:10px;">
+                                <div style="flex:1;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">每天挑战次数</label><input type="number" id="calcWishChallengeInput" value="2" min="0" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                                <div style="flex:1;"><label style="color:rgba(255,255,255,0.7);font-size:0.8rem;display:block;margin-bottom:4px;">每天助战次数</label><input type="number" id="calcWishHelpInput" value="4" min="0" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,215,0,0.3);background:rgba(0,0,0,0.3);color:#fff;font-size:0.9rem;box-sizing:border-box;"></div>
+                            </div>
+                            <div style="color:rgba(255,255,255,0.55);font-size:0.72rem;margin-bottom:10px;line-height:1.5;">💡 难度产出、礼包档位/每日限购、抽奖出率都在「📊 数据参考」；换期改数字请去管理员「🎪 活动道具」</div>
+                            <button onclick="doWishCalc()" style="width:100%;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#ff6b6b,#feca57);color:white;font-size:1rem;font-weight:bold;cursor:pointer;">🧮 计算最优方案</button>
+                        </div>
+                        <div id="calcWishResultArea" style="display:none;"><div style="color:#4ecdc4;font-weight:600;margin-bottom:10px;font-size:0.9rem;">💰 计算结果</div><div id="calcWishResultContent" style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px;"></div></div>
                     </div>
                 </div>
         </div>
