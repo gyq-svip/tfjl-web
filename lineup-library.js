@@ -291,14 +291,15 @@
     }
     const PAGE = 10;
     // 🔴 2026-12-01 渲染缓存：重启后首次打开图库不用全量重建。
-    //    key = TAB/页码/搜索 + 数据版本 + 云端活动 ts + 个人设置 rev + 战车指纹；
+    //    key = TAB/页码/搜索 + 数据版本 + 个人设置 hash + 战车指纹；
     //    命中 → 直接还原上次渲染好的 HTML（皮肤底图/角标都已烤进 HTML），再后台补一遍槽位刷新兜底。
-    let _llRC = { key: null, html: '' };
+    //    4 槽 LRU：大航海/活动 两个视图来回切不互相冲掉。
+    let _llRCMap = new Map();
     // 🔴 启动时恢复上次会话的渲染缓存（重启 exe / 刷新页面后首次打开图库也能秒开）
     try {
         const _ck = localStorage.getItem('tfjl_ll_render_cache_key');
         const _ch = localStorage.getItem('tfjl_ll_render_cache');
-        if (_ck && _ch) { _llRC.key = _ck; _llRC.html = _ch; }
+        if (_ck && _ch) _llRCMap.set(_ck, _ch);
     } catch (e2) {}
     function _llOvHash() { let s = ''; try { s = localStorage.getItem(LS_KEY) || ''; } catch (e0) { return 0; } let h = 5381; for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return h; }
     function _llRenderCacheKey(isSail) {
@@ -318,21 +319,24 @@
         // 🔴 缓存命中：直接还原（ featured 有自己的 IndexedDB 流程，不参与）
         if (state.tab !== 'featured') {
             const key = _llRenderCacheKey(isSail);
-            if (_llRC.key === key && _llRC.html) {
-                p.innerHTML = _llRC.html;
+            if (_llRCMap.has(key)) {
+                p.innerHTML = _llRCMap.get(key);
                 _refreshDrSums(p);
                 if (!isSail) setTimeout(function () { try { _llRefreshCloud(); } catch (e0) {} }, 300);
                 if (state.tab === 'act') { _actPackRender('llPackArea', { upload: false, del: false }); _ensureAdmin().then(function () { try { _actPackRender('llPackArea', { upload: false, del: false }); } catch (e1) {} }); }
-                setTimeout(function () { const p2 = document.getElementById('llList'); if (p2 && p2.innerHTML === _llRC.html) _applySlots(p2); }, 800);
+                setTimeout(function () { const p2 = document.getElementById('llList'); if (p2 && p2.innerHTML === _llRCMap.get(key)) _applySlots(p2); }, 800);
                 return;
             }
             // 渲染完成后写入缓存（延迟 2s：等皮肤底图异步铺完再序列化，画面才完整）
-            _llRC.key = key; _llRC.html = '';
             setTimeout(function () {
                 const p2 = document.getElementById('llList');
                 if (!p2 || !p2.innerHTML) return;
                 const nowKey = _llRenderCacheKey(state.tab === 'sail');
-                if (nowKey === _llRC.key) { _llRC.html = p2.innerHTML; try { localStorage.setItem('tfjl_ll_render_cache', _llRC.html.slice(0, 900000)); localStorage.setItem('tfjl_ll_render_cache_key', nowKey); } catch (e2) {} }
+                if (_llRCMap.has(nowKey)) return;
+                const html = p2.innerHTML;
+                _llRCMap.set(nowKey, html);
+                if (_llRCMap.size > 4) { const fk = _llRCMap.keys().next().value; _llRCMap.delete(fk); }
+                try { localStorage.setItem('tfjl_ll_render_cache', html.slice(0, 900000)); localStorage.setItem('tfjl_ll_render_cache_key', nowKey); } catch (e2) {}
             }, 2000);
         }
         const list = isSail ? _filteredSailing() : _filteredActivity();
