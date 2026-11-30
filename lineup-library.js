@@ -10,7 +10,7 @@
     const state = { tab: 'featured', q: '', page: 1, open: {}, menuFor: null };   // 🔴 2026-09-29 用户要求：默认打开「精选」tab
 
     function _load() { let o; try { o = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { o = {}; } _migrateScripts(o); return o; }
-    function _save(o) { try { localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) {} }
+    function _save(o) { try { localStorage.setItem(LS_KEY, JSON.stringify(o)); window.__llRev = (window.__llRev || 0) + 1; } catch (e) {} }
     // 🔴 2026-09-23 单脚本 → 多脚本迁移：旧字段 script/scriptUrl/scriptName 合并成 scripts 数组（兼容老数据）
     function _migrateScripts(o) {
         let changed = false;
@@ -290,11 +290,51 @@
         });
     }
     const PAGE = 10;
+    // 🔴 2026-12-01 渲染缓存：重启后首次打开图库不用全量重建。
+    //    key = TAB/页码/搜索 + 数据版本 + 云端活动 ts + 个人设置 rev + 战车指纹；
+    //    命中 → 直接还原上次渲染好的 HTML（皮肤底图/角标都已烤进 HTML），再后台补一遍槽位刷新兜底。
+    let _llRC = { key: null, html: '' };
+    // 🔴 启动时恢复上次会话的渲染缓存（重启 exe / 刷新页面后首次打开图库也能秒开）
+    try {
+        const _ck = localStorage.getItem('tfjl_ll_render_cache_key');
+        const _ch = localStorage.getItem('tfjl_ll_render_cache');
+        if (_ck && _ch) { _llRC.key = _ck; _llRC.html = _ch; }
+    } catch (e2) {}
+    function _llOvHash() { let s = ''; try { s = localStorage.getItem(LS_KEY) || ''; } catch (e0) { return 0; } let h = 5381; for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return h; }
+    function _llRenderCacheKey(isSail) {
+        let fp = '';
+        try { fp = String(localStorage.getItem('tfjl_chariot_last') || ''); } catch (e0) {}
+        let ovh = 0; try { ovh = _llOvHash(); } catch (e1) {}
+        // 注意：不含云端活动 ts——云端活动到了会显式调 _llRenderAll 重渲，届时 key 变化自然重新建缓存
+        return [state.tab, state.page, state.q, isSail ? 's' : 'a',
+            (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.v) || '',
+            ovh, fp.length, fp].join('|');
+    }
     function _renderList() {
         const p = document.getElementById('llList');
         if (!p) return;
         const D = _data();
         const isSail = state.tab === 'sail';
+        // 🔴 缓存命中：直接还原（ featured 有自己的 IndexedDB 流程，不参与）
+        if (state.tab !== 'featured') {
+            const key = _llRenderCacheKey(isSail);
+            if (_llRC.key === key && _llRC.html) {
+                p.innerHTML = _llRC.html;
+                _refreshDrSums(p);
+                if (!isSail) setTimeout(function () { try { _llRefreshCloud(); } catch (e0) {} }, 300);
+                if (state.tab === 'act') { _actPackRender('llPackArea', { upload: false, del: false }); _ensureAdmin().then(function () { try { _actPackRender('llPackArea', { upload: false, del: false }); } catch (e1) {} }); }
+                setTimeout(function () { const p2 = document.getElementById('llList'); if (p2 && p2.innerHTML === _llRC.html) _applySlots(p2); }, 800);
+                return;
+            }
+            // 渲染完成后写入缓存（延迟 2s：等皮肤底图异步铺完再序列化，画面才完整）
+            _llRC.key = key; _llRC.html = '';
+            setTimeout(function () {
+                const p2 = document.getElementById('llList');
+                if (!p2 || !p2.innerHTML) return;
+                const nowKey = _llRenderCacheKey(state.tab === 'sail');
+                if (nowKey === _llRC.key) { _llRC.html = p2.innerHTML; try { localStorage.setItem('tfjl_ll_render_cache', _llRC.html.slice(0, 900000)); localStorage.setItem('tfjl_ll_render_cache_key', nowKey); } catch (e2) {} }
+            }, 2000);
+        }
         const list = isSail ? _filteredSailing() : _filteredActivity();
         const pages = Math.max(1, Math.ceil(list.length / PAGE));
         if (state.page > pages) state.page = pages;
@@ -483,13 +523,13 @@
             } catch (e) {}
         });
     }
-    function _applySlots(root) {
-        if (!window.applySkinBgToSlot) return;
+    function _applySlots(root, done) {
+        if (!window.applySkinBgToSlot) { try { if (done) done(); } catch (e0) {} return; }
         const slots = root.querySelectorAll('.ll-slot[data-hero]');
         const poolMap = (window.createLevelBadgeHTML && window.collectPoolCards) ? _poolTypeMap() : {};   // 每轮渲染只查一次卡池
         let i = 0;
         (function step() {
-            if (i >= slots.length) return;
+            if (i >= slots.length) { try { if (done) done(); } catch (e1) {} return; }
             const el = slots[i++];
             const hero = el.getAttribute('data-hero');
             const side = el.getAttribute('data-side') || 'my';
