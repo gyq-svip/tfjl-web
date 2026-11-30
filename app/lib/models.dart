@@ -190,8 +190,29 @@ class AppData {
     } catch (_) {}
   }
 
-  /// 云端同步完成回调（UI 层刷新用）
+  /// ☁️ 云端同步完成回调（UI 层刷新用）
   static void Function()? onCloudSynced;
+
+  /// 🎯 同卡组同主卡融合互斥（游戏规则：火炮射线/火炮潜艇等同主卡融合，一张卡组只能有一张）
+  /// 返回冲突提示文案，null = 可上阵。except = 忽略的手牌下标（如正在拖动的卡、被替换回手牌的卡）
+  static String? fusionConflict(Map<String, dynamic> card, List hand,
+      {Set<int>? except}) {
+    final f = I.splitFusion(card['name']?.toString() ?? '');
+    if (f == null) return null;
+    final my = officialName(f[0]);
+    for (var i = 0; i < hand.length; i++) {
+      if (except != null && except.contains(i)) continue;
+      final c = hand[i] as Map<String, dynamic>;
+      final pl = c['placed']?.toString() ?? '';
+      if (pl.isEmpty || pl == 'null') continue;
+      final pf = I.splitFusion(c['name']?.toString() ?? '');
+      if (pf == null) continue;
+      if (officialName(pf[0]) == my) {
+        return '「${c['name']}」已在场上：同主卡「$my」的融合一张卡组只能有一张';
+      }
+    }
+    return null;
+  }
 
   void _applyCloud(Map<String, dynamic> out) {
     // 融合表（格式与包内 fusions.json 一致）

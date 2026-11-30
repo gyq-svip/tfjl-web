@@ -278,6 +278,14 @@ class _HomePageState extends State<HomePage>
     final hand = handCards(isMine);
     if (handIdx >= hand.length) return;
     final card = hand[handIdx] as Map<String, dynamic>;
+    // 🎯 同主卡融合互斥（火炮射线/火炮潜艇不能同时上阵）
+    final conflict = AppData.fusionConflict(card, hand, except: {handIdx});
+    if (conflict != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(conflict),
+          duration: const Duration(milliseconds: 1500)));
+      return;
+    }
     final slot = findEmptySlotAuto(isMine, card);
     if (slot == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -336,6 +344,16 @@ class _HomePageState extends State<HomePage>
     final old = card['placed']?.toString() ?? '';
     final oldSlot = (old.isEmpty || old == 'null') ? null : old;
     final occIdx = handIndexBySlot(targetMine, targetSlot);
+    // 🎯 同主卡融合互斥（忽略自己 + 将被换下回手牌的占用卡）
+    final conflict = AppData.fusionConflict(card, hand,
+        except: {d.handIndex, if (occIdx >= 0) occIdx});
+    if (conflict != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(conflict),
+          duration: const Duration(milliseconds: 1500)));
+      _clearDragHighlights();
+      return;
+    }
     if (occIdx >= 0 && occIdx != d.handIndex) {
       final occ = hand[occIdx] as Map<String, dynamic>;
       occ['placed'] = oldSlot;
