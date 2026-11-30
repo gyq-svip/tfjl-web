@@ -5078,6 +5078,22 @@
         // 🔴 点击置顶：点谁谁在最上层（记事本/脚本窗口、右侧卡组工具面板 一视同仁）
         // 规则：按下任意悬浮窗/卡组工具 → 立即升到所有悬浮层之上；再点另一个则另一个置顶。
         // 顺带：点击取色器色板以外的区域自动收起色板，让文字可以正常选择。
+        // 🔴 2026-12-01 修复「悬浮窗永远压不过全队合计/卡组工具」：
+        //    notepad/txtFiles/reference/activityCalc/projectMenu 五个 fixed 面板原本嵌在
+        //    mainContent → .container(z-index:1) → #scrollableContent 里，整个子树被
+        //    .container 的层叠上下文封顶在 1，写的 z-index:9997 只在墙内有效；
+        //    而 #selSideCtrls 是 body 直属 z=900 → 面板永远压不过它。
+        //    修复：启动时把这五个面板搬成 body 直属，真正回到全页面层级竞争。
+        (function _liftFloatingPanels() {
+            const ids = ['notepadPanel', 'txtFilesPanel', 'referencePanel', 'activityCalcPanel', 'projectMenu'];
+            const lift = () => ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.parentElement !== document.body) document.body.appendChild(el);
+            });
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lift);
+            else lift();
+        })();
+        const _FLOAT_WIN_SEL = '.floating-txt-window, #selSideCtrls, #notepadPanel, #txtFilesPanel, #referencePanel, #activityCalcPanel, #projectMenu';
         document.addEventListener('mousedown', (e) => {
             const inPopup = e.target.closest && e.target.closest('[id$="_colorPopup"]');
             if (!inPopup) {
@@ -5091,11 +5107,11 @@
                     });
                 }
             }
-            const w = (e.target.closest && e.target.closest('.floating-txt-window, #selSideCtrls'));
+            const w = (e.target.closest && e.target.closest(_FLOAT_WIN_SEL));
             if (!w) return;
             const myZ = parseInt(w.style.zIndex) || 0;
             let maxOther = 0;
-            document.querySelectorAll('.floating-txt-window, #selSideCtrls').forEach(el => {
+            document.querySelectorAll(_FLOAT_WIN_SEL).forEach(el => {
                 if (el === w) return;
                 maxOther = Math.max(maxOther, parseInt(el.style.zIndex) || 0);
             });
@@ -36062,7 +36078,9 @@ ${maSection}
         //    不用再逐个补 ID（用户反馈「全队合计/卡组工具一直显示很怪异」）。
         (function () {
             // 这些不算遮挡层：工具条自己的折叠子面板（点开「卡组工具」时它本身可见，绝不能隐藏父容器）、登录门（由 mainContent.visible 管辖）
-            const SKIP_IDS = { selSidePanel: 1, passwordOverlay: 1 };
+            const SKIP_IDS = { selSidePanel: 1, passwordOverlay: 1,
+                // 🔴 2026-12-01 这五个悬浮面板已搬到 body 直属参与点击置顶竞争（不再视为"遮挡层"隐藏工具条）：
+                notepadPanel: 1, txtFilesPanel: 1, referencePanel: 1, activityCalcPanel: 1, projectMenu: 1 };
             // 🔴 遮挡层识别：Modal/Overlay/Panel 后缀 + adminPage 前缀（全屏管理子页如 adminPageDiag/BossRed/WallBackup/WallGist，
             //    它们不以那三种后缀结尾，曾导致「写操作诊断页等页面仍显示全队合计/卡组工具」）。
             const LAYER_SUFFIX = /(Modal|Overlay|Panel)$/;
