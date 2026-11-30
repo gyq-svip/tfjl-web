@@ -12,12 +12,13 @@ class LayoutConfig {
     'mateHand': '📋 队友手牌',
   };
 
-  /// 竖屏默认：上排两卡组、下排两手牌（并排）
+  /// 竖屏默认：2026-12-01 采纳用户实测布局（自模拟器读取）
+  /// 左上「我的卡组」竖条 → 左下「队友卡组」→ 右中「队友手牌」→ 底部通栏「我的手牌」
   static Map<String, Rect> get portraitDefault => {
-    'myField':   const Rect.fromLTWH(0.00, 0.00, 0.495, 0.42),
-    'mateField': const Rect.fromLTWH(0.505, 0.00, 0.495, 0.42),
-    'myHand':    const Rect.fromLTWH(0.00, 0.43, 0.495, 0.56),
-    'mateHand':  const Rect.fromLTWH(0.505, 0.43, 0.495, 0.56),
+    'myField':   const Rect.fromLTWH(0.000, 0.000, 0.272, 0.383),
+    'mateField': const Rect.fromLTWH(0.000, 0.384, 0.278, 0.305),
+    'mateHand':  const Rect.fromLTWH(0.274, 0.465, 0.717, 0.219),
+    'myHand':    const Rect.fromLTWH(0.007, 0.690, 0.989, 0.304),
   };
 
   /// 横屏默认：左半屏我方（卡组上+手牌下）、右半屏队友（卡组上+手牌下）
