@@ -39,7 +39,8 @@ class SkinPack {
       final remotePkg = await _remotePackage();
       final prefs = await SharedPreferences.getInstance();
       final localPkg = prefs.getString('skin_pkg') ?? '';
-      if (remotePkg.isNotEmpty && remotePkg != localPkg) {
+      // 版本变化，或本地皮肤文件丢失（重装/清数据但标记还在）→ 重新下载
+      if (remotePkg.isNotEmpty && (remotePkg != localPkg || !await isReady())) {
         _prog(2, '下载皮肤包…');
         final zipPath = '${(await getTemporaryDirectory()).path}/skins.zip';
         final ok = await _download(
