@@ -20,9 +20,12 @@ class _CalcSheetState extends State<CalcSheet> {
   final Map<String, int> _selected = {};
   // 手动输入的目标材料（没选道具时用）
   final _manualTargetCtrl = TextEditingController();
+  // 火麒麟许愿：当前难度
+  String wishDiff = '噩梦';
 
   List<Map<String, dynamic>> get tabs => widget.calc.tabs;
   Map<String, dynamic> get cur => tabs[tabIdx.clamp(0, tabs.length - 1)];
+  bool get isWish => (cur['id'] as String?) == 'wish';
 
   int get selectedTotal {
     var sum = 0;
@@ -49,6 +52,15 @@ class _CalcSheetState extends State<CalcSheet> {
     final days = int.tryParse(_daysCtrl.text) ?? (cur['days'] as int? ?? 21);
     if (target <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先选道具（可多选/改数量）或输入目标材料数')));
+      return;
+    }
+    if (isWish) {
+      final params = (cur['params'] is Map)
+          ? Map<String, dynamic>.from(cur['params'] as Map)
+          : <String, dynamic>{};
+      final r = ActivityCalc.wishCalc(target: target, owned: owned, days: days,
+          diffName: wishDiff, buyPass: buyZhanLing, params: params);
+      setState(() => _result = r);
       return;
     }
     final need = ActivityCalc.calcNeed(target: target, owned: owned, days: days, daily: 32, buyZhanLing: buyZhanLing);
@@ -155,8 +167,8 @@ class _CalcSheetState extends State<CalcSheet> {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), child: Row(children: [
         Expanded(child: SizedBox(height: 32, child: TextField(controller: _ownedCtrl,
           keyboardType: TextInputType.number, style: const TextStyle(fontSize: 10.5, color: Colors.white),
-          decoration: const InputDecoration(labelText: '已有材料', labelStyle: TextStyle(fontSize: 8.5, color: Colors.white54),
-            isDense: true, border: OutlineInputBorder())))),
+          decoration: InputDecoration(labelText: isWish ? '已有道具(个)' : '已有材料', labelStyle: const TextStyle(fontSize: 8.5, color: Colors.white54),
+            isDense: true, border: const OutlineInputBorder())))),
         const SizedBox(width: 4),
         Expanded(child: SizedBox(height: 32, child: TextField(controller: _daysCtrl,
           keyboardType: TextInputType.number, style: const TextStyle(fontSize: 10.5, color: Colors.white),
@@ -164,11 +176,28 @@ class _CalcSheetState extends State<CalcSheet> {
             isDense: true, border: OutlineInputBorder())))),
       ])),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), child: Row(children: [
-        Row(children: [
-          Checkbox(value: buyZhanLing, onChanged: (v) => setState(() => buyZhanLing = v ?? false), activeColor: const Color(0xFF4CAF50)),
-          const Text('买战令(98元/200材料)', style: TextStyle(fontSize: 9.5, color: Colors.white70)),
-        ]),
-        const Spacer(),
+        if (isWish) ...[
+          Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+            for (final d in const ['简单', '普通', '困难', '噩梦'])
+              GestureDetector(onTap: () => setState(() { wishDiff = d; _result = null; }),
+                child: Container(margin: const EdgeInsets.only(right: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  decoration: BoxDecoration(color: wishDiff == d ? const Color(0xFF4CAF50) : Colors.white.withAlpha(30),
+                      borderRadius: BorderRadius.circular(5)),
+                  child: Text(d, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold,
+                      color: wishDiff == d ? Colors.white : Colors.white60)))),
+          ]))),
+          Row(children: [
+            Checkbox(value: buyZhanLing, onChanged: (v) => setState(() => buyZhanLing = v ?? false),
+                activeColor: const Color(0xFF4CAF50), materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            const Text('通行证', style: TextStyle(fontSize: 9, color: Colors.white70)),
+          ]),
+        ] else ...[
+          Row(children: [
+            Checkbox(value: buyZhanLing, onChanged: (v) => setState(() => buyZhanLing = v ?? false), activeColor: const Color(0xFF4CAF50)),
+            const Text('买战令(98元/200材料)', style: TextStyle(fontSize: 9.5, color: Colors.white70)),
+          ]),
+        ],
         GestureDetector(onTap: _calc, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(color: const Color(0xFF4CAF50), borderRadius: BorderRadius.circular(8)),
           child: const Text('🧮 计算', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)))),
@@ -184,8 +213,41 @@ class _CalcSheetState extends State<CalcSheet> {
     ]);
   }
 
+  Widget _wishResultView(Map<String, dynamic> r) {
+    final plan = (r['plan'] as Map?) ?? {};
+    final needDraws = r['needDraws'] ?? 0;
+    final freeDraws = r['freeDraws'] ?? 0;
+    final passDraw = r['passDraw'] ?? 0;
+    final ownedDraws = r['ownedDraws'] ?? 0;
+    final left = r['left'] ?? 0;
+    final cost = r['cost'] ?? 0;
+    final perDay = r['perDayDraw'] ?? 0;
+    final diffName = r['diffName'] ?? '';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('🎯 目标道具：${r['target']} 个 · 理论最少 $needDraws 抽',
+          style: const TextStyle(fontSize: 11, color: Color(0xFF4ECDC4), fontWeight: FontWeight.bold)),
+      const SizedBox(height: 3),
+      Text('⚔️ 难度「$diffName」：每天 $perDay 抽；免费 $freeDraws 抽'
+          '${passDraw > 0 ? " + 通行证 $passDraw" : ""}${ownedDraws > 0 ? " + 已有 $ownedDraws" : ""}',
+          style: const TextStyle(fontSize: 10, color: Colors.white70)),
+      const SizedBox(height: 3),
+      Text('还差 $left 抽', style: const TextStyle(fontSize: 10.5, color: Color(0xFFFF8A80))),
+      const SizedBox(height: 6),
+      Text('💰 最低花费：¥$cost 起', style: const TextStyle(fontSize: 12, color: Color(0xFFFFD24A), fontWeight: FontWeight.bold)),
+      const SizedBox(height: 4),
+      for (final e in plan.entries)
+        if ((e.value as int) > 0)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 1),
+            child: Text('  · ${e.key} × ${e.value}', style: const TextStyle(fontSize: 11, color: Colors.white))),
+      const SizedBox(height: 8),
+      const Text('⚠️ 不是保底：抽到其他皮肤/战车会清零兑换进度，实际可能更高；运气好一次抽中最省。',
+          style: TextStyle(fontSize: 9.5, color: Color(0xFFFFB3B3), height: 1.5)),
+    ]);
+  }
+
   Widget _resultView() {
     final r = _result!;
+    if (r['isWish'] == true) return _wishResultView(r);
     final plan = (r['plan'] as Map?) ?? {};
     final cost = r['cost'] ?? 0;
     final need = r['need'] ?? 0;

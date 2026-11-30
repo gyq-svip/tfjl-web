@@ -58,7 +58,7 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.566';
+const CACHE_VERSION = 's1.1.567';
 const DEPLOY_TAG = 's20261130-0510';  // 旧版设置面板换肤即时切换Spine模型(不用关面板重开)
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 

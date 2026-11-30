@@ -53,6 +53,22 @@ class ActivityCalc {
         {'name': '随机金色龙珠', 'cost': 1080}, {'name': '随机红色龙珠', 'cost': 1600},
       ],
     },
+    {
+      // 火麒麟·许愿：道具数=兑换所需，抽奖 100 次=1 个兑换道具，5 个道具=1 皮肤
+      'id': 'wish', 'name': '火麒麟·许愿', 'title': '火麒麟 · 许愿商店', 'icon': '🐉',
+      'days': 21,
+      'items': [
+        {'name': '步惊云·血魔', 'cost': 5}, {'name': '秦霜·冰鸟', 'cost': 5},
+        {'name': '楚楚·鲛女', 'cost': 4}, {'name': '深海典狱长·领主', 'cost': 4},
+        {'name': '太平乐·土灵', 'cost': 3}, {'name': '浴火凤凰号', 'cost': 4},
+        {'name': '天青', 'cost': 1},
+      ],
+      'params': <String, dynamic>{
+        'diffDraw': '简单:1|普通:2|困难:4|噩梦:6',
+        'passPrice': 98, 'passDraw': 88, 'passLimit': 1,
+        'pityDraw': 100, 'exchangeNeed': 5, 'dailyChallenge': 2,
+      },
+    },
   ];
 
   List<Map<String, dynamic>> _tabs = List.from(defaults);
@@ -89,6 +105,9 @@ class ActivityCalc {
         'icon': (t['icon'] ?? def['icon'] ?? '🎁').toString(),
         'days': int.tryParse((t['params']?['days'] ?? t['days'] ?? def['days'] ?? 21).toString()) ?? 21,
         'items': items,
+        'params': (t['params'] is Map)
+            ? Map<String, dynamic>.from(t['params'] as Map)
+            : ((def['params'] is Map) ? Map<String, dynamic>.from(def['params'] as Map) : <String, dynamic>{}),
       });
     }
     // 云端缺的 tab 用默认补
@@ -157,5 +176,60 @@ class ActivityCalc {
     final need = target - totalFree > 0 ? target - totalFree : 0;
     return {'freeMat': freeMat, 'totalFree': totalFree, 'need': need,
       'zhanLingCost': buyZhanLing ? 98 : 0};
+  }
+
+  /// 火麒麟许愿抽奖：目标道具数×100=理论最少抽数，免费+通行证+已有抵扣后买礼包补抽。
+  /// 注意：游戏里抽到其他皮肤/战车会清零兑换进度，故这里算的是「理论最低」，不是保底。
+  static Map<String, dynamic> wishCalc({
+    required int target,
+    required int owned,
+    required int days,
+    required String diffName,
+    required bool buyPass,
+    Map<String, dynamic>? params,
+  }) {
+    final p = params ?? <String, dynamic>{};
+    final pity = _asInt(p['pityDraw'], 100);
+    final chal = _asInt(p['dailyChallenge'], 2);
+    final passDraw = buyPass ? _asInt(p['passDraw'], 88) : 0;
+    final passCost = buyPass ? _asInt(p['passPrice'], 98) : 0;
+    final perDrawMap = <String, int>{};
+    final raw = (p['diffDraw'] ?? '简单:1|普通:2|困难:4|噩梦:6').toString();
+    for (final seg in raw.split('|')) {
+      final a = seg.split(':');
+      if (a.length >= 2) perDrawMap[a[0].trim()] = int.tryParse(a[1].trim()) ?? 0;
+    }
+    final perDraw = perDrawMap[diffName] ?? 0;
+    final dd = days < 1 ? 1 : days;
+    final perDayDraw = chal * perDraw;
+    final freeDraws = perDayDraw * dd;
+    final needDraws = target * pity;
+    final ownedDraws = owned * pity;
+    final avail = freeDraws + passDraw + ownedDraws;
+    final left = (needDraws - avail) > 0 ? (needDraws - avail) : 0;
+    final plan = optimalPurchase(left, dd);
+    final giftCost = _asInt(plan['cost'], 0);
+    return <String, dynamic>{
+      'isWish': true,
+      'target': target,
+      'perDayDraw': perDayDraw,
+      'freeDraws': freeDraws,
+      'passDraw': passDraw,
+      'ownedDraws': ownedDraws,
+      'avail': avail,
+      'needDraws': needDraws,
+      'left': left,
+      'cost': passCost + giftCost,
+      'giftCost': giftCost,
+      'plan': plan['plan'],
+      'pity': pity,
+      'diffName': diffName,
+    };
+  }
+
+  static int _asInt(dynamic v, int fallback) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? '') ?? fallback;
   }
 }

@@ -927,16 +927,20 @@
             const expCost = passCost + (expBest.cost || 0);
 
             let html = '<div style="font-size:0.82rem;line-height:1.9;color:rgba(255,255,255,0.85);">';
-            html += '🎯 目标：<b style="color:#ffd700;">' + target + '</b> 个兑换道具（' + exNeed + ' 个换 1 皮肤）→ 保底需 <b style="color:#4ecdc4;">' + needDraws + '</b> 抽<br>';
+            html += '🎯 目标：<b style="color:#ffd700;">' + target + '</b> 个兑换道具（' + exNeed + ' 个换 1 皮肤）→ 理论最少需 <b style="color:#4ecdc4;">' + needDraws + '</b> 抽<br>';
             html += '⚔️ 难度「' + diffName + '」：每天 ' + chal + ' 次 × ' + perDraw + ' = <b style="color:#4ecdc4;">' + perDayDraw + '</b> 抽，' + days + ' 天共 <b style="color:#4ecdc4;">' + freeDraws + '</b> 抽';
             if (buyPass) html += '<br>🎫 通行证 +<b style="color:#ffd700;">' + passDraws + '</b> 抽（' + passCost + ' 元，每期限 ' + (p.passLimit || 1) + ' 次）';
             if (owned > 0) html += '<br>📦 已有 ' + owned + ' 个道具 = ' + ownedDraws + ' 抽';
             html += '</div>';
 
+            html += '<div style="margin:10px 0;padding:8px 10px;background:rgba(255,107,107,0.12);border:1px solid rgba(255,107,107,0.35);border-radius:8px;color:#ffb3b3;font-size:0.75rem;line-height:1.6;">'
+                + '⚠️ 这不是保底：抽到<b>其他皮肤/战车</b>会把你攒的兑换进度清零（活跃度归零，就换不到那 1 个材料），所以下面的金额是<b>理论最低</b>，实际可能更高。'
+                + '反过来，<b>运气好一次就抽中目标皮肤最省</b>。</div>';
+
             html += '<div style="margin:12px 0;padding:10px;background:rgba(255,152,0,0.12);border-radius:8px;border:1px solid rgba(255,152,0,0.3);">';
-            html += '<div style="color:#ff9800;font-weight:bold;margin-bottom:6px;">🎰 抽奖保底（100抽=1道具，' + exNeed + '道具=1皮肤）</div>';
+            html += '<div style="color:#ff9800;font-weight:bold;margin-bottom:6px;">🎰 抽奖（100抽=1道具，' + exNeed + '道具换1皮肤）· 理论最低花费</div>';
             html += '<div style="font-size:0.8rem;color:rgba(255,255,255,0.8);">可用抽数共 <b>' + Math.min(availDraws, needDraws) + '</b> / 需要 ' + needDraws + ' 抽，还差 <b style="color:#ff6b6b;">' + leftDraws + '</b> 抽</div>';
-            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;margin-top:6px;">保底总花费：' + totalCost + ' 元</div>';
+            html += '<div style="font-size:1.15rem;color:#ffd700;font-weight:bold;margin-top:6px;">最低花费：' + totalCost + ' 元起</div>';
             if (leftDraws > 0 && best.plan && Object.keys(best.plan).length) {
                 html += '<div style="margin-top:4px;font-size:0.78rem;color:rgba(255,255,255,0.7);">补抽买礼包（元→抽数）：';
                 Object.keys(best.plan).forEach(function (nm) { html += nm + ' ×' + best.plan[nm] + '　'; });
@@ -951,7 +955,7 @@
             }
             html += '</div>';
 
-            html += '<div style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:0.72rem;">礼包给的是「抽奖次数」；限购按「每天限购 × 剩余天数」封顶</div>';
+            html += '<div style="margin-top:10px;color:rgba(255,255,255,0.5);font-size:0.72rem;">礼包给的是「抽奖次数」；限购按「每天限购 × 剩余天数」封顶；中途抽到其他皮肤/战车会清零兑换进度</div>';
             box.innerHTML = html;
             area.style.display = 'block';
         };
