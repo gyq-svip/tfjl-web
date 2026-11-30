@@ -1343,6 +1343,27 @@ let _adminVerified=false, _adminLastTok='', _featItems=[], _featData=null, _feat
         if (!dirty) delete o[tab][id];
         _save(o);
     };
+    // 🔴 2026-12-01 应用到本TAB：把某英雄的皮肤写到当前 TAB 下所有阵容（我方+队友侧同名卡全部生效）
+    // 返回覆盖的阵容数；skin='默认' 表示清除个人覆盖回默认
+    window._llApplySkinTab = function (tab, baseName, skin) {
+        const o = _load();
+        const t = o[tab];
+        if (!t) return 0;
+        let n = 0;
+        Object.keys(t).forEach(function (id) {
+            const slot = t[id];
+            slot.skin = slot.skin || {};
+            ['my', 'teammate'].forEach(function (sd) {
+                const key = baseName + '#' + sd;
+                if (skin && skin !== '默认') slot.skin[key] = skin; else delete slot.skin[key];
+            });
+            const dirty = Object.keys(slot).some(function (k) { const v = slot[k]; return (v && typeof v === 'object') ? Object.keys(v).length > 0 : !!v; });
+            if (!dirty) delete t[id]; else n++;
+        });
+        _save(o);
+        try { _renderList(); } catch (e0) {}
+        return n;
+    };
     window._llReset = function (tab, id) {
         const o = _load();
         if (o[tab]) delete o[tab][id];

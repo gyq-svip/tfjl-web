@@ -5075,6 +5075,33 @@
         let windowZIndex = 9990; // 窗口层级管理（起始高于需求墙/贡献榜 9980，确保预览浮层盖在其上方；仍低于系统层 99999）
         let topWinZIndex = 0;   // 从设置面板等高层 modal 打开的浮窗专用层级（100000+ 盖过设置面板 99999）
 
+        // 🔴 点击置顶：点谁谁在最上层（记事本/脚本窗口、右侧卡组工具面板 一视同仁）
+        // 规则：按下任意悬浮窗/卡组工具 → 立即升到所有悬浮层之上；再点另一个则另一个置顶。
+        // 顺带：点击取色器色板以外的区域自动收起色板，让文字可以正常选择。
+        document.addEventListener('mousedown', (e) => {
+            const inPopup = e.target.closest && e.target.closest('[id$="_colorPopup"]');
+            if (!inPopup) {
+                // 点在色板外 → 收起所有打开的取色色板（点 🎨 按钮不受影响，toggle 自身会处理）
+                if (!(e.target.closest && e.target.closest('[id$="_paletteBtn"]'))) {
+                    document.querySelectorAll('[id$="_colorPopup"]').forEach(p => {
+                        if (p.style.display === 'block') {
+                            p.style.display = 'none';
+                            try { nbClearSelPreview(p.id.replace(/_colorPopup$/, '')); } catch (_) {}
+                        }
+                    });
+                }
+            }
+            const w = (e.target.closest && e.target.closest('.floating-txt-window, #selSideCtrls'));
+            if (!w) return;
+            const myZ = parseInt(w.style.zIndex) || 0;
+            let maxOther = 0;
+            document.querySelectorAll('.floating-txt-window, #selSideCtrls').forEach(el => {
+                if (el === w) return;
+                maxOther = Math.max(maxOther, parseInt(el.style.zIndex) || 0);
+            });
+            if (myZ <= maxOther) w.style.zIndex = ++windowZIndex;
+        }, true);
+
         // 统一脚本查看/编辑浮窗（方案B：浮窗为唯一查看/编辑组件，标签页 openScriptEditorTab 保留）
         // opts: { name, content, fileIndex(可选,>=0=本地txtFiles可保存/对比), readonly(可选) }
         function openScriptNotebook(opts) {
@@ -13301,6 +13328,12 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                             const baseName = (window.getFusionParts && window.getFusionParts(cardName)) ? (window.getFusionParts(cardName)[0]) : cardName;
                             window._llSet(lt, ll, 'skin', (baseName || cardName) + '#' + lsd, skin);
                             if (typeof window._llReapplySlot === 'function') window._llReapplySlot(libSlot);
+                            // 🔴 2026-12-01 勾选「应用到本TAB」时：同名英雄在本 TAB 所有阵容（我方+队友）全部同步
+                            const syncChk = document.getElementById('csSyncTabSkin');
+                            if (syncChk && syncChk.checked && typeof window._llApplySkinTab === 'function') {
+                                const cnt = window._llApplySkinTab(lt, baseName, skin);
+                                try { if (typeof showToast === 'function') showToast('🎨 ' + baseName + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个阵容）', 'success'); } catch (e2) {}
+                            }
                         } else { await setDefaultCardSkin(cardId, skin); }
                     }
                     // 🔴 2026-10-13 跟手性修复（图库弹窗点皮肤卡 5 秒根因之二）：
@@ -13319,8 +13352,13 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 skinWrap.appendChild(b);
             });
             box.appendChild(skinWrap);
-
-            // 已选皮肤属性展示（只显示额外被动，精简为一行）
+            // 🔴 2026-12-01 图库槽位：勾选后换肤会同步到本 TAB 所有阵容的同名英雄（女王×7、战车×N 一键全换）
+            if (libSlot) {
+                const syncRow = document.createElement('label');
+                syncRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:6px;font-size:0.72rem;color:rgba(255,255,255,0.78);cursor:pointer;user-select:none;';
+                syncRow.innerHTML = '<input type="checkbox" id="csSyncTabSkin" style="accent-color:#ff9800;cursor:pointer;"> 应用到本 TAB 全部同名英雄（所有阵容 · 我方+队友）';
+                box.appendChild(syncRow);
+            }
             const skinAttrPanel = document.createElement('div');
             skinAttrPanel.id = 'csSkinAttr';
             skinAttrPanel.style.cssText = 'margin-top:8px;font-size:0.72rem;line-height:1.55;color:rgba(255,255,255,0.75);background:rgba(255,152,0,0.08);border:1px solid rgba(255,152,0,0.25);border-radius:6px;padding:6px 8px;';
