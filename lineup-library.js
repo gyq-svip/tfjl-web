@@ -500,32 +500,41 @@
         }).map(function (n) { return { name: n }; });   // breakdown 的 cardList 元素格式 = {name}
     }
     function _refreshDrSums(root) {
-        (root || document.getElementById('llList') || document).querySelectorAll('.ll-drsum').forEach(function (el) {
-            try {
-                const heroes = JSON.parse(el.getAttribute('data-heroes') || '[]');
-                const tab = el.getAttribute('data-tab'), lid = el.getAttribute('data-lid'), side = el.getAttribute('data-side') || 'my';
-                const on = _getOn(tab, lid, side, heroes);
-                const chosen = heroes.filter(function (h, i) { return on[i]; });   // 🔴 2026-10-13 只算已上阵的卡
-                const cards = _drCards(tab, lid, chosen, side);
-                const table = el.getAttribute('data-table') || '我的';
-                const calc = window.calculateDamageReductionForCards, bd = window.getDamageReductionBreakdown;
-                if (!calc || !bd) { el.textContent = '🛡️—'; return; }
-                const all = bd(cards, side, table);
-                el.textContent = '🛡️' + table + ' ' + all.total + '%';
-                // 🔴 2026-09-23 逐卡明细（用户要求）：10 张只能上 7 张，悬浮看到每张卡的减伤才能核算去掉哪 3 张。
-                //    单卡计算 skipChariot=true（战车不摊到卡上，主页「单卡明细」同款），战车单列一行。
-                // 🔴 2026-09-23 用户要求：明细里 0% 减伤的卡直接过滤不显示（只列真正有减伤的卡）
-                const lines = [];
-                cards.forEach(function (c) {
-                    const v = calc([c.name], side, table, true);
-                    if (v > 0) lines.push(c.name.replace(/\+/g, '·') + ' ' + v + '%');
-                });
-                if (all.chariot > 0) lines.push('战车 ' + all.chariot + '%');
-                const tip = '[' + table + '] ' + (lines.length ? lines.join('｜') + ' ｜ ' : '') + '合计 ' + all.total + '%';
-                el.title = tip;
-                el.setAttribute('data-tip', tip);
-            } catch (e) {}
-        });
+        const els = (root || document.getElementById('llList') || document).querySelectorAll('.ll-drsum');
+        // 🔴 2026-12-01 分片异步：每帧只算 2 个，切换 TAB 秒开（减伤数字几十毫秒内渐入，不再一次性阻塞 300-400ms）
+        const arr = Array.prototype.slice.call(els);
+        let i = 0;
+        (function step() {
+            if (i >= arr.length) return;
+            for (let n = 0; n < 2 && i < arr.length; n++, i++) {
+                const el = arr[i];
+                try {
+                    const heroes = JSON.parse(el.getAttribute('data-heroes') || '[]');
+                    const tab = el.getAttribute('data-tab'), lid = el.getAttribute('data-lid'), side = el.getAttribute('data-side') || 'my';
+                    const on = _getOn(tab, lid, side, heroes);
+                    const chosen = heroes.filter(function (h, i2) { return on[i2]; });   // 🔴 2026-10-13 只算已上阵的卡
+                    const cards = _drCards(tab, lid, chosen, side);
+                    const table = el.getAttribute('data-table') || '我的';
+                    const calc = window.calculateDamageReductionForCards, bd = window.getDamageReductionBreakdown;
+                    if (!calc || !bd) { el.textContent = '🛡️—'; continue; }
+                    const all = bd(cards, side, table);
+                    el.textContent = '🛡️' + table + ' ' + all.total + '%';
+                    // 🔴 2026-09-23 逐卡明细（用户要求）：10 张只能上 7 张，悬浮看到每张卡的减伤才能核算去掉哪 3 张。
+                    //    单卡计算 skipChariot=true（战车不摊到卡上，主页「单卡明细」同款），战车单列一行。
+                    // 🔴 2026-09-23 用户要求：明细里 0% 减伤的卡直接过滤不显示（只列真正有减伤的卡）
+                    const lines = [];
+                    cards.forEach(function (c) {
+                        const v = calc([c.name], side, table, true);
+                        if (v > 0) lines.push(c.name.replace(/\+/g, '·') + ' ' + v + '%');
+                    });
+                    if (all.chariot > 0) lines.push('战车 ' + all.chariot + '%');
+                    const tip = '[' + table + '] ' + (lines.length ? lines.join('｜') + ' ｜ ' : '') + '合计 ' + all.total + '%';
+                    el.title = tip;
+                    el.setAttribute('data-tip', tip);
+                } catch (e) {}
+            }
+            setTimeout(step, 0);
+        })();
     }
     function _applySlots(root, done) {
         if (!window.applySkinBgToSlot) { try { if (done) done(); } catch (e0) {} return; }
