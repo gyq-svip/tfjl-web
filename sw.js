@@ -59,7 +59,7 @@
 // ============================================================
 
 const CACHE_VERSION = 's1.1.568';
-const DEPLOY_TAG = 's20261130-0510';  // 旧版设置面板换肤即时切换Spine模型(不用关面板重开)
+const DEPLOY_TAG = 's20261201-0406';  // 点击置顶+取色器点外收起+图库皮肤应用本TAB
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
