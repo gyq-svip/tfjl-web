@@ -16,8 +16,8 @@ class SkinPack {
   SkinPack._();
 
   Directory? _root;
-  final Map<String, String> nameIndex = {};   // 规范化皮肤名 -> 英雄/文件
-  final Map<String, List<String>> heroSkins = {};  // 英雄 -> [皮肤名]
+  final Map<String, String> nameIndex = {}; // 规范化皮肤名 -> 英雄/文件
+  final Map<String, List<String>> heroSkins = {}; // 英雄 -> [皮肤名]
   bool ready = false;
   void Function(double p, String stage)? onProgress;
 
@@ -42,7 +42,9 @@ class SkinPack {
       if (remotePkg.isNotEmpty && remotePkg != localPkg) {
         _prog(2, '下载皮肤包…');
         final zipPath = '${(await getTemporaryDirectory()).path}/skins.zip';
-        final ok = await _download('https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/$remotePkg', zipPath);
+        final ok = await _download(
+            'https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/$remotePkg',
+            zipPath);
         if (ok) {
           _prog(85, '解压皮肤包…');
           final d = await _dir();
@@ -66,9 +68,14 @@ class SkinPack {
 
   Future<String> _remotePackage() async {
     try {
-      final r = await http.get(Uri.parse('https://gyq-svip.github.io/tfjl-web/skins-index.json')).timeout(const Duration(seconds: 10));
+      final r = await http
+          .get(
+              Uri.parse('https://gyq-svip.github.io/tfjl-web/skins-index.json'))
+          .timeout(const Duration(seconds: 10));
       if (r.statusCode == 200) {
-        return (jsonDecode(r.body) as Map<String, dynamic>)['package']?.toString() ?? '';
+        return (jsonDecode(r.body) as Map<String, dynamic>)['package']
+                ?.toString() ??
+            '';
       }
     } catch (_) {}
     return '';
@@ -77,7 +84,8 @@ class SkinPack {
   Future<bool> _download(String url, String target) async {
     try {
       final req = http.Request('GET', Uri.parse(url));
-      final resp = await http.Client().send(req).timeout(const Duration(seconds: 120));
+      final resp =
+          await http.Client().send(req).timeout(const Duration(seconds: 120));
       if (resp.statusCode != 200) return false;
       final total = resp.contentLength ?? 0;
       final f = File(target);
@@ -88,7 +96,8 @@ class SkinPack {
         sink.add(chunk);
         if (total > 0) {
           final pct = 2 + done * 82 / total;
-          if (done % (256 * 1024) < chunk.length) _prog(pct, '下载皮肤包 ${(done * 100 / total).toStringAsFixed(0)}%');
+          if (done % (256 * 1024) < chunk.length)
+            _prog(pct, '下载皮肤包 ${(done * 100 / total).toStringAsFixed(0)}%');
         }
       }
       await sink.close();
@@ -125,7 +134,8 @@ class SkinPack {
       if (a is! Map) continue;
       final m = a['魔化'];
       if (m == null) continue;
-      final desc = m is String ? m : (m is Map ? (m['desc']?.toString() ?? '') : '');
+      final desc =
+          m is String ? m : (m is Map ? (m['desc']?.toString() ?? '') : '');
       if (desc.isNotEmpty && desc.trim() != '无') return true;
     }
     return false;
@@ -163,7 +173,9 @@ class SkinPack {
     // 皮肤属性表（官方魔化判定）
     // ① 先加载 APP 内置完整表（100 英雄 / 61 个有魔化）
     try {
-      final builtin = jsonDecode(await rootBundle.loadString('assets/data/skin-attributes.json')) as Map<String, dynamic>;
+      final builtin = jsonDecode(
+              await rootBundle.loadString('assets/data/skin-attributes.json'))
+          as Map<String, dynamic>;
       skinAttrs
         ..clear()
         ..addAll(builtin);
@@ -185,6 +197,17 @@ class SkinPack {
         });
       }
     } catch (_) {}
+  }
+
+  /// ☁️ 云端魔化/皮肤属性增量合并（管理员后台维护的 skin-attributes.json）
+  /// 按皮肤名浅合并，不能整体覆盖英雄（与皮肤包增量逻辑一致）
+  void mergeCloudSkinAttrs(String hero, Map<String, dynamic> attrs) {
+    final base = skinAttrs[hero];
+    if (base is Map) {
+      attrs.forEach((sk, attr) => base[sk] = attr);
+    } else {
+      skinAttrs[hero] = attrs;
+    }
   }
 
   String _norm(String s) => s.replaceAll('·', '').replaceAll(' ', '').trim();
@@ -249,9 +272,15 @@ class ProjectLibrary {
     }
     // 首次：内置样例
     try {
-      final sample = jsonDecode(await rootBundle.loadString('assets/data/project-sample.json')) as Map<String, dynamic>;
+      final sample = jsonDecode(
+              await rootBundle.loadString('assets/data/project-sample.json'))
+          as Map<String, dynamic>;
       final proj = sample['project'] as Map<String, dynamic>;
-      final item = {'name': proj['name'] ?? '示例阵容', 'category': proj['category'] ?? '深海', 'project': proj};
+      final item = {
+        'name': proj['name'] ?? '示例阵容',
+        'category': proj['category'] ?? '深海',
+        'project': proj
+      };
       final arr = [item];
       await prefs.setString('local_projects', jsonEncode(arr));
       return arr;
@@ -265,7 +294,8 @@ class ProjectLibrary {
     await prefs.setString('local_projects', jsonEncode(lib));
   }
 
-  static Future<void> addProject(String category, String name, Map<String, dynamic> project) async {
+  static Future<void> addProject(
+      String category, String name, Map<String, dynamic> project) async {
     final lib = await load();
     project['name'] = name;
     project['category'] = category;
@@ -279,15 +309,16 @@ class ProjectLibrary {
 class InviteClient {
   static const _invFile = 'invitecodes.json';
   static const _chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  static const _ttlMs = 30 * 60 * 1000;          // 30 分钟有效
-  static const _genLimitPerDay = 5;              // 个人每天最多 5 个
-  static const _genMinInterval = 30 * 1000;      // 两次生成最少间隔 30 秒
+  static const _ttlMs = 30 * 60 * 1000; // 30 分钟有效
+  static const _genLimitPerDay = 5; // 个人每天最多 5 个
+  static const _genMinInterval = 30 * 1000; // 两次生成最少间隔 30 秒
 
   /// 生成一个邀请码；成功返回 'OK:码'，失败返回错误文案
   static Future<String> generate({required String nick}) async {
     try {
       // ① 找存储 Gist：room_index.json 顶层 inviteGistId
-      final idxTxt = await GistClient.readFile(GistClient.masterGist, 'room_index.json');
+      final idxTxt =
+          await GistClient.readFile(GistClient.masterGist, 'room_index.json');
       String? gid;
       if (idxTxt != null && idxTxt.isNotEmpty) {
         try {
@@ -303,28 +334,36 @@ class InviteClient {
       if (storeTxt != null && storeTxt.isNotEmpty) {
         try {
           final o = jsonDecode(storeTxt);
-          if (o is Map && o['codes'] is List) store = Map<String, dynamic>.from(o);
+          if (o is Map && o['codes'] is List)
+            store = Map<String, dynamic>.from(o);
         } catch (_) {}
       }
-      final codes = List<Map<String, dynamic>>.from((store['codes'] as List).map((c) => Map<String, dynamic>.from(c as Map)));
+      final codes = List<Map<String, dynamic>>.from((store['codes'] as List)
+          .map((c) => Map<String, dynamic>.from(c as Map)));
 
       // ③ 个人限额：本机当天 personal 码 ≤5，间隔 ≥30s
       final now = DateTime.now().millisecondsSinceEpoch;
       final dev = await deviceTag();
       final dayStart = DateTime(now);
-      final dayMs = DateTime(dayStart.year, dayStart.month, dayStart.day).millisecondsSinceEpoch;
+      final dayMs = DateTime(dayStart.year, dayStart.month, dayStart.day)
+          .millisecondsSinceEpoch;
       int tsOf(Map c) => (num.tryParse('${c['createdAt']}') ?? 0).toInt();
-      final mineToday = codes.where((c) => c['personal'] == true && c['byDev'] == dev && tsOf(c) >= dayMs).toList();
+      final mineToday = codes
+          .where((c) =>
+              c['personal'] == true && c['byDev'] == dev && tsOf(c) >= dayMs)
+          .toList();
       if (mineToday.length >= _genLimitPerDay) {
         return '今天最多生成 $_genLimitPerDay 个邀请码，请明天再试';
       }
-      final lastAt = mineToday.fold<int>(0, (mx, c) => tsOf(c) > mx ? tsOf(c) : mx);
+      final lastAt =
+          mineToday.fold<int>(0, (mx, c) => tsOf(c) > mx ? tsOf(c) : mx);
       if (lastAt > 0 && now - lastAt < _genMinInterval) {
         return '生成太频繁，请 ${((_genMinInterval - (now - lastAt)) / 1000).ceil()} 秒后再试';
       }
 
       // ④ 随机 6 位（去易混淆字符），不与已有码重复
-      final active = codes.map<String>((c) => (c['code'] ?? '').toString()).toSet();
+      final active =
+          codes.map<String>((c) => (c['code'] ?? '').toString()).toSet();
       String code = '';
       for (var t = 0; t < 50; t++) {
         code = _rand6();
@@ -339,15 +378,21 @@ class InviteClient {
         'note': '',
         'createdAt': now,
         'expireAt': now + _ttlMs,
-        'usedBy': '', 'usedDev': '', 'usedAt': 0,
+        'usedBy': '',
+        'usedDev': '',
+        'usedAt': 0,
         'status': 'active',
         'personal': true,
       };
       // 过期 7 天清理（未过期一律保留，含长期码）
       final cutoff = now - 7 * 86400000;
-      codes.removeWhere((c) => now > ((num.tryParse('${c['expireAt']}') ?? 0).toInt()) && tsOf(c) < cutoff);
+      codes.removeWhere((c) =>
+          now > ((num.tryParse('${c['expireAt']}') ?? 0).toInt()) &&
+          tsOf(c) < cutoff);
       codes.add(rec);
-      while (codes.length > 500) { codes.removeAt(0); }
+      while (codes.length > 500) {
+        codes.removeAt(0);
+      }
       store['codes'] = codes;
       final ok = await GistClient.writeFile(gid, _invFile, jsonEncode(store));
       if (!ok) return '写入云端失败（token 失效或网络不通）';
@@ -359,12 +404,14 @@ class InviteClient {
 
   /// 登录门校验并使用邀请码（照搬网页 __invite.redeem）
   /// 成功会标记 used + 记录使用人昵称/设备/时间（后台「邀请码管理」里能看到谁几点用的）
-  static Future<({bool ok, String msg})> redeem({required String code, required String nick}) async {
+  static Future<({bool ok, String msg})> redeem(
+      {required String code, required String nick}) async {
     final c = code.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     if (c.length != 6) return (ok: false, msg: '邀请码为 6 位字母数字');
     try {
       // ① 找存储 Gist
-      final idxTxt = await GistClient.readFile(GistClient.masterGist, 'room_index.json');
+      final idxTxt =
+          await GistClient.readFile(GistClient.masterGist, 'room_index.json');
       String? gid;
       if (idxTxt != null && idxTxt.isNotEmpty) {
         try {
@@ -372,7 +419,8 @@ class InviteClient {
           if (idx is Map) gid = idx['inviteGistId']?.toString();
         } catch (_) {}
       }
-      if (gid == null || gid.isEmpty) return (ok: false, msg: '邀请码服务未初始化，请联系管理员');
+      if (gid == null || gid.isEmpty)
+        return (ok: false, msg: '邀请码服务未初始化，请联系管理员');
 
       // ② 读 store
       final storeTxt = await GistClient.readFile(gid, _invFile);
@@ -380,15 +428,20 @@ class InviteClient {
       if (storeTxt != null && storeTxt.isNotEmpty) {
         try {
           final o = jsonDecode(storeTxt);
-          if (o is Map && o['codes'] is List) store = Map<String, dynamic>.from(o);
+          if (o is Map && o['codes'] is List)
+            store = Map<String, dynamic>.from(o);
         } catch (_) {}
       }
-      final codes = List<Map<String, dynamic>>.from((store['codes'] as List).map((x) => Map<String, dynamic>.from(x as Map)));
+      final codes = List<Map<String, dynamic>>.from((store['codes'] as List)
+          .map((x) => Map<String, dynamic>.from(x as Map)));
 
       // ③ 找码 + 状态判定（与网页 _status 一致）
       Map<String, dynamic>? rec;
       for (final x in codes) {
-        if ((x['code'] ?? '').toString().toUpperCase() == c) { rec = x; break; }
+        if ((x['code'] ?? '').toString().toUpperCase() == c) {
+          rec = x;
+          break;
+        }
       }
       if (rec == null) return (ok: false, msg: '邀请码不存在');
       final st = _statusOf(rec);
@@ -396,7 +449,10 @@ class InviteClient {
       if (st == 'revoked') return (ok: false, msg: '邀请码已作废');
       if (st == 'expired') {
         final label = (rec['ttlLabel'] ?? '').toString();
-        return (ok: false, msg: '邀请码已过期${label.isNotEmpty ? '（$label有效）' : '（30分钟有效）'}');
+        return (
+          ok: false,
+          msg: '邀请码已过期${label.isNotEmpty ? '（$label有效）' : '（30分钟有效）'}'
+        );
       }
 
       // ④ 标记使用（含使用人昵称，管理员后台可见）
@@ -440,6 +496,7 @@ class InviteClient {
     _deviceTagSync = t;
     return t;
   }
+
   static String? _deviceTagSync;
 }
 
@@ -451,7 +508,8 @@ class GistClient {
   /// 内置兜底密文（与线上 gist-enc.txt / 网页 ENC_TOKEN 一致）。
   /// 密文本身公开无害（XOR+Base64，扫描器匹配不到明文 token）。
   /// 作用：iOS 网络请求发不出去时，仍能解密出 token，少依赖一次联网。
-  static const embeddedEncToken = 'My46ExlRfkVwVDV7YR4QPH0UXGpKVw5jNSwWGx4MBAtlWwFbUl8pMQ==';
+  static const embeddedEncToken =
+      'My46ExlRfkVwVDV7YR4QPH0UXGpKVw5jNSwWGx4MBAtlWwFbUl8pMQ==';
 
   static Map<String, String> _headers() => {
         'User-Agent': 'TFJL-App',
@@ -467,7 +525,10 @@ class GistClient {
     if (_token != null && _token!.length > 10) return _token!;
     final prefs = await SharedPreferences.getInstance();
     final cached = prefs.getString('gist_token') ?? '';
-    if (cached.length > 10) { _token = cached; return cached; }
+    if (cached.length > 10) {
+      _token = cached;
+      return cached;
+    }
     // 网络优先：拉线上最新密文（token 轮换后能自动跟上）
     try {
       final r = await http.get(
@@ -491,7 +552,8 @@ class GistClient {
     }
     // 兜底：用 APP 内置密文（网络不通时仍能解密出 token）
     final decFallback = _decTok(embeddedEncToken);
-    if (decFallback.startsWith('ghp_') || decFallback.startsWith('github_pat_')) {
+    if (decFallback.startsWith('ghp_') ||
+        decFallback.startsWith('github_pat_')) {
       _token = decFallback;
       await prefs.setString('gist_token', decFallback);
       debugPrint('[Gist] 加密 token 解密成功（内置兜底）');
@@ -505,26 +567,36 @@ class GistClient {
     try {
       final raw = base64Decode(b64);
       const key = 'TFJL-2026-GIST';
-      final out = List<int>.generate(raw.length, (i) => raw[i] ^ key.codeUnitAt(i % key.length));
+      final out = List<int>.generate(
+          raw.length, (i) => raw[i] ^ key.codeUnitAt(i % key.length));
       return String.fromCharCodes(out);
-    } catch (_) { return ''; }
+    } catch (_) {
+      return '';
+    }
   }
 
   /// 写一个 gist 的单个文件（PATCH，需 token）—— 用于手机心跳上报到诊断 Gist
-  static Future<bool> writeFile(String gistId, String fileName, String content) async {
+  static Future<bool> writeFile(
+      String gistId, String fileName, String content) async {
     try {
       final token = await fetchToken();
       if (token.isEmpty) return false;
-      final r = await http.patch(
-        Uri.parse('https://api.github.com/gists/$gistId'),
-        headers: {
-          'User-Agent': 'TFJL-App',
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json',
-          'Authorization': 'token $token',
-        },
-        body: jsonEncode({'files': {fileName: {'content': content}}}),
-      ).timeout(const Duration(seconds: 20));
+      final r = await http
+          .patch(
+            Uri.parse('https://api.github.com/gists/$gistId'),
+            headers: {
+              'User-Agent': 'TFJL-App',
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json',
+              'Authorization': 'token $token',
+            },
+            body: jsonEncode({
+              'files': {
+                fileName: {'content': content}
+              }
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
       return r.statusCode == 200 || r.statusCode == 201;
     } catch (e) {
       debugPrint('[Gist] writeFile 失败: $e');
@@ -543,7 +615,9 @@ class GistClient {
       'https://gist.githubusercontent.com/raw/$gistId/$fileName',
     ]) {
       try {
-        final r = await http.get(Uri.parse(u), headers: _headers()).timeout(const Duration(seconds: 15));
+        final r = await http
+            .get(Uri.parse(u), headers: _headers())
+            .timeout(const Duration(seconds: 15));
         if (r.statusCode == 200 && r.body.isNotEmpty) {
           debugPrint('[Gist] raw 直链读取成功: $fileName');
           return r.body;
@@ -557,8 +631,10 @@ class GistClient {
         ..._headers(),
         if (tok.isNotEmpty) 'Authorization': 'token $tok',
       };
-      final r = await http.get(Uri.parse('https://api.github.com/gists/$gistId'),
-          headers: headers).timeout(const Duration(seconds: 20));
+      final r = await http
+          .get(Uri.parse('https://api.github.com/gists/$gistId'),
+              headers: headers)
+          .timeout(const Duration(seconds: 20));
       if (r.statusCode == 200) {
         final g = jsonDecode(r.body) as Map<String, dynamic>;
         final files = g['files'] as Map<String, dynamic>?;
@@ -566,8 +642,9 @@ class GistClient {
         if (f == null) return null;
         var txt = f['content']?.toString() ?? '';
         if (f['truncated'] == true && f['raw_url'] != null) {
-          final r2 = await http.get(Uri.parse(f['raw_url'].toString()),
-              headers: _headers()).timeout(const Duration(seconds: 30));
+          final r2 = await http
+              .get(Uri.parse(f['raw_url'].toString()), headers: _headers())
+              .timeout(const Duration(seconds: 30));
           txt = r2.body;
         }
         return txt;
@@ -578,13 +655,16 @@ class GistClient {
 
   /// 快速读取：**API+token 优先**（token 5000次/小时、响应快），失败再走 raw 直链。
   /// 适合「用户点开就要看到」的页面（如图库精选），避免 raw 域名不稳时干等。
-  static Future<String?> readFileApiFirst(String gistId, String fileName) async {
+  static Future<String?> readFileApiFirst(
+      String gistId, String fileName) async {
     try {
       final tok = await fetchToken();
       if (tok.isNotEmpty) {
-        final r = await http.get(Uri.parse('https://api.github.com/gists/$gistId'),
-            headers: {..._headers(), 'Authorization': 'token $tok'})
-            .timeout(const Duration(seconds: 10));
+        final r = await http
+            .get(Uri.parse('https://api.github.com/gists/$gistId'), headers: {
+          ..._headers(),
+          'Authorization': 'token $tok'
+        }).timeout(const Duration(seconds: 10));
         if (r.statusCode == 200) {
           final g = jsonDecode(r.body) as Map<String, dynamic>;
           final files = g['files'] as Map<String, dynamic>?;
@@ -592,8 +672,9 @@ class GistClient {
           if (f != null) {
             var txt = f['content']?.toString() ?? '';
             if (f['truncated'] == true && f['raw_url'] != null) {
-              final r2 = await http.get(Uri.parse(f['raw_url'].toString()),
-                  headers: _headers()).timeout(const Duration(seconds: 20));
+              final r2 = await http
+                  .get(Uri.parse(f['raw_url'].toString()), headers: _headers())
+                  .timeout(const Duration(seconds: 20));
               if (r2.statusCode == 200) txt = r2.body;
             }
             if (txt.isNotEmpty) return txt;
@@ -612,14 +693,20 @@ class GistClient {
       final d = jsonDecode(txt) as Map<String, dynamic>;
       final tabs = d['tabs'];
       return tabs is List ? tabs : null;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 共享索引 share_index.json：{key:{id,n,cat,ts}}
   static Future<Map<String, dynamic>?> readShareIndex() async {
     final txt = await readFile(masterGist, 'share_index.json');
     if (txt == null || txt.isEmpty) return null;
-    try { return jsonDecode(txt) as Map<String, dynamic>; } catch (_) { return null; }
+    try {
+      return jsonDecode(txt) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 某个共享阵容的 project 对象（project.json 顶层 {project:{...}}），成功后写本地缓存
@@ -634,7 +721,9 @@ class GistClient {
         await prefs.setString('gist_proj_$gistId', jsonEncode(proj));
       }
       return proj;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 读缓存的共享阵容（秒开）
@@ -642,7 +731,8 @@ class GistClient {
     try {
       final prefs = await SharedPreferences.getInstance();
       final c = prefs.getString('gist_proj_$gistId');
-      if (c != null && c.isNotEmpty) return jsonDecode(c) as Map<String, dynamic>;
+      if (c != null && c.isNotEmpty)
+        return jsonDecode(c) as Map<String, dynamic>;
     } catch (_) {}
     return null;
   }
