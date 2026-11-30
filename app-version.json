@@ -1,9 +1,9 @@
 {
-  "version": "1.8.19",
-  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.8.19.apk",
-  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.8.19.ipa",
-  "body": "新增英雄图鉴（含技能/天赋/皮肤/魔化/融合，支持品质与职业筛选）；火麒麟·许愿活动计算器（难度抽数/通行证/最低花费）；活动阵容、活动道具、计算器参数、英雄与融合数据全部改为云端同步，管理员后台更新后无需等待版本发布即可生效。",
-  "updated": "2026-12-01 01:50",
-  "apk2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v1.8.19.apk",
-  "ipa2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v1.8.19.ipa"
+  "version": "1.8.20",
+  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.8.20.apk",
+  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.8.20.ipa",
+  "body": "同主卡融合互斥：一张卡组同主卡融合只能上阵一张（副卡可重复），上阵/拖拽/卡池/变体切换四处拦截提示；竖屏默认布局优化为常用布局；英雄图鉴与数据全面云端同步。",
+  "updated": "2026-12-01 02:50",
+  "apk2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v1.8.20.apk",
+  "ipa2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v1.8.20.ipa"
 }
