@@ -1,0 +1,160 @@
+
+chuchu.png
+size: 952,952
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack/atk_1
+  rotate: false
+  xy: 818, 208
+  size: 112, 182
+  orig: 325, 325
+  offset: 111, 60
+  index: -1
+attack/atk_2
+  rotate: false
+  xy: 839, 24
+  size: 96, 182
+  orig: 325, 325
+  offset: 111, 60
+  index: -1
+attack/atk_3
+  rotate: false
+  xy: 731, 24
+  size: 106, 182
+  orig: 325, 325
+  offset: 104, 60
+  index: -1
+attack/atk_4
+  rotate: true
+  xy: 731, 522
+  size: 136, 182
+  orig: 325, 325
+  offset: 101, 60
+  index: -1
+attack/atk_5
+  rotate: true
+  xy: 731, 804
+  size: 146, 182
+  orig: 325, 325
+  offset: 98, 60
+  index: -1
+attack/atk_6
+  rotate: true
+  xy: 731, 660
+  size: 142, 182
+  orig: 325, 325
+  offset: 98, 60
+  index: -1
+attack/atk_7
+  rotate: true
+  xy: 731, 392
+  size: 128, 182
+  orig: 325, 325
+  offset: 105, 60
+  index: -1
+fx/0
+  rotate: false
+  xy: 641, 580
+  size: 67, 62
+  orig: 83, 74
+  offset: 8, 1
+  index: -1
+fx/1
+  rotate: false
+  xy: 641, 699
+  size: 73, 66
+  orig: 83, 74
+  offset: 6, 3
+  index: -1
+fx/2
+  rotate: false
+  xy: 641, 767
+  size: 76, 63
+  orig: 83, 74
+  offset: 5, 7
+  index: -1
+fx/3
+  rotate: false
+  xy: 641, 890
+  size: 78, 60
+  orig: 83, 74
+  offset: 4, 10
+  index: -1
+fx/4
+  rotate: false
+  xy: 641, 832
+  size: 77, 56
+  orig: 83, 74
+  offset: 4, 14
+  index: -1
+fx/5
+  rotate: false
+  xy: 641, 644
+  size: 68, 53
+  orig: 83, 74
+  offset: 4, 18
+  index: -1
+fx/guang
+  rotate: true
+  xy: 635, 261
+  size: 129, 181
+  orig: 129, 181
+  offset: 0, 0
+  index: -1
+idle/idle_0
+  rotate: true
+  xy: 367, 4
+  size: 214, 362
+  orig: 650, 650
+  offset: 224, 121
+  index: -1
+idle/idle_1
+  rotate: false
+  xy: 422, 222
+  size: 211, 363
+  orig: 650, 650
+  offset: 226, 121
+  index: -1
+idle/idle_2
+  rotate: false
+  xy: 430, 587
+  size: 209, 363
+  orig: 650, 650
+  offset: 226, 121
+  index: -1
+idle/idle_3
+  rotate: false
+  xy: 2, 220
+  size: 208, 364
+  orig: 650, 650
+  offset: 224, 121
+  index: -1
+idle/idle_4
+  rotate: false
+  xy: 212, 220
+  size: 208, 364
+  orig: 650, 650
+  offset: 221, 121
+  index: -1
+idle/idle_5
+  rotate: false
+  xy: 2, 586
+  size: 210, 364
+  orig: 650, 650
+  offset: 219, 121
+  index: -1
+idle/idle_6
+  rotate: false
+  xy: 214, 587
+  size: 214, 363
+  orig: 650, 650
+  offset: 218, 121
+  index: -1
+idle/idle_7
+  rotate: true
+  xy: 2, 2
+  size: 216, 363
+  orig: 650, 650
+  offset: 219, 121
+  index: -1

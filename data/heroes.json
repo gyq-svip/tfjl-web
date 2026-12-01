@@ -23043,7 +23043,26 @@
     "model": "yuelingshan",
     "folder": "renyu"
    }
-  ]
+  ,
+   {
+    "id": "386",
+    "itemId": "338664",
+    "heroItemId": "64",
+    "level": "1",
+    "describe": "额外被动：己方所有牧师攻速+100%，与步惊云·血魔出战时使其攻击变为2连击",
+    "skillIdList": "316964|338664",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "3600",
+    "note": "楚楚·鲛女",
+    "model": "chuchu",
+    "folder": "renyu"
+   }
+   ]
  },
  {
   "id": "65",
@@ -36506,7 +36525,26 @@
     "damageType": 2
    }
   ],
-  "skins": []
+  "skins": [
+   {
+    "id": "385",
+    "itemId": "338600",
+    "heroItemId": "80100",
+    "level": "1",
+    "describe": "技能强化：自身冻伤层数上限+60层",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "338600",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "3600",
+    "note": "秦霜·冰鸟",
+    "model": "qinshuang",
+    "folder": "bingniao"
+   }
+   ]
  },
  {
   "id": "80101",
@@ -37167,7 +37205,26 @@
     "damageType": 1
    }
   ],
-  "skins": []
+  "skins": [
+   {
+    "id": "384",
+    "itemId": "338502",
+    "heroItemId": "80102",
+    "level": "1",
+    "describe": "额外被动：战斗中，同时视为战士和牧师职业",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "338502",
+    "extraInfoType": "2",
+    "extraInfo": "4",
+    "heroSkinHp": "3600",
+    "note": "步惊云·血魔",
+    "model": "bujingyun",
+    "folder": "xuemo"
+   }
+   ]
  },
  {
   "id": "80103",

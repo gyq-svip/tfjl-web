@@ -1430,13 +1430,15 @@
    "蓝兔·鲛女": "lantu",
    "碧莲·鲛女": "bilian",
    "李师师·鲛女": "lishishi",
-   "岳灵珊·鲛女": "yuelingshan"
+   "岳灵珊·鲛女": "yuelingshan",
+   "楚楚·鲛女": "chuchu"
   },
   "modelPngs": {
    "lantu": 1,
    "bilian": 1,
    "lishishi": 1,
    "yuelingshan": 1,
+   "chuchu": 1,
    "renyu": 1
   },
   "updated": "2026-10-19",
@@ -2204,9 +2206,12 @@
    "idle"
   ],
   "pngs": 1,
-  "models": {},
+  "models": {
+   "秦霜·冰鸟": "qinshuang"
+  },
   "modelPngs": {
-   "bingniao": 1
+   "bingniao": 1,
+   "qinshuang": 1
   },
   "updated": "2026-10-19"
  },
@@ -2237,9 +2242,12 @@
    "idle"
   ],
   "pngs": 1,
-  "models": {},
+  "models": {
+   "步惊云·血魔": "bujingyun"
+  },
   "modelPngs": {
-   "xuemo": 1
+   "xuemo": 1,
+   "bujingyun": 1
   },
   "updated": "2026-10-19"
  },

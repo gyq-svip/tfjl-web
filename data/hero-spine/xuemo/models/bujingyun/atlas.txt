@@ -1,0 +1,153 @@
+
+bujingyun.png
+size: 983,983
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack/atk_1
+  rotate: true
+  xy: 832, 643
+  size: 142, 146
+  orig: 250, 250
+  offset: 47, 49
+  index: -1
+attack/atk_2
+  rotate: false
+  xy: 825, 302
+  size: 144, 144
+  orig: 250, 250
+  offset: 41, 49
+  index: -1
+attack/atk_3
+  rotate: false
+  xy: 549, 52
+  size: 160, 144
+  orig: 250, 250
+  offset: 47, 49
+  index: -1
+attack/atk_4
+  rotate: true
+  xy: 825, 448
+  size: 193, 143
+  orig: 250, 250
+  offset: 53, 49
+  index: -1
+attack/atk_5
+  rotate: true
+  xy: 832, 787
+  size: 194, 143
+  orig: 250, 250
+  offset: 53, 49
+  index: -1
+attack/atk_6
+  rotate: true
+  xy: 549, 198
+  size: 175, 147
+  orig: 250, 250
+  offset: 53, 49
+  index: -1
+attack/atk_7
+  rotate: false
+  xy: 711, 97
+  size: 141, 150
+  orig: 250, 250
+  offset: 63, 49
+  index: -1
+fx/dongganguangbo_12
+  rotate: false
+  xy: 854, 180
+  size: 112, 120
+  orig: 128, 128
+  offset: 3, 3
+  index: -1
+fx/dongganguangbo_13_1
+  rotate: false
+  xy: 698, 249
+  size: 124, 126
+  orig: 128, 128
+  offset: 2, 2
+  index: -1
+fx/dongganguangbo_15
+  rotate: false
+  xy: 854, 79
+  size: 116, 99
+  orig: 128, 128
+  offset: 2, 14
+  index: -1
+fx/dongganguangbo_17
+  rotate: false
+  xy: 213, 18
+  size: 84, 50
+  orig: 128, 128
+  offset: 25, 32
+  index: -1
+fx/fxsk101_0002
+  rotate: true
+  xy: 113, 2
+  size: 66, 98
+  orig: 100, 125
+  offset: 14, 15
+  index: -1
+fx/fxsk101_0003
+  rotate: true
+  xy: 2, 7
+  size: 61, 109
+  orig: 100, 125
+  offset: 17, 6
+  index: -1
+idle/idle_0
+  rotate: false
+  xy: 2, 375
+  size: 274, 302
+  orig: 500, 500
+  offset: 108, 98
+  index: -1
+idle/idle_1
+  rotate: false
+  xy: 2, 70
+  size: 272, 303
+  orig: 500, 500
+  offset: 107, 98
+  index: -1
+idle/idle_2
+  rotate: false
+  xy: 276, 70
+  size: 271, 303
+  orig: 500, 500
+  offset: 106, 98
+  index: -1
+idle/idle_3
+  rotate: false
+  xy: 278, 375
+  size: 271, 302
+  orig: 500, 500
+  offset: 107, 98
+  index: -1
+idle/idle_4
+  rotate: false
+  xy: 551, 377
+  size: 272, 301
+  orig: 500, 500
+  offset: 108, 98
+  index: -1
+idle/idle_5
+  rotate: false
+  xy: 556, 680
+  size: 274, 301
+  orig: 500, 500
+  offset: 109, 98
+  index: -1
+idle/idle_6
+  rotate: false
+  xy: 279, 680
+  size: 275, 301
+  orig: 500, 500
+  offset: 110, 98
+  index: -1
+idle/idle_7
+  rotate: false
+  xy: 2, 679
+  size: 275, 302
+  orig: 500, 500
+  offset: 109, 98
+  index: -1
