@@ -89,7 +89,7 @@ class PoolSheetState extends State<PoolSheet> {
     final pc = AppData.I.poolByName[official];
     final type = pc?.type ?? 'gold';
     final levels = AppData.availableLevels(type);
-    final hs = (globalHeroDefaults[official] as Map<String, dynamic>?) ??
+    final hs = safeStringMapOrNull(globalHeroDefaults[official]) ??
         <String, dynamic>{};
     final fusion = hs['fusion']?.toString().isNotEmpty == true
         ? AppData.I.splitFusion(hs['fusion'])
@@ -337,7 +337,7 @@ class PoolSheetState extends State<PoolSheet> {
                         onChanged: (v) => setSheet(() => subIdx = v.round()),
                         onChangeEnd: (v) {
                           subIdx = v.round();
-                          final sub = (hs['sub'] as Map<String, dynamic>?) ??
+                          final sub = safeStringMapOrNull(hs['sub']) ??
                               <String, dynamic>{};
                           sub['lv'] = '${subLevels[subIdx]}';
                           hs['sub'] = sub;
@@ -491,7 +491,7 @@ class PoolSheetState extends State<PoolSheet> {
     final official = AppData.officialName(c.name);
     // 融合卡自身就是融合形态；基础卡用预设里的融合形态
     final selfFusion = AppData.I.splitFusion(c.name);
-    final def = globalHeroDefaults[official] as Map<String, dynamic>?;
+    final def = safeStringMapOrNull(globalHeroDefaults[official]);
     final presetFusion =
         (def != null && def['fusion']?.toString().isNotEmpty == true)
             ? def['fusion'].toString()
@@ -511,7 +511,7 @@ class PoolSheetState extends State<PoolSheet> {
       cd.fusion = f;
       cd.mainFile = SkinPack.I.skinFile(f[0], (def?['skin'] ?? '').toString());
       cd.subFile = SkinPack.I.skinFile(f[1], '');
-      final sub = def?['sub'] as Map<String, dynamic>?;
+      final sub = safeStringMapOrNull(def?['sub']);
       cd.subLevel = sub != null ? (sub['lv']?.toString() ?? '1') : '1';
       cd.subMohua = sub != null && sub['mohua'] == true;
     } else {
@@ -561,7 +561,7 @@ class PoolSheetState extends State<PoolSheet> {
     }
     final official = AppData.officialName(pc.name);
     final selfFusion = AppData.I.splitFusion(pc.name) != null;
-    final def = globalHeroDefaults[official] as Map<String, dynamic>?;
+    final def = safeStringMapOrNull(globalHeroDefaults[official]);
     final cardName = selfFusion
         ? pc.name // 融合卡：卡名就是融合名
         : ((def != null && def['fusion']?.toString().isNotEmpty == true)
@@ -596,23 +596,22 @@ class PoolSheetState extends State<PoolSheet> {
     // 套用该英雄的默认配置（等级/皮肤/魔化/副卡）
     if (def != null) {
       Map<String, dynamic> ensure(String field) {
-        var m = widget.proj[field] as Map<String, dynamic>?;
-        m ??= {};
+        // 新建项目里的空字典是 Map<dynamic,dynamic>，必须统一成 Map<String,dynamic>
+        final m = safeStringMap(widget.proj[field]);
         widget.proj[field] = m;
         return m;
       }
 
       final key = 'my_${card['id']}';
       final lvParent = ensure('cardLevels');
-      final lvStore =
-          (lvParent['my'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      final lvStore = safeStringMap(lvParent['my']);
       lvStore[key] = def['lv'] ?? '1';
       lvParent['my'] = lvStore;
       ensure('cardSkins')[key] = def['skin'] ?? '';
       ensure('cardMoHua')[key] = def['mohua'] == true;
       final fParts = AppData.I.splitFusion(card['name'].toString());
       if (fParts != null) {
-        final sub = def['sub'] as Map<String, dynamic>?;
+        final sub = safeStringMapOrNull(def['sub']);
         if (sub != null) {
           ensure('fusionLevels')[fParts[1]] = sub['lv'] ?? '1';
           ensure('fusionSkins')[fParts[1]] = sub['skin'] ?? '';
@@ -718,19 +717,15 @@ class SettingsSheetState extends State<SettingsSheet> {
   }
 
   Map<String, dynamic> _levelStore() {
-    final levels = (widget.proj['cardLevels'] as Map<String, dynamic>?) ??
-        <String, dynamic>{};
-    var store =
-        (levels[widget.isMine ? 'my' : 'teammate'] as Map<String, dynamic>?);
-    store ??= {};
+    final levels = safeStringMap(widget.proj['cardLevels']);
+    final store = safeStringMap(levels[widget.isMine ? 'my' : 'teammate']);
     levels[widget.isMine ? 'my' : 'teammate'] = store;
     widget.proj['cardLevels'] = levels;
     return store;
   }
 
   Map<String, dynamic> _ensureMap(String field) {
-    var m = widget.proj[field] as Map<String, dynamic>?;
-    m ??= {};
+    final m = safeStringMap(widget.proj[field]);
     widget.proj[field] = m;
     return m;
   }

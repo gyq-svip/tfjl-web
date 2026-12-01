@@ -227,19 +227,21 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
   }
 
   final key = '${isMine ? "my" : "teammate"}_${cardRaw['id'] ?? ''}';
-  final levels = proj['cardLevels'] as Map<String, dynamic>? ?? {};
-  // 🔴 2026-11-24 修复：精选数据里 cardLevels 可能是混结构（既有 my_49 平铺，又有 "my":"17" 这种字符串键），
-  //    旧代码强转 Map 会抛类型异常 → 该卡渲染中断 → 整组变空白（案例：「典狱长」A组大片空白）。
+  // 🔴 2026-12-01 修复：新建项目里的字典是 Dart 字面量 {}（Map<dynamic,dynamic>），
+  //    旧代码强转 Map<String,dynamic> 会在“加第一张卡”时抛异常 → 整页白屏。
+  final levels = safeStringMap(proj['cardLevels']);
+  // 精选数据里 cardLevels 可能是混结构（既有 my_49 平铺，又有 "my":"17" 这种字符串键），
+  // 旧代码强转 Map 会抛类型异常 → 该卡渲染中断 → 整组变空白（案例：「典狱长」A组大片空白）。
   final rawStore = levels[isMine ? 'my' : 'teammate'];
   final Map<String, dynamic> store = (rawStore is Map) ? Map<String, dynamic>.from(rawStore) : levels;
   final lvRaw = store[key] ?? store[cardRaw['id']?.toString()];
   d.level = (lvRaw is String || lvRaw is num) ? lvRaw.toString() : '1';
   if (d.level.isEmpty || d.level.length > 3) d.level = '1';   // 防异常值把等级盾撑爆
 
-  final mohua = proj['cardMoHua'] as Map<String, dynamic>? ?? {};
+  final mohua = safeStringMap(proj['cardMoHua']);
   d.hasMohua = mohua[key] == true;
 
-  final skins = proj['cardSkins'] as Map<String, dynamic>? ?? {};
+  final skins = safeStringMap(proj['cardSkins']);
   d.skinName = skins[key]?.toString() ?? '';
 
   // 融合
@@ -249,7 +251,7 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
     final mainFile = pack.skinFile(f[0], d.skinName) ?? pack.skinFile(f[0], '');
     d.mainFile = mainFile;
     // 副卡皮肤：fusionSkins[副卡名]（兼容短名键）
-    final fSkins = proj['fusionSkins'] as Map<String, dynamic>? ?? {};
+    final fSkins = safeStringMap(proj['fusionSkins']);
     var subSkin = fSkins[f[1]]?.toString() ?? '';
     if (subSkin.isEmpty) {
       fSkins.forEach((k, v) {
@@ -263,9 +265,9 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
     // 副卡品质（副卡等级盾用自身品质）
     final subPc = AppData.I.poolByName[f[1]];
     d.subCardType = subPc?.type ?? d.cardType;
-    final fLv = proj['fusionLevels'] as Map<String, dynamic>? ?? {};
+    final fLv = safeStringMap(proj['fusionLevels']);
     d.subLevel = fLv[f[1]]?.toString() ?? '1';
-    final fMh = proj['fusionMoHua'] as Map<String, dynamic>? ?? {};
+    final fMh = safeStringMap(proj['fusionMoHua']);
     d.subMohua = fMh[f[1]] == true;
   } else if (pack != null) {
     d.mainFile = pack.skinFile(official, d.skinName) ?? pack.skinFileByName(d.name) ?? pack.skinFileByName(official);

@@ -56,10 +56,11 @@ class _ScriptSheetState extends State<ScriptSheet> {
 
     final now = DateTime.now().millisecondsSinceEpoch;
     final hand = <Map<String, dynamic>>[];
-    final levels = (widget.proj['cardLevels'] ?? {}) as Map<String, dynamic>;
-    final lvStore = (levels[sideTag] as Map<String, dynamic>?) ?? <String, dynamic>{};
-    final skins = (widget.proj['cardSkins'] ?? {}) as Map<String, dynamic>;
-    final mohuaMap = (widget.proj['cardMoHua'] ?? {}) as Map<String, dynamic>;
+    // 新建项目里的空字典是 Map<dynamic,dynamic>，统一转成 Map<String,dynamic>
+    final levels = safeStringMap(widget.proj['cardLevels']);
+    final lvStore = safeStringMap(levels[sideTag]);
+    final skins = safeStringMap(widget.proj['cardSkins']);
+    final mohuaMap = safeStringMap(widget.proj['cardMoHua']);
 
     for (final raw in parsed.lineup) {
       // 工程卡短名 → 官方名，短名别名 → 官方名（虎弓/蛇女等）

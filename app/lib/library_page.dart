@@ -945,7 +945,7 @@ class _LibraryPageState extends State<LibraryPage> {
   /// 图库卡设置面板（等级/皮肤/魔化/融合）
   void showLibSettings(CardData cd, String heroName) {
     final st = _libSettingsCache;
-    var hs = st[heroName] as Map<String, dynamic>? ?? {};
+    var hs = safeStringMap(st[heroName]);
     final official = AppData.officialName(heroName);
     var fusion = hs['fusion']?.toString().isNotEmpty == true ? AppData.I.splitFusion(hs['fusion']) : null;
     final baseHero = fusion != null ? fusion[0] : official;

@@ -1,9 +1,9 @@
 {
-  "version": "1.8.21",
-  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.8.21.apk",
-  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.8.21.ipa",
-  "body": "修复自动升级签名问题：统一正式签名密钥，1.8.18 可直接升级（无需卸载）；同主卡融合互斥；点击置顶悬浮窗；竖屏默认布局；图鉴与数据云端同步。",
-  "updated": "2026-12-01 10:50",
-  "apk2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v1.8.21.apk",
-  "ipa2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v1.8.21.ipa"
+  "version": "1.9.0",
+  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.9.0.apk",
+  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.9.0.ipa",
+  "body": "修复新建项目后添加第一张卡白屏；初始背景拉取失败改为自动退避重试 + 手动重试入口，并加深色渐变兜底，不再永久黑屏。",
+  "updated": "2026-12-01 15:45",
+  "apk2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v1.9.0.apk",
+  "ipa2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v1.9.0.ipa"
 }

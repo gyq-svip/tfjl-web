@@ -4,6 +4,22 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'data_store.dart';
 
+/// 项目里的字典可能来自 jsonDecode（Map<String,dynamic>），
+/// 也可能来自 Dart 字面量 {}（Map<dynamic,dynamic>）。
+/// 统一安全转换，避免“新建项目后加第一张卡”时强转 Map<String,dynamic> 抛异常白屏。
+Map<String, dynamic> safeStringMap(dynamic v) {
+  if (v is Map<String, dynamic>) return v;
+  if (v is Map) return Map<String, dynamic>.from(v);
+  return <String, dynamic>{};
+}
+
+Map<String, dynamic>? safeStringMapOrNull(dynamic v) {
+  if (v == null) return null;
+  if (v is Map<String, dynamic>) return v;
+  if (v is Map) return Map<String, dynamic>.from(v);
+  return null;
+}
+
 /// 官方数据与融合逻辑（与网页 app-core.js 一致）
 
 class PoolCard {
@@ -30,7 +46,7 @@ class PoolCard {
 }
 
 class AppData {
-  static const appVersion = '1.8.21';
+  static const appVersion = '1.9.0';
   static final AppData I = AppData._();
   AppData._();
 
@@ -529,9 +545,11 @@ class AppData {
         'category': category,
         'myHandCards': <dynamic>[],
         'teammateHandCards': <dynamic>[],
-        'cardLevels': {},
-        'cardSkins': {},
-        'cardMoHua': {},
-        'fusionSkins': {},
+        'cardLevels': <String, dynamic>{},
+        'cardSkins': <String, dynamic>{},
+        'cardMoHua': <String, dynamic>{},
+        'fusionSkins': <String, dynamic>{},
+        'fusionLevels': <String, dynamic>{},
+        'fusionMoHua': <String, dynamic>{},
       };
 }

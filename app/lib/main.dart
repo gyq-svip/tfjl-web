@@ -2410,8 +2410,7 @@ class _HomePageState extends State<HomePage>
   /// boxW/boxH = 模块内容区可用宽高。手牌 2 排×5 + 顶部按钮行，按比例塞满、10 张全显示。
   Widget buildHandGroup(bool isMine, double boxW, double boxH) {
     final hand = handCards(isMine);
-    final chariot = proj?[isMine ? 'myChariot' : 'teammateChariot']
-        as Map<String, dynamic>?;
+    final chariot = safeStringMapOrNull(proj?[isMine ? 'myChariot' : 'teammateChariot']);
     final drTable = isMine ? '我的' : '队友';
     final bd = DrSystem.breakdown(
         handCards: hand, tableName: drTable, chariot: chariot);
@@ -2540,8 +2539,7 @@ class _HomePageState extends State<HomePage>
   /// 手牌模块标题栏右侧的紧凑信息：10/10 + 🚂车名+总减伤徽章 + 🎴卡池
   List<Widget> _handTitleExtras(bool isMine) {
     final hand = handCards(isMine);
-    final chariot = proj?[isMine ? 'myChariot' : 'teammateChariot']
-        as Map<String, dynamic>?;
+    final chariot = safeStringMapOrNull(proj?[isMine ? 'myChariot' : 'teammateChariot']);
     final bd = DrSystem.breakdown(
         handCards: hand, tableName: isMine ? '我的' : '队友', chariot: chariot);
     final dr = bd['total']!;
@@ -2591,8 +2589,7 @@ class _HomePageState extends State<HomePage>
   /// 🛡 减伤详情弹窗：拆分明细（洗炼/酋长/小野/宝库/战车）+ 战车配置 + 管理入口
   void _showDrDetails(bool isMine, Map<String, double> bd) {
     final drTable = isMine ? '我的' : '队友';
-    final chariot = proj?[isMine ? 'myChariot' : 'teammateChariot']
-        as Map<String, dynamic>?;
+    final chariot = safeStringMapOrNull(proj?[isMine ? 'myChariot' : 'teammateChariot']);
     final mainN = chariot?['main'] ?? 1;
     final mainLv = chariot?['mainLv'] ?? 1;
     final subN = chariot?['sub'] ?? 0;

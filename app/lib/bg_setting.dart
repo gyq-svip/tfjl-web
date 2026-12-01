@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -275,6 +276,10 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
   double _pct = 0;
   int _gen = 0;                     // 播放器代次：异步初始化回来后丢弃过期实例，防止叠加播放
   bool _lifePaused = false;         // App 退后台时暂停，避免只留声音+内存堆积
+  Timer? _retryTimer;               // 主题视频拉取/播放失败后的自动重试
+  int _retryCount = 0;
+  bool _failed = false;             // 拉取失败：显示可点击的重试提示，而不是黑屏
+  static const _retryDelays = [3, 8, 20, 45, 90]; // 秒：避免无网时疯狂重试
 
   @override
   void initState() {
@@ -292,14 +297,21 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
       try { _vc?.pause(); } catch (_) {}
     } else if (state == AppLifecycleState.resumed) {
       _lifePaused = false;
-      if (widget.enabled && !_lifePaused) {
-        try { _vc?.play(); } catch (_) {}
+      if (!widget.enabled) return;
+      if (_vc != null) {
+        try { _vc?.play(); } catch (_) { _retryLater(); }
+      } else if (!_preparing) {
+        // 回到前台再给一次机会：用户刚装完没网、后来联网的情况能自愈
+        _retryCount = 0;
+        _init(isRetry: true);
       }
     }
   }
 
   void _disposeVc() {
     _gen++;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     final vc = _vc;
     _vc = null;
     try { vc?.pause(); } catch (_) {}
@@ -326,7 +338,11 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _init() async {
+  Future<void> _init({bool isRetry = false}) async {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (!isRetry) _retryCount = 0;
+    _failed = false;
     final gen = ++_gen;   // 每次初始化升代，过期异步结果直接丢弃
     try {
       if (!widget.enabled || widget.type == 'none') return;
@@ -360,15 +376,42 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
       setState(() => _preparing = false);
       if (!widget.enabled) return;   // 下载期间用户关了背景 → 不播
       if (ok && cache.existsSync()) {
-        await _play(VideoPlayerController.file(cache), gen);
+        await _play(VideoPlayerController.file(cache), gen, cacheFile: cache);
+      } else {
+        // 🔴 首次安装拉不到主题：标记失败并自动退避重试，不再永久黑屏
+        _markFailed();
+        _retryLater();
       }
     } catch (e) {
       debugPrint('[BgLayer] 初始化失败: $e');
-      if (mounted && gen == _gen) setState(() { _preparing = false; });
+      if (mounted && gen == _gen) {
+        setState(() { _preparing = false; });
+        _markFailed();
+        _retryLater();
+      }
     }
   }
 
-  Future<void> _play(VideoPlayerController vc, int gen) async {
+  void _markFailed() {
+    if (!mounted) return;
+    if (!_failed) setState(() => _failed = true);
+  }
+
+  /// 主题拉取/播放失败后退避重试；超过次数仍保留手动点击重试入口
+  void _retryLater() {
+    if (!mounted || !widget.enabled || widget.type != 'theme') return;
+    if (_retryTimer != null && _retryTimer!.isActive) return;
+    if (_retryCount >= _retryDelays.length) return;
+    final delay = Duration(seconds: _retryDelays[_retryCount]);
+    _retryCount++;
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!mounted || !widget.enabled || widget.type != 'theme') return;
+      _init(isRetry: true);
+    });
+  }
+
+  Future<void> _play(VideoPlayerController vc, int gen, {File? cacheFile}) async {
     if (!widget.enabled || gen != _gen) { vc.dispose(); return; }
     try {
       await vc.initialize();
@@ -389,6 +432,14 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('[BgLayer] 播放失败: $e');
       vc.dispose();
+      // 缓存文件损坏/没下完整：删掉后重新拉，避免每次启动都初始化失败
+      if (cacheFile != null) {
+        try { if (cacheFile.existsSync()) cacheFile.deleteSync(); } catch (_) {}
+      }
+      if (mounted && gen == _gen) {
+        _markFailed();
+        _retryLater();
+      }
     }
   }
 
@@ -410,13 +461,27 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
     } else {
       final vc = _vc;
       if (vc == null || !vc.value.isInitialized) {
-        // 首次使用正在下载内置视频：右下角小提示（不打扰、不影响点击）
-        if (_preparing) {
-          return IgnorePointer(
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 10, bottom: 58),
+        // 🔴 主题还没拉下来/拉取失败：给一层深色渐变兜底，不再纯黑；
+        // 下载中显示进度，失败后显示可点击重试（同时后台退避重试）。
+        return Stack(children: [
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF11172B), Color(0xFF1E2A4A)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_preparing)
+            Positioned(
+              right: 10,
+              bottom: 58,
+              child: IgnorePointer(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
@@ -430,9 +495,29 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          );
-        }
-        return const SizedBox.shrink();
+          if (_failed && !_preparing)
+            Positioned(
+              right: 10,
+              bottom: 58,
+              child: GestureDetector(
+                onTap: () {
+                  _retryCount = 0;
+                  _init();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC2A1A1A),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    '背景加载失败，点此重试',
+                    style: TextStyle(fontSize: 9.5, color: Color(0xFFFF8A80)),
+                  ),
+                ),
+              ),
+            ),
+        ]);
       }
       final s = vc.value.size;
       child = ClipRect(
