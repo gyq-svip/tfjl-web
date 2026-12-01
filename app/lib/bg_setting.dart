@@ -80,6 +80,12 @@ class BgSetting {
     if (type == 'theme' && !builtinThemes.any((t) => t['id'] == themeId)) {
       themeId = defaultThemeId;
     }
+    // 🔴 首次安装就先把默认主题拉下来（不管门禁页/主页谁先 created），
+    // BgLayer 后到也只会 await 同一个 Future，不再出现“要手动切主题才播”。
+    if (type == 'theme' && enabled && !await isThemeCached(themeId)) {
+      final t = themeById(themeId);
+      unawaited(ensureThemeCached(t['id']!, t['url']!));
+    }
   }
 
   static Future<void> save() async {
@@ -121,16 +127,26 @@ class BgSetting {
     }
   }
 
-  static final Set<String> _downloading = {};
+  static final Map<String, Future<bool>> _themeFutures = {};
   static void Function(String id, double pct)? onDownloadProgress;
 
   /// 下载内置主题视频到本地（只下一次）。返回是否成功。已有缓存直接返回 true。
-  static Future<bool> ensureThemeCached(String id, String url) async {
+  /// 🔴 同一主题的所有调用方共享同一个 Future：首次安装时门禁页和主页的两个 BgLayer
+  /// 不会再互相抢下载，也不会出现“一个在下载、另一个直接判失败”的情况。
+  static Future<bool> ensureThemeCached(String id, String url) {
+    final running = _themeFutures[id];
+    if (running != null) return running;
+    final future = _ensureThemeCachedOnce(id, url).whenComplete(() {
+      _themeFutures.remove(id);
+    });
+    _themeFutures[id] = future;
+    return future;
+  }
+
+  static Future<bool> _ensureThemeCachedOnce(String id, String url) async {
     try {
       final f = await themeCacheFile(id);
       if (f.existsSync() && f.lengthSync() > 500 * 1024) return true;   // 已缓存
-      if (_downloading.contains(id)) return false;                     // 正在下，别并发
-      _downloading.add(id);
       final tmp = File('${f.path}.part');
       final client = http.Client();
       final req = http.Request('GET', Uri.parse(url));
@@ -141,7 +157,6 @@ class BgSetting {
       final resp = await client.send(req).timeout(const Duration(seconds: 30));
       if (resp.statusCode != 200) {
         client.close();
-        _downloading.remove(id);
         debugPrint('[BgTheme] HTTP ${resp.statusCode}');
         return false;
       }
@@ -156,7 +171,6 @@ class BgSetting {
       sink.flushSync();
       sink.closeSync();
       client.close();
-      _downloading.remove(id);
       if (tmp.lengthSync() > 500 * 1024) {
         if (f.existsSync()) f.deleteSync();
         tmp.renameSync(f.path);
@@ -165,7 +179,6 @@ class BgSetting {
       }
       return false;
     } catch (e) {
-      _downloading.remove(id);
       debugPrint('[BgTheme] 下载失败: $e');
       return false;
     }
@@ -414,7 +427,16 @@ class _BgLayerState extends State<BgLayer> with WidgetsBindingObserver {
   Future<void> _play(VideoPlayerController vc, int gen, {File? cacheFile}) async {
     if (!widget.enabled || gen != _gen) { vc.dispose(); return; }
     try {
-      await vc.initialize();
+      // 首次解码偶发失败（尤其刚下载完），先原地重试一次，别急着删缓存
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await vc.initialize();
+          break;
+        } catch (e) {
+          if (attempt == 1) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
       if (!widget.enabled || gen != _gen || !mounted) { vc.dispose(); return; }
       await vc.setLooping(true);
       await vc.setVolume(widget.sound ? 0.6 : 0);
