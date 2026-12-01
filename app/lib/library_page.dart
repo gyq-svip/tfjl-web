@@ -33,6 +33,7 @@ class _LibraryPageState extends State<LibraryPage> {
   /// 航海搜索：多关键词（空格/逗号分隔）AND，对齐 PC 版 lineup-library.js
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQ = '';
+  Timer? _searchDebounce;   // 输入防抖：每敲一个字都整页重建 223 行会很卡
   /// 🏆 活动阵容云端覆盖（管理员在网页「活动阵容」页保存到 Gist activity_lineup.json）
   List<Map<String, dynamic>> _actCloud = [];
   String _actTitle = '';
@@ -167,6 +168,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     Telemetry.I.enterPage('home');
     _searchCtrl.dispose();
     super.dispose();
@@ -217,7 +219,12 @@ class _LibraryPageState extends State<LibraryPage> {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
               child: TextField(
                 controller: _searchCtrl,
-                onChanged: (v) => setState(() => _searchQ = v),
+                onChanged: (v) {
+                  _searchDebounce?.cancel();
+                  _searchDebounce = Timer(const Duration(milliseconds: 260), () {
+                    if (mounted) setState(() => _searchQ = v);
+                  });
+                },
                 style: const TextStyle(color: Colors.white, fontSize: 11.5),
                 decoration: InputDecoration(
                   hintText: '🔍 搜英雄名（空格分隔多个=同时包含），如：冰鸟 风灵',
@@ -235,14 +242,17 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(5),
-              child: Column(children: [
-                if (tab == 0) _featured(),
-                if (tab == 1) _activity(),
-                if (tab == 2) _sailing(),
-              ]),
-            ),
+            // 🔴 2026-12-01 卡顿修复：精选/航海原来是 SingleChildScrollView+Column 一次性
+            //    构建全部条目（航海 223 套、精选几十张卡，每张卡还要查皮肤文件），
+            //    任何重建都会全量重来。改成 ListView.builder 懒加载，只建屏幕内的。
+            child: tab == 2
+                ? _sailingList()
+                : (tab == 0
+                    ? _featuredList()
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(5),
+                        child: Column(children: [_activity()]),
+                      )),
           ),
         ]),
       ),
@@ -250,8 +260,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   // ------------------------------------------------------------ ⭐ 精选
-  Widget _featured() {
-    final items = (featured['items'] as List?) ?? [];
+  Widget _featuredHeader() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
@@ -274,16 +283,37 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         ]),
       ),
-      if (items.isEmpty)
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Center(
-            child: Text(_refreshing ? '精选阵容加载中…（首次需联网）' : '精选阵容为空，点右上「🔄 刷新」重试',
-                style: const TextStyle(color: Colors.white38, fontSize: 12)),
-          ),
-        ),
-      for (final itRaw in items.where(_hasCards)) _featuredCard(itRaw as Map<String, dynamic>),
     ]);
+  }
+
+  Widget _featuredList() {
+    final items = (featured['items'] as List? ?? const [])
+        .where((e) => _hasCards(e))
+        .map((e) => e as Map<String, dynamic>)
+        .toList();
+    if (items.isEmpty) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(5),
+        child: Column(children: [
+          _featuredHeader(),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: Text(_refreshing ? '精选阵容加载中…（首次需联网）' : '精选阵容为空，点右上「🔄 刷新」重试',
+                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+            ),
+          ),
+        ]),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(5),
+      itemCount: items.length + 1,
+      itemBuilder: (ctx, i) {
+        if (i == 0) return _featuredHeader();
+        return RepaintBoundary(child: _featuredCard(items[i - 1]));
+      },
+    );
   }
 
   Future<void> _loadFeatCfg() async {
@@ -751,24 +781,50 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   // ------------------------------------------------------------ 🚢 大航海
-  Widget _sailing() {
+  /// 过滤后的航海卡组（搜索关键词 AND 匹配英雄名）
+  List _sailFiltered() {
     final all = (AppData.I.lineupLib?['sailing'] as List?) ?? [];
-    // 多关键词 AND：空格/逗号/顿号分隔，每套卡组的英雄名必须同时包含所有关键词
     final keys = _searchQ.split(RegExp(r'[,，、\s]+')).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-    final sail = keys.isEmpty ? all : all.where((s) {
+    if (keys.isEmpty) return all;
+    return all.where((s) {
       final heroes = ((s as Map)['heroes'] as List?)?.map((e) => e.toString()).toList() ?? [];
       final joined = heroes.join(',');
       return keys.every((k) => joined.contains(k));
     }).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-          child: Text('🚢 大航海固定卡组 · ${keys.isEmpty ? '' : '筛出 '}${sail.length} 套${keys.isEmpty ? ' / 共 ${all.length} 套' : ''} · 点行展开卡图',
-              style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8)))),
-      if (sail.isEmpty)
-        const Padding(padding: EdgeInsets.symmetric(vertical: 30),
-          child: Center(child: Text('没有匹配的卡组，换个关键词试试', style: TextStyle(fontSize: 11, color: Colors.white38)))),
-      for (var i = 0; i < sail.length; i++) _sailingRow(sail[i] as Map<String, dynamic>, i),
-    ]);
+  }
+
+  Widget _sailingHeader(int shown) {
+    final total = ((AppData.I.lineupLib?['sailing'] as List?) ?? []).length;
+    final filtered = _searchQ.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+      child: Text(
+          '🚢 大航海固定卡组 · ${filtered ? '筛出 ' : ''}$shown 套${filtered ? ' / 共 $total 套' : ''} · 点行展开卡图',
+          style: const TextStyle(fontSize: 9.5, color: Color(0xFF9AA4B8))),
+    );
+  }
+
+  Widget _sailingList() {
+    final sail = _sailFiltered();
+    if (sail.isEmpty) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(5),
+        child: Column(children: [
+          _sailingHeader(0),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 30),
+            child: Center(child: Text('没有匹配的卡组，换个关键词试试',
+                style: TextStyle(fontSize: 11, color: Colors.white38)))),
+        ]),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(5),
+      itemCount: sail.length + 1,
+      itemBuilder: (ctx, i) {
+        if (i == 0) return _sailingHeader(sail.length);
+        return RepaintBoundary(child: _sailingRow(sail[i - 1] as Map<String, dynamic>, i - 1));
+      },
+    );
   }
 
   Widget _sailingRow(Map<String, dynamic> s, int i) {

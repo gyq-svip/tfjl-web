@@ -16,6 +16,10 @@ class SkinPack {
   SkinPack._();
 
   Directory? _root;
+  /// 🔴 2026-12-01 构建期同步 IO 缓存：skinFile/skinFileByAny 内部是 existsSync 探测，
+  /// 图库一屏几十张卡、每次重建都要重新探一遍磁盘（安卓模拟器上每次都是系统调用），
+  /// 滚动/搜索输入时表现为明显卡顿。皮肤包在一次会话内不会变，结果直接缓存。
+  final Map<String, File?> _fileCache = {};
   final Map<String, String> nameIndex = {}; // 规范化皮肤名 -> 英雄/文件
   final Map<String, List<String>> heroSkins = {}; // 英雄 -> [皮肤名]
   bool ready = false;
@@ -145,6 +149,7 @@ class SkinPack {
   Future<void> _buildIndex() async {
     nameIndex.clear();
     heroSkins.clear();
+    _fileCache.clear();   // 皮肤包换了 → 旧的路径缓存全部作废
     final d = await _dir();
     final reg = File('${d.path}/registry.json');
     if (!reg.existsSync()) return;
@@ -213,8 +218,16 @@ class SkinPack {
 
   String _norm(String s) => s.replaceAll('·', '').replaceAll(' ', '').trim();
 
-  /// 取皮肤图文件（默认皮肤兜底）
+  /// 取皮肤图文件（默认皮肤兜底）——带内存缓存，避免构建期反复 existsSync
   File? skinFile(String hero, String skinName) {
+    final k = 'S|$hero|$skinName';
+    if (_fileCache.containsKey(k)) return _fileCache[k];
+    final r = _skinFileRaw(hero, skinName);
+    _fileCache[k] = r;
+    return r;
+  }
+
+  File? _skinFileRaw(String hero, String skinName) {
     final d = _root;
     if (d == null) return null;
     final skin = (skinName.isEmpty || skinName == '默认') ? hero : skinName;
@@ -233,17 +246,22 @@ class SkinPack {
     return heroSkins[official] ?? const ['默认'];
   }
 
-  /// 按任意皮肤全名查文件（nameIndex 兜底）
+  /// 按任意皮肤全名查文件（nameIndex 兜底）——带内存缓存
   File? skinFileByAny(String skinName) {
     if (skinName.isEmpty) return null;
+    final k = 'A|$skinName';
+    if (_fileCache.containsKey(k)) return _fileCache[k];
+    File? out;
     final d = _root;
-    if (d == null) return null;
-    final hit = nameIndex[_norm(skinName)];
-    if (hit != null) {
-      final f = File('${d.path}/$hit');
-      if (f.existsSync()) return f;
+    if (d != null) {
+      final hit = nameIndex[_norm(skinName)];
+      if (hit != null) {
+        final f = File('${d.path}/$hit');
+        if (f.existsSync()) out = f;
+      }
     }
-    return null;
+    _fileCache[k] = out;
+    return out;
   }
 
   /// 按卡名查图（可能是融合名 → 拆主卡；或皮肤名兜底）

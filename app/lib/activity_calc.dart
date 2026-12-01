@@ -119,32 +119,36 @@ class ActivityCalc {
 
   /// 动态规划最优购买方案（照搬 calcOptimalPurchase）
   /// need=还需材料, days=剩余天数 → {cost, plan, totalMat}
-  static Map<String, dynamic> optimalPurchase(int need, int days) {
+  /// mats = 四档礼包各给多少「材料/抽数」；默认沿用其它活动的 20/60/120/240。
+  /// 🔴 2026-12-01 火麒麟·许愿传 const [8,24,50,100]，其它活动不动。
+  static Map<String, dynamic> optimalPurchase(int need, int days, [List<int>? mats]) {
+    final m = mats ?? const [20, 60, 120, 240];
+    final m30 = m[0], m128 = m[1], m328 = m[2], m648 = m[3];
     days = days < 1 ? 1 : days;
     const dailyLimit = 3;
     final cap = dailyLimit * days;
     final gifts = [
-      {'name': '30礼包', 'cost': 30, 'mat': 20, 'max': cap},
-      {'name': '128礼包', 'cost': 128, 'mat': 60, 'max': cap},
-      {'name': '328礼包', 'cost': 328, 'mat': 120, 'max': cap},
-      {'name': '648礼包', 'cost': 648, 'mat': 240, 'max': 999999},
+      {'name': '30礼包', 'cost': 30, 'mat': m30, 'max': cap},
+      {'name': '128礼包', 'cost': 128, 'mat': m128, 'max': cap},
+      {'name': '328礼包', 'cost': 328, 'mat': m328, 'max': cap},
+      {'name': '648礼包', 'cost': 648, 'mat': m648, 'max': 999999},
     ];
     var bestCost = 1 << 30;
     Map<String, int>? bestPlan;
     var bestTotalMat = 0;
-    final max30 = cap < ((need + 19) ~/ 20) ? cap : ((need + 19) ~/ 20);
+    final max30 = cap < ((need + m30 - 1) ~/ m30) ? cap : ((need + m30 - 1) ~/ m30);
     for (var c30 = max30; c30 >= 0; c30--) {
-      final mat30 = c30 * 20, cost30 = c30 * 30;
+      final mat30 = c30 * m30, cost30 = c30 * 30;
       if (cost30 >= bestCost) continue;
       final remainAfter30 = need - mat30 > 0 ? need - mat30 : 0;
-      final max128 = cap < ((remainAfter30 + 59) ~/ 60) ? cap : ((remainAfter30 + 59) ~/ 60);
+      final max128 = cap < ((remainAfter30 + m128 - 1) ~/ m128) ? cap : ((remainAfter30 + m128 - 1) ~/ m128);
       for (var c128 = max128; c128 >= 0; c128--) {
-        final mat128 = c128 * 60, cost128 = c128 * 128;
+        final mat128 = c128 * m128, cost128 = c128 * 128;
         if (cost30 + cost128 >= bestCost) continue;
         final remainAfter128 = need - mat30 - mat128 > 0 ? need - mat30 - mat128 : 0;
-        final max328 = cap < ((remainAfter128 + 119) ~/ 120) ? cap : ((remainAfter128 + 119) ~/ 120);
+        final max328 = cap < ((remainAfter128 + m328 - 1) ~/ m328) ? cap : ((remainAfter128 + m328 - 1) ~/ m328);
         for (var c328 = max328; c328 >= 0; c328--) {
-          final mat328 = c328 * 120, cost328 = c328 * 328;
+          final mat328 = c328 * m328, cost328 = c328 * 328;
           if (cost30 + cost128 + cost328 >= bestCost) continue;
           final total = mat30 + mat128 + mat328;
           late int cost, c648, planTotal;
@@ -152,9 +156,9 @@ class ActivityCalc {
             cost = cost30 + cost128 + cost328; c648 = 0; planTotal = total;
           } else {
             final remain = need - total;
-            c648 = (remain + 239) ~/ 240;
+            c648 = (remain + m648 - 1) ~/ m648;
             cost = cost30 + cost128 + cost328 + c648 * 648;
-            planTotal = total + c648 * 240;
+            planTotal = total + c648 * m648;
           }
           if (cost < bestCost) {
             bestCost = cost;
@@ -207,7 +211,7 @@ class ActivityCalc {
     final ownedDraws = owned * pity;
     final avail = freeDraws + passDraw + ownedDraws;
     final left = (needDraws - avail) > 0 ? (needDraws - avail) : 0;
-    final plan = optimalPurchase(left, dd);
+    final plan = optimalPurchase(left, dd, const [8, 24, 50, 100]);   // 火麒麟专用：30/128/328/648 元 = 8/24/50/100 抽
     final giftCost = _asInt(plan['cost'], 0);
     return <String, dynamic>{
       'isWish': true,
