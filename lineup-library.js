@@ -372,8 +372,11 @@
             h += _actPackHtml();
         }
         p.innerHTML = h;
-        _applySlots(p);
-        _refreshDrSums(p);
+        // 🔴 2026-12-01 先把 HTML 画出来（首帧），皮肤底图/减伤合计放到下一帧，避免打开图库先卡一下才出画面。
+        requestAnimationFrame(function () {
+            _applySlots(p);
+            _refreshDrSums(p);
+        });
         // 每次重绘活动卡片后，异步合并云端共享脚本刷新（切 tab/搜索/分页后，上传的云端脚本不会从卡片消失）
         if (!isSail) setTimeout(function () { try { _llRefreshCloud(); } catch (e) {} }, 300);
         if (state.tab === 'act') { _actPackRender('llPackArea', { upload: false, del: false }); _ensureAdmin().then(function () { try { _actPackRender('llPackArea', { upload: false, del: false }); } catch (e) {} }); }
@@ -541,9 +544,17 @@
         const slots = root.querySelectorAll('.ll-slot[data-hero]');
         const poolMap = (window.createLevelBadgeHTML && window.collectPoolCards) ? _poolTypeMap() : {};   // 每轮渲染只查一次卡池
         let i = 0;
+        // 🔴 2026-12-01 打开图库卡顿：原来每个槽位同步递归、一次把 100 个槽处理完（实测 50-60ms），
+        //    改成每 8 个让出一帧：首屏先出来，剩余槽位的角标/卡面在后续帧补齐。
         (function step() {
             if (i >= slots.length) { try { if (done) done(); } catch (e1) {} return; }
-            const el = slots[i++];
+            const _end = Math.min(slots.length, i + 8);
+            for (; i < _end; i++) _applyOneSlot(slots[i], poolMap);
+            setTimeout(step, 0);
+        })();
+    }
+    function _applyOneSlot(el, poolMap) {
+        {
             const hero = el.getAttribute('data-hero');
             const side = el.getAttribute('data-side') || 'my';
             const tab = el.getAttribute('data-tab'), lid = el.getAttribute('data-lid');
@@ -557,8 +568,7 @@
             // 角标（融合/等级）同步先渲染，避免被皮肤异步加载阻塞；皮肤底图异步铺（失败不影响角标）
             _fusBadge(el, fus); _lvBadge(el, hero, fus, poolMap);
             if (window.applySkinBgToSlot) { try { window.applySkinBgToSlot(el, cur, pc ? pc.id : undefined, 'my', fus ? undefined : (skin || undefined), fus ? (skin || undefined) : undefined).catch(function () {}); } catch (e) {} }
-            step();
-        })();
+        }
     }
     // 🔴 2026-09-22 快捷操作（与主页融合一致，用户要求）：
     //   左键 = 循环切换融合卡：原卡 → 融合变体1 → … → 原卡（列表 = getFusionVariantsForBase 主页现成数据）
