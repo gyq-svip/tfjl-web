@@ -1210,10 +1210,10 @@
             const cap328 = DAILY_LIMIT * days;
             // 礼包定义（考虑购买上限）
             const gifts = [
-                { name: '30礼包', cost: 30, mat: 8, max: cap30 },
-                { name: '128礼包', cost: 128, mat: 24, max: cap128 },
-                { name: '328礼包', cost: 328, mat: 50, max: cap328 },
-                { name: '648礼包', cost: 648, mat: 100, max: Infinity },
+                { name: '30礼包', cost: 30, mat: 20, max: cap30 },
+                { name: '128礼包', cost: 128, mat: 60, max: cap128 },
+                { name: '328礼包', cost: 328, mat: 120, max: cap328 },
+                { name: '648礼包', cost: 648, mat: 240, max: Infinity },
             ];
 
             let bestCost = Infinity;
@@ -1221,21 +1221,21 @@
             let bestTotalMat = 0;
 
             // 枚举30/128/328的数量，648用来补余数（剪枝优化）
-            const max30 = Math.min(cap30, Math.ceil(need / 8));
+            const max30 = Math.min(cap30, Math.ceil(need / 20));
             for (let c30 = max30; c30 >= 0; c30--) {
-                const mat30 = c30 * 8;
+                const mat30 = c30 * 20;
                 const cost30 = c30 * 30;
                 if (cost30 >= bestCost) continue;
 
-                const max128 = Math.min(cap128, Math.ceil(Math.max(0, need - mat30) / 24));
+                const max128 = Math.min(cap128, Math.ceil(Math.max(0, need - mat30) / 60));
                 for (let c128 = max128; c128 >= 0; c128--) {
-                    const mat128 = c128 * 24;
+                    const mat128 = c128 * 60;
                     const cost128 = c128 * 128;
                     if (cost30 + cost128 >= bestCost) continue;
 
-                    const max328 = Math.min(cap328, Math.ceil(Math.max(0, need - mat30 - mat128) / 50));
+                    const max328 = Math.min(cap328, Math.ceil(Math.max(0, need - mat30 - mat128) / 120));
                     for (let c328 = max328; c328 >= 0; c328--) {
-                        const mat328 = c328 * 50;
+                        const mat328 = c328 * 120;
                         const cost328 = c328 * 328;
                         if (cost30 + cost128 + cost328 >= bestCost) continue;
 
@@ -1247,9 +1247,9 @@
                             planTotal = total;
                         } else {
                             const remain = need - total;
-                            c648 = Math.ceil(remain / 100);
+                            c648 = Math.ceil(remain / 240);
                             cost = cost30 + cost128 + cost328 + c648 * 648;
-                            planTotal = total + c648 * 100;
+                            planTotal = total + c648 * 240;
                         }
 
                         if (cost < bestCost) {
