@@ -34213,6 +34213,31 @@ ${maSection}
         }
         window.openAuctionAdmin = openAuctionAdmin;
 
+        // ============ 公开邀请码台账（Tauri WebView 用 window.open 会被吞 → 全屏 iframe 覆盖层）============
+        // 网页端同样适用：不依赖新窗口/新标签，点开即覆盖，右上角 × 关闭。
+        function openInviteBoard() {
+            const URL = 'https://gyq-svip.github.io/tfjl-web/invite-board.html';
+            let ov = document.getElementById('inviteBoardOverlay');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'inviteBoardOverlay';
+                ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(6,8,16,0.98);display:none;';
+                const close = document.createElement('button');
+                close.textContent = '×';
+                close.title = '关闭台账';
+                close.style.cssText = 'position:absolute;top:10px;right:16px;background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.4);color:#ff8a80;font-size:2rem;cursor:pointer;z-index:2;line-height:1;border-radius:50%;width:44px;height:44px;';
+                close.onclick = () => { const o = document.getElementById('inviteBoardOverlay'); if (o) o.style.display = 'none'; };
+                const frame = document.createElement('iframe');
+                frame.src = URL;
+                frame.style.cssText = 'width:100%;height:100%;border:none;background:#0c0c17;';
+                ov.appendChild(close);
+                ov.appendChild(frame);
+                document.body.appendChild(ov);
+            }
+            ov.style.display = 'block';
+        }
+        window.openInviteBoard = openInviteBoard;
+
         // 用 /rate_limit 端点（豁免配额，即使被限流也能查）实时显示 gyq-svip 账户 API 剩余量
         async function adminRenderApiUsage() {
             const valEl = document.getElementById('adminApiUsageVal');
