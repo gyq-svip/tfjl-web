@@ -634,10 +634,13 @@
                     setTimeout(function () { b.textContent = '📋 复制脚本'; }, 1800);
                 });
             }
-            // 🔴 老马脚本兼容：官方4字工程卡名（邪能火炮/地精宝库/侏儒射线/微型潜艇）→ 老马短名（火炮/宝库/射线/潜艇）
-            //    8字融合名也一并转换（app-core.js 的 toLamaHeroName 统一映射）
+            // 🔴 老马脚本兼容：官方4字工程卡名 → 老马短名（上阵行/魔化行/时间轴全部转换，脚本里不能出现全称）
+            //    不依赖 app-core.js 的 toLamaHeroName（部署时序可能滞后），这里直接替换，保证一定有
+            const LAOMA_MAP = [
+                [/邪能火炮/g, '火炮'], [/地精宝库/g, '宝库'], [/侏儒射线/g, '射线'], [/微型潜艇/g, '潜艇']
+            ];
             let finalOut = out;
-            try { if (typeof toLamaHeroName === 'function') finalOut = toLamaHeroName(out); } catch (e) {}
+            LAOMA_MAP.forEach(function (pair) { finalOut = finalOut.replace(pair[0], pair[1]); });
             document.getElementById('llGenScriptText').value = finalOut;
             const tn = document.getElementById('llGenTplName');
             if (tn) tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
