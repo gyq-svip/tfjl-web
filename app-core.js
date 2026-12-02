@@ -11725,11 +11725,31 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     '<button data-popclose style="width:22px;height:22px;border:0;border-radius:6px;background:#e0483c;color:#fff;font-weight:900;font-size:12px;cursor:pointer;">✕</button></div>'
                 // 🔴 2026-12-02 图库：皮肤浮层内加「应用到本 TAB 全部同名英雄」勾选框（新面板 pickSkin 流程专用）
                 const _libWinOpen2 = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+                // 同步函数（点皮肤 / 勾选框 change 两处复用）：把当前皮肤写到本 TAB 所有阵容同名卡
+                const _doSyncSkinTab = (sk) => {
+                    if (!sk || typeof window._llApplySkinTab !== 'function') return 0;
+                    let _sTab = '', _sBase = cardName
+                    const _slot = libSlot || window.__llActiveSlot
+                    if (_slot) {
+                        _sTab = _slot.getAttribute('data-tab') || ''
+                        const _ah = _slot.getAttribute('data-hero') || cardName
+                        _sBase = (typeof getFusionParts === 'function' && getFusionParts(_ah)) ? getFusionParts(_ah)[0] : _ah
+                    }
+                    if (!_sTab) return 0
+                    const cnt = window._llApplySkinTab(_sTab, _sBase, sk)
+                    try { if (typeof showToast === 'function') showToast('🎨 ' + _sBase + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个）', 'success'); } catch (e2) {}
+                    return cnt
+                }
                 if (libSlot || _libWinOpen2) {
                     const syncLbl = document.createElement('label')
                     syncLbl.style.cssText = 'display:flex;align-items:center;gap:5px;margin:2px 0 4px;padding:4px 7px;background:rgba(255,152,0,.12);border:1px solid rgba(255,152,0,.4);border-radius:6px;font-size:11px;color:#ffb74d;cursor:pointer;font-weight:700;'
                     syncLbl.innerHTML = '<input type="checkbox" id="csSyncTabSkin2" style="accent-color:#ff9800;cursor:pointer;"> 应用到本 TAB 全部同名英雄'
                     pop.appendChild(syncLbl)
+                    // 🔴 2026-12-02 勾选时立即用「当前显示的皮肤」同步（先选皮再勾也能立即生效）
+                    const _syncInput = syncLbl.querySelector('input')
+                    _syncInput.onchange = function () {
+                        if (_syncInput.checked) _doSyncSkinTab(curSkin)
+                    }
                 }
                 const dock = document.createElement('div')
                 dock.style.cssText = 'display:flex;align-items:flex-end;justify-content:center;gap:4px;padding:16px 6px 8px;'
@@ -11753,21 +11773,9 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         await setCardSkin(cardId, sk, handType)
                         setTimeout(() => { try { updateAllCardLevelBadges() } catch (e) {} }, 0)
                     }
-                    // 🔴 2026-12-02 勾选「应用到本 TAB」→ 同名英雄在本 TAB 所有阵容同步（新面板皮肤浮层）
+                    // 🔴 2026-12-02 勾选「应用到本 TAB」→ 每次换皮都同步（先勾再选皮）
                     const _syncChk = document.getElementById('csSyncTabSkin2')
-                    if (_syncChk && _syncChk.checked && typeof window._llApplySkinTab === 'function') {
-                        let _sTab = '', _sBase = cardName
-                        const _slot = libSlot || window.__llActiveSlot
-                        if (_slot) {
-                            _sTab = _slot.getAttribute('data-tab') || ''
-                            const _ah = _slot.getAttribute('data-hero') || cardName
-                            _sBase = (window.getFusionParts && window.getFusionParts(_ah)) ? window.getFusionParts(_ah)[0] : _ah
-                        }
-                        if (_sTab) {
-                            const cnt = window._llApplySkinTab(_sTab, _sBase, sk)
-                            try { if (typeof showToast === 'function') showToast('🎨 ' + _sBase + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个）', 'success'); } catch (e2) {}
-                        }
-                    }
+                    if (_syncChk && _syncChk.checked) _doSyncSkinTab(sk)
                     paintAll()
                 }
                 const items = []

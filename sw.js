@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.583';
-const DEPLOY_TAG = 's20261202-1325';  // 皮肤浮层内加应用本TAB勾选框 + 图库选皮回显修复
+const CACHE_VERSION = 's1.1.584';
+const DEPLOY_TAG = 's20261202-1726';  // 应用本TAB即时同步：勾选change + 换皮两处都触发，无先后顺序
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
