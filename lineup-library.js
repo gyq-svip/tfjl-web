@@ -267,7 +267,7 @@
             + '<button onclick="_llOpenScriptSim()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(255,107,107,0.6);background:rgba(255,107,107,0.18);color:#ff6b6b;cursor:pointer;font-size:0.8rem;font-weight:700;">🎮 模拟器</button>'
             + '</div>'
             + '</div>'
-            + '<div style="color:rgba(255,255,255,0.45);font-size:0.7rem;margin-top:4px;">左卡组右笔记 · <b style="color:#4caf50;">左键点卡=上阵↔不上阵</b>（右上角绿点=已上阵，每方最多 7 张，默认前 7 张非精灵卡；精灵球不能上阵）；<b style="color:#ce93d8;">右键/点等级角标=设置</b> · 🚂点战车=设主副车/等级/融合 · <b style="color:#ff8a80;">🛡️减伤只算绿点卡+战车</b>（每组可下拉选减伤表，drsum 显示套用哪张；悬浮看明细） · 活动脚本改在底部「📦 7 天脚本包」一次性导入 ·（个人设置只存本机）· 拖标题栏移动窗口，右下角拉伸大小</div>';
+            + '<div style="color:rgba(255,255,255,0.45);font-size:0.7rem;margin-top:4px;">左卡组右笔记 · <b style="color:#4caf50;">左键点卡=上阵↔不上阵</b>（右上角绿点=已上阵，<b>主战最多 6 张 + 工程卡最多 1 张</b>；精灵球不能上阵）；<b style="color:#ce93d8;">右键/点等级角标=设置</b> · 🚂点战车=设主副车/等级/融合 · <b style="color:#ff8a80;">🛡️减伤只算绿点卡+战车</b>（每组可下拉选减伤表，drsum 显示套用哪张；悬浮看明细） · 活动脚本改在底部「📦 7 天脚本包」一次性导入 ·（个人设置只存本机）· 拖标题栏移动窗口，右下角拉伸大小</div>';
         _ensureAdmin();
     }
     // 🔴 2026-09-23 多关键词搜索：空格/逗号/顿号分隔，必须【同时包含】（AND）——搜"电法 炎魔 悟空"才精准
@@ -364,6 +364,7 @@
                 h += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;padding:5px 10px;border-radius:8px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.25);">'
                     + '<b style="color:#ffd700;font-size:0.82rem;">🏆 ' + _esc(D.title) + '</b>'
                     + (D.updated ? '<span style="color:rgba(255,255,255,0.45);font-size:0.66rem;">云端更新：' + _esc(new Date(D.updated).toLocaleString('zh-CN')) + '</span>' : '')
+                    + '<span style="margin-left:auto;color:#7cfc9b;font-size:0.68rem;">💡 点卡片设好绿点上阵 → 点每组「📜生成脚本」</span>'
                     + '</div>';
             }
             pageList.forEach(function (a) { h += _actCard(a); });
@@ -442,14 +443,20 @@
     function _onKey(side) { return (side === 'teammate') ? 'B' : 'A'; }
     // 🔴 2026-10-13 精灵球（名含「精灵」/幻球/冰球）不参与减伤、也不能上阵 → 永远不上阵、默认跳过
     function _isSpirit(name) { const n = String(name || ''); return n.indexOf('精灵') >= 0 || n === '幻球' || n === '冰球'; }
-    // 默认上阵：前 7 张「非精灵」卡上阵；精灵永远 false。arg 可为名字数组或数量(兜底)
+    // 工程卡识别复用 _isEngHero（含「侏儒射线/地精宝库」等变体）——工程卡单独占 1 位，不计入 6 张主战位
+    // 默认上阵：前 6 张「非精灵非工程」主战卡 + 第 1 张工程卡；精灵永远 false
     function _defaultOn(arg) {
         const names = Array.isArray(arg) ? arg : null;
         const n = names ? names.length : (arg || 0);
         const a = new Array(n).fill(false);
-        if (!names) { for (let i = 0; i < n && i < 7; i++) a[i] = true; return a; }
-        let c = 0;
-        for (let i = 0; i < n && c < 7; i++) { if (_isSpirit(names[i])) continue; a[i] = true; c++; }
+        if (!names) { for (let i = 0; i < n && i < 6; i++) a[i] = true; return a; }
+        let main = 0, eng = 0;
+        for (let i = 0; i < n; i++) {
+            const nm = names[i];
+            if (_isSpirit(nm)) continue;
+            if (_isEngHero(nm)) { if (eng < 1) { a[i] = true; eng++; } continue; }
+            if (main < 6) { a[i] = true; main++; }
+        }
         return a;
     }
     function _getOn(tab, lid, side, heroes) {
@@ -481,7 +488,20 @@
             }
             const arr = L.on[k];
             const turningOn = !arr[idx];
-            if (turningOn) { let c = 0; for (let i = 0; i < arr.length; i++) if (arr[i]) c++; if (c >= 7) { try { if (typeof showToast === 'function') showToast('每方最多上阵 7 张卡', 'warn'); } catch (e2) {} return; } }
+            if (turningOn) {
+                // 主战最多 6 张（不含工程/精灵），工程卡最多 1 张
+                const groupCards = Array.prototype.slice.call(document.querySelectorAll('.ll-slot[data-lid="' + _esc(lid) + '"][data-side="' + _esc(side) + '"]'))
+                    .sort(function (x, y) { const a = (x.dataset.slot || '').match(/(\d+)$/), b = (y.dataset.slot || '').match(/(\d+)$/); return (a ? parseInt(a[1], 10) : 0) - (b ? parseInt(b[1], 10) : 0); });
+                let main = 0, eng = 0;
+                for (let i = 0; i < arr.length; i++) {
+                    if (!arr[i]) continue;
+                    const nm = groupCards[i] ? groupCards[i].getAttribute('data-hero') : '';
+                    if (_isEngHero(nm)) eng++; else main++;
+                }
+                const isEng = _isEngHero(hero);
+                if (isEng && eng >= 1) { try { if (typeof showToast === 'function') showToast('工程卡只能上 1 张', 'warn'); } catch (e2) {} return; }
+                if (!isEng && main >= 6) { try { if (typeof showToast === 'function') showToast('主战卡最多 6 张（工程卡另算）', 'warn'); } catch (e2) {} return; }
+            }
             arr[idx] = turningOn; _save(o);
             const dot = sl.querySelector('.ll-ondot');
             if (dot) {
@@ -614,7 +634,11 @@
                     setTimeout(function () { b.textContent = '📋 复制脚本'; }, 1800);
                 });
             }
-            document.getElementById('llGenScriptText').value = out;
+            // 🔴 老马脚本兼容：官方4字工程卡名（邪能火炮/地精宝库/侏儒射线/微型潜艇）→ 老马短名（火炮/宝库/射线/潜艇）
+            //    8字融合名也一并转换（app-core.js 的 toLamaHeroName 统一映射）
+            let finalOut = out;
+            try { if (typeof toLamaHeroName === 'function') finalOut = toLamaHeroName(out); } catch (e) {}
+            document.getElementById('llGenScriptText').value = finalOut;
             const tn = document.getElementById('llGenTplName');
             if (tn) tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
             ov.style.display = 'flex';
@@ -1277,7 +1301,7 @@
             h += _chariotChip(st.side);
             h += '<span style="color:rgba(255,255,255,0.45);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('activity', 'd' + a.day, st.side);
             h += '<span class="ll-drsum" data-tab="activity" data-lid="d' + a.day + '" data-side="' + st.side + '" data-table="' + _getDrTable('activity', 'd' + a.day, st.side) + '" data-heroes="' + _esc(JSON.stringify(a[ab] || [])) + '" title="减伤明细" style="color:#ff8a80;font-size:0.64rem;font-weight:700;cursor:help;">🛡️…</span>';
-            h += '<button onclick="_llGenScript(\'activity\',\'d' + a.day + '\',\'' + st.side + '\')" title="用本组已上阵（绿点）的卡一键生成脚本" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(124,252,155,0.5);background:rgba(124,252,155,0.12);color:#7cfc9b;cursor:pointer;font-size:0.62rem;font-weight:700;white-space:nowrap;">📜生成脚本</button>';
+            h += '<button onclick="_llGenScript(\'activity\',\'d' + a.day + '\',\'' + st.side + '\')" title="用本组已上阵（绿点）的卡一键生成脚本" style="padding:3px 9px;border-radius:6px;border:1px solid #7cfc9b;background:rgba(124,252,155,0.18);color:#7cfc9b;cursor:pointer;font-size:0.72rem;font-weight:700;white-space:nowrap;">📜生成脚本</button>';
             if (ab === 'A') h += '<button onclick="_llReset(\'activity\',\'d' + a.day + '\')" title="重置该天个人设置（英雄/融合/皮肤/脚本）" style="padding:2px 6px;border-radius:6px;border:1px solid rgba(255,107,107,0.45);background:rgba(255,107,107,0.14);color:#ff6b6b;cursor:pointer;font-size:0.62rem;font-weight:700;white-space:nowrap;">↺ 重置</button>';
             h += '</div>';
             h += '<div style="display:grid;grid-template-columns:repeat(5,94px);gap:6px;">';
