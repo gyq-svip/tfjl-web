@@ -499,7 +499,8 @@
     function _isSpirit(name) { const n = String(name || ''); return n.indexOf('精灵') >= 0 || n === '幻球' || n === '冰球'; }
     // 工程卡识别复用 _isEngHero（含「侏儒射线/地精宝库」等变体）——工程卡单独占 1 位，不计入 6 张主战位
     // 默认上阵：前 6 张「非精灵非工程」主战卡 + 第 1 张工程卡；精灵永远 false
-    function _defaultOn(arg) {
+    // 🔴 2026-12-02：arg 可传卡槽元素数组（优先用 data-eng 判工程卡，避免名字被融合拆名后误判）
+    function _defaultOn(arg, slotEls) {
         const names = Array.isArray(arg) ? arg : null;
         const n = names ? names.length : (arg || 0);
         const a = new Array(n).fill(false);
@@ -507,8 +508,11 @@
         let main = 0, eng = 0;
         for (let i = 0; i < n; i++) {
             const nm = names[i];
+            // 工程卡判定：优先用卡槽的 data-eng（渲染时算好，不受拆名影响），兜底用名字
+            const slotEl = slotEls && slotEls[i];
+            const isE = slotEl ? (slotEl.getAttribute('data-eng') === '1' || _isEngHero(nm)) : _isEngHero(nm);
             if (_isSpirit(nm)) continue;
-            if (_isEngHero(nm)) { if (eng < 1) { a[i] = true; eng++; } continue; }
+            if (isE) { if (eng < 1) { a[i] = true; eng++; } continue; }
             if (main < 6) { a[i] = true; main++; }
         }
         return a;
@@ -521,6 +525,17 @@
         if (!L.on[k] || L.on[k].length !== count) { L.on[k] = _defaultOn(heroes); _save(o); }
         // 精灵永远不上阵（兼容旧数据/兜底）
         for (let i = 0; i < count; i++) if (_isSpirit((heroes || [])[i])) L.on[k][i] = false;
+        // 🔴 2026-12-02 自愈：旧数据可能把「地精宝库」当主战存了 → 主战>6 或工程>1 的非法状态。
+        //   一旦检测到，按正确规则重建（6主战+1工程），让用户打开就是能上7张的状态。
+        {
+            let m = 0, e = 0;
+            for (let i = 0; i < count; i++) {
+                if (!L.on[k][i]) continue;
+                const nm2 = (heroes || [])[i];
+                if (_isEngHero(nm2)) e++; else if (!_isSpirit(nm2)) m++;
+            }
+            if (m > 6 || e > 1) { L.on[k] = _defaultOn(heroes); _save(o); }
+        }
         return L.on[k];
     }
     // 点卡片：上阵 ↔ 不上阵 切换（每方最多 7 张；绿点实时更新；减伤随后重算）
@@ -540,7 +555,7 @@
             if (!L.on[k]) {
                 const grp = Array.prototype.slice.call(document.querySelectorAll('.ll-slot[data-lid="' + _esc(lid) + '"][data-side="' + _esc(side) + '"]'));
                 grp.sort(function (x, y) { const a = (x.dataset.slot || '').match(/(\d+)$/); const b = (y.dataset.slot || '').match(/(\d+)$/); return (a ? parseInt(a[1], 10) : 0) - (b ? parseInt(b[1], 10) : 0); });
-                L.on[k] = _defaultOn(grp.map(function (s) { return s.getAttribute('data-hero'); }));
+                L.on[k] = _defaultOn(grp.map(function (s) { return s.getAttribute('data-hero'); }), grp);
                 _save(o);
             }
             const arr = L.on[k];

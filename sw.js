@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.588';
-const DEPLOY_TAG = 's20261202-1957';  // 工程卡判定改用data-eng，修复地精宝库被拆名后点不了绿点
+const CACHE_VERSION = 's1.1.589';
+const DEPLOY_TAG = 's20261202-2010';  // 默认上阵也用data-eng判工程 + 旧错误存档自愈（6主战+1工程）
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
