@@ -678,7 +678,9 @@
                 return (typeof chariotName === 'function') ? (chariotName(idx) || '未设置') : '未设置';
             }
             const cst = (window.__tfjlChariot && window.__tfjlChariot[side]) || { main: 0, sub: 0 };
-            let out = '上阵：' + allBase.join(',') + '\n'
+            // 🔴 2026-12-02 上阵行：精灵卡（光/魔/冰/木/雷/暗/幻/魂/彩精灵）一律排到最后，其余卡保持原顺序
+            const shangArr = allBase.filter(function (n) { return !_isJl(n); }).concat(allBase.filter(_isJl));
+            let out = '上阵：' + shangArr.join(',') + '\n'
                     + '皮肤：\n'
                     + '魔化：' + moHua.join(',') + '\n'
                     + '主战车：' + _chariotFullName(cst.main) + '\n'
