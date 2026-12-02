@@ -491,6 +491,125 @@
             _refreshDrSums(document.getElementById('llList'));
         } catch (e) {}
     };
+
+    // ==================== 📜 一键生成脚本（用已上阵绿点卡，套云端模板）====================
+    const _JINGLING = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
+    const _GONGCHENG = ['火炮','咬人娃娃','潜艇','宝库','射线','地精宝库','侏儒射线','邪能火炮'];
+    function _isJl(n) { return _JINGLING.some(function (j) { return String(n || '').indexOf(j) >= 0; }); }
+    function _isGc(n) { return _GONGCHENG.some(function (g) { return String(n || '').indexOf(g) >= 0; }); }
+    function _baseName(n) { return (typeof getMainCardName === 'function') ? getMainCardName(n) : n; }
+    function _chariotText(side) {
+        const st = (window.__tfjlChariot && window.__tfjlChariot[side]) || { main: 0, sub: 0 };
+        const nm = (typeof chariotName === 'function') ? chariotName : null;
+        const main = st.main ? (st.main + ' ' + (nm ? nm(st.main) : '')) : '未设置';
+        const sub = st.sub ? (st.sub + ' ' + (nm ? nm(st.sub) : '')) : '未设置';
+        return { main: main.trim(), sub: sub.trim() };
+    }
+    window._llGenScript = async function (tab, lid, side) {
+        try {
+            const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
+            // 收集该阵容的英雄名（活动阵容数据里 A/B 都在 LINEUP_LIBRARY.activity）
+            let heroes = [];
+            try {
+                const act = (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.activity) || [];
+                const day = parseInt(String(lid).replace(/\D/g, ''), 10);
+                const row = act.filter(function (x) { return parseInt(x.day, 10) === day; })[0];
+                if (row) heroes = (side === 'teammate' ? row.B : row.A) || [];
+            } catch (e) {}
+            if (!heroes.length) {
+                // 兜底：从 DOM 卡槽读
+                heroes = Array.prototype.slice.call(document.querySelectorAll('.ll-slot[data-lid="' + lid + '"][data-side="' + side + '"]'))
+                    .map(function (s) { return s.getAttribute('data-hero'); }).filter(Boolean);
+            }
+            if (!heroes.length) { alert('未找到该组阵容卡'); return; }
+
+            const on = _getOn(tab, lid, side, heroes);
+            const chosen = heroes.filter(function (h, i) { return on[i] && !_isJl(h); }); // 已上阵（精灵永远不上阵）
+            if (!chosen.length) { alert('该组还没有上阵卡（先点卡片的绿点标记上阵）'); return; }
+            const base = chosen.map(_baseName);
+            const gc = base.filter(_isGc);                 // 工程卡（单独满上）
+            const main = base.filter(function (n) { return !_isGc(n); }); // 主战卡
+
+            // 检测上阵行10张卡里有没有光/魔精灵（精灵卡本身不占绿点上阵位，但会出现在上阵行/手牌里）
+            //   光精灵 → 每张上阵卡加「光葫芦」（时间 00:00→00:01）；魔精灵 → 01:28起每5秒一魔
+            const allBase = heroes.map(_baseName);
+            const hasGuang = allBase.some(function (n) { return n.indexOf('光精灵') >= 0; });
+            const hasMo = allBase.some(function (n) { return n.indexOf('魔精灵') >= 0; });
+            // 拼上阵串：主战卡在前，工程卡在最后
+            //   有光精灵：光葫芦X,光葫芦Y,...,上X满,上Y满,...（与用户模板一致）
+            //   无光精灵：上X满,上Y满,...
+            const ordered = main.concat(gc);
+            const shangStr = hasGuang
+                ? ordered.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + ordered.map(function (n) { return '上' + n + '满'; }).join(',')
+                : ordered.map(function (n) { return '上' + n + '满'; }).join(',');
+
+            // 模板（云端优先，本地兜底）
+            let tpl = null;
+            try { if (window.__loadScriptTpl) tpl = await window.__loadScriptTpl(); } catch (e) {}
+            if (!tpl) tpl = window.__SCRIPT_TPL_DEFAULT || { name: '默认', lines: ['00:00，{上阵}'] };
+
+            // 上半部分固定行：上阵（全部10张，融合取主卡）/皮肤/魔化/主副战车
+            const moHua = allBase.filter(function (n) { return !_isJl(n); });   // 默认魔化=非精灵全填
+            const cha = _chariotText(side);
+            const who = (side === 'teammate') ? '队友' : '我方';
+            let out = '上阵：' + allBase.join(',') + '\n'
+                    + '皮肤：\n'
+                    + '魔化：' + moHua.join(',') + '\n'
+                    + who + '主战车：' + cha.main + '\n'
+                    + who + '副战车：' + cha.sub + '\n\n';
+            // 时间轴：模板行，占位符替换
+            //   {上阵}   → 上阵串（有光精灵时光葫芦+上满）
+            //   {魔精灵} → 有魔精灵=「每6秒共1次魔精灵」，无魔精灵=整行跳过
+            //   {时间}   → 有光精灵=00:01，否则=00:00（模板首行可用 {时间} 代替写死时间）
+            (tpl.lines || []).forEach(function (ln) {
+                let line = String(ln);
+                // 魔精灵行：无魔精灵则跳过整行；有则 01:28 起每5秒一魔
+                if (line.indexOf('{魔精灵}') >= 0) {
+                    if (!hasMo) return;
+                    line = line.replace(/\{魔精灵\}/g, '01:28,每5秒共1次魔精灵');
+                }
+                // 时间占位符
+                line = line.replace(/\{时间\}/g, hasGuang ? '00:01' : '00:00');
+                // 有光精灵但模板写死了 00:00 → 自动改 00:01（兼容旧模板）
+                if (hasGuang && line.indexOf('{上阵}') >= 0) line = line.replace(/00:00/, '00:01');
+                line = line.replace(/\{上阵\}/g, shangStr);
+                out += line + '\n';
+            });
+
+            // 弹窗展示 + 复制
+            let ov = document.getElementById('llGenScriptOverlay');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'llGenScriptOverlay';
+                ov.style.cssText = 'position:fixed;inset:0;z-index:100050;background:rgba(4,6,14,.92);display:flex;align-items:center;justify-content:center;padding:20px;';
+                ov.innerHTML = '<div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:2px solid rgba(124,252,155,.4);border-radius:14px;padding:20px;width:100%;max-width:640px;">'
+                    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">'
+                    + '<h3 style="color:#7cfc9b;margin:0;font-size:1rem;">📜 阵容脚本 <span id="llGenTplName" style="color:rgba(255,255,255,.4);font-size:.72rem;font-weight:400;"></span></h3>'
+                    + '<span onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.5rem;line-height:1;">×</span></div>'
+                    + '<textarea id="llGenScriptText" readonly style="width:100%;height:300px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:vertical;font-family:monospace;"></textarea>'
+                    + '<div style="display:flex;gap:8px;margin-top:12px;">'
+                    + '<button id="llGenCopyBtn" style="flex:1;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
+                    + '<button onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="padding:10px 20px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">关闭</button></div>'
+                    + '</div>';
+                document.body.appendChild(ov);
+                ov.addEventListener('click', function (e) { if (e.target === ov) ov.style.display = 'none'; });
+                document.getElementById('llGenCopyBtn').addEventListener('click', function () {
+                    const ta = document.getElementById('llGenScriptText');
+                    let ok = false;
+                    try { ta.select(); ok = document.execCommand('copy'); } catch (e) {}
+                    if (!ok && navigator.clipboard) { try { navigator.clipboard.writeText(ta.value); ok = true; } catch (e) {} }
+                    const b = document.getElementById('llGenCopyBtn');
+                    b.textContent = ok ? '✅ 已复制' : '请手动全选复制';
+                    setTimeout(function () { b.textContent = '📋 复制脚本'; }, 1800);
+                });
+            }
+            document.getElementById('llGenScriptText').value = out;
+            const tn = document.getElementById('llGenTplName');
+            if (tn) tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
+            ov.style.display = 'flex';
+        } catch (e) { alert('生成脚本失败：' + ((e && e.message) || e)); }
+    };
+
     // 🔴 2026-09-22 减伤计算全部改用主页现成的 getDamageReductionBreakdown（洗炼+小野/酋长/宝库特殊技能+战车，
     //    与主页完全一致）——旧的 _cardDr/_sumDr 只读洗炼、漏了特殊卡表级值和战车（用户实测 260% 只算出部分）。
     //    卡上不再画减伤角标（被名字挡住）；组头 🛡️ 悬浮显示主页同款拆分明细。
@@ -1147,6 +1266,7 @@
             h += _chariotChip(st.side);
             h += '<span style="color:rgba(255,255,255,0.45);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('activity', 'd' + a.day, st.side);
             h += '<span class="ll-drsum" data-tab="activity" data-lid="d' + a.day + '" data-side="' + st.side + '" data-table="' + _getDrTable('activity', 'd' + a.day, st.side) + '" data-heroes="' + _esc(JSON.stringify(a[ab] || [])) + '" title="减伤明细" style="color:#ff8a80;font-size:0.64rem;font-weight:700;cursor:help;">🛡️…</span>';
+            h += '<button onclick="_llGenScript(\'activity\',\'d' + a.day + '\',\'' + st.side + '\')" title="用本组已上阵（绿点）的卡一键生成脚本" style="padding:2px 7px;border-radius:6px;border:1px solid rgba(124,252,155,0.5);background:rgba(124,252,155,0.12);color:#7cfc9b;cursor:pointer;font-size:0.62rem;font-weight:700;white-space:nowrap;">📜生成脚本</button>';
             if (ab === 'A') h += '<button onclick="_llReset(\'activity\',\'d' + a.day + '\')" title="重置该天个人设置（英雄/融合/皮肤/脚本）" style="padding:2px 6px;border-radius:6px;border:1px solid rgba(255,107,107,0.45);background:rgba(255,107,107,0.14);color:#ff6b6b;cursor:pointer;font-size:0.62rem;font-weight:700;white-space:nowrap;">↺ 重置</button>';
             h += '</div>';
             h += '<div style="display:grid;grid-template-columns:repeat(5,94px);gap:6px;">';

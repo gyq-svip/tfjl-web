@@ -2328,6 +2328,24 @@
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupFillLocal()" style="flex:0 0 auto;">📥 载入本地内置</button>
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupPreview()" style="flex:0 0 auto;">🧪 校验格式</button>
                 </div>
+                <!-- 📜 阵容脚本生成模板（一键生成脚本用；换活动只改这里） -->
+                <div style="margin-top:16px;padding:12px 14px;border:1px solid rgba(124,252,155,0.4);border-radius:12px;background:rgba(124,252,155,0.05);">
+                    <b style="color:#7cfc9b;font-size:0.95rem;">📜 一键生成脚本 · 模板（换活动只改这里，全站生效）</b>
+                    <div style="color:rgba(255,255,255,0.6);font-size:0.72rem;line-height:1.7;margin:7px 0;">
+                        图库每组卡头「📜生成脚本」按此模板生成。<b style="color:#ffd700;">{上阵}</b> = 已上阵绿点卡自动拼成「上X满,…」；其余行原样输出。<br>
+                        换活动时改下面文字（可加任意行、调时间点/百分比/精灵次数），点保存后所有人联网生效，不用改代码。
+                    </div>
+                    <div id="adminScriptTplInfo" style="font-size:0.72rem;color:#7cfc9b;margin-bottom:6px;">加载中…</div>
+                    <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+                        <span style="font-size:0.7rem;color:rgba(255,255,255,0.5);">模板名</span>
+                        <input id="adminScriptTplName" class="admin-input" placeholder="如 火麒麟·7天" style="flex:1;background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.35);border-radius:8px;color:#fff;font-size:0.82rem;padding:7px 9px;outline:none;">
+                    </div>
+                    <textarea id="adminScriptTplText" spellcheck="false" style="width:100%;height:170px;box-sizing:border-box;background:rgba(0,0,0,0.4);color:#fff;border:1px solid rgba(124,252,155,0.3);border-radius:8px;padding:10px;font-size:0.78rem;line-height:1.7;font-family:Consolas,Monaco,monospace;white-space:pre;overflow:auto;"></textarea>
+                    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                        <button class="admin-btn" onclick="saveScriptTplAdmin()" style="flex:1;min-width:140px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;">☁ 保存模板</button>
+                        <button class="admin-btn admin-btn-secondary" onclick="resetScriptTplAdmin()">↺ 恢复默认</button>
+                    </div>
+                </div>
                 <div style="margin-top:16px;padding:12px 14px;border:1px solid rgba(78,205,196,0.4);border-radius:12px;background:rgba(78,205,196,0.06);">
                     <b style="color:#4ecdc4;font-size:0.95rem;">📦 7 天阵容脚本包（可上传多个 · 压缩包上传 / 下载）</b>
                     <div style="color:rgba(255,255,255,0.5);font-size:0.7rem;margin:7px 0 4px;line-height:1.6;">可上传多个脚本包（不同大佬各传一份）：填「作者/大佬名」后选 <b style="color:#4ecdc4;">.zip / .rar</b>（内含 7 天 .txt 脚本）点「☁ 上传新脚本包」即追加一份，<b style="color:#ff6b6b;">不会覆盖</b>已有包；点「🗑 删除」可单独移除。保存发布后所有人到「阵容图库 → 🏆 活动阵容」底部即可逐个下载。</div>

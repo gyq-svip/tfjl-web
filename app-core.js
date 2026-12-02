@@ -30516,6 +30516,85 @@ ${maSection}
             if (!r.ok) throw new Error('HTTP ' + r.status);
         }
 
+        // ==================== 📜 阵容脚本生成模板（可复用，管理员云端维护）====================
+        // 存 GIST_ID 的 script_template.json → { name, lines:[...], ts }
+        // lines 里的占位符：{上阵} 会替换为「已上阵绿点卡」拼成的「上X满,上X满,...」
+        // 以后换活动：管理员在后台改这份模板即可，所有人联网生效，不用改代码/重新部署。
+        const SCRIPT_TPL_GIST_FILE = 'script_template.json';
+        // 默认模板（云端没配时用；即用户给的火麒麟模板）
+        const SCRIPT_TPL_DEFAULT = {
+            name: '默认（火麒麟）',
+            lines: [
+                '{时间}，{上阵}',
+                '{魔精灵}',
+                '燃烧值到达89%，预备手牌冰精灵',
+                '燃烧值到达96%，每1秒共1次冰精灵',
+                '血菩提自动监测使用'
+            ]
+        };
+        window.__SCRIPT_TPL_DEFAULT = SCRIPT_TPL_DEFAULT;
+        window.__loadScriptTpl = async function () {
+            try {
+                const t = window.__tfjlScriptTplCache;
+                if (t) return t;
+                const token = getGistToken();
+                if (!token || typeof wallReadGistFile !== 'function') return null;
+                const c = await wallReadGistFile(GIST_ID, SCRIPT_TPL_GIST_FILE, token);
+                if (!c) return null;
+                const d = JSON.parse(c);
+                if (!d || !Array.isArray(d.lines) || !d.lines.length) return null;
+                window.__tfjlScriptTplCache = d;
+                return d;
+            } catch (e) { return null; }
+        };
+        window.__saveScriptTpl = async function (d) {
+            if (!d || !Array.isArray(d.lines) || !d.lines.length) throw new Error('模板行不能为空');
+            d.ts = Date.now();
+            await _actGistPatch(SCRIPT_TPL_GIST_FILE, d);
+            window.__tfjlScriptTplCache = d;
+            return d;
+        };
+        // 管理员页：载入模板到编辑框
+        window.renderScriptTplAdmin = async function () {
+            const nameEl = document.getElementById('adminScriptTplName');
+            const textEl = document.getElementById('adminScriptTplText');
+            const infoEl = document.getElementById('adminScriptTplInfo');
+            if (!nameEl || !textEl) return;
+            let d = null;
+            try { d = await window.__loadScriptTpl(); } catch (e) {}
+            const tpl = d || SCRIPT_TPL_DEFAULT;
+            nameEl.value = (d && d.name) || '';
+            textEl.value = (tpl.lines || []).join('\n');
+            if (infoEl) infoEl.textContent = d
+                ? ('☁ 云端已生效 · ' + (d.name || '未命名') + ' · 更新于 ' + new Date(d.ts || Date.now()).toLocaleString('zh-CN'))
+                : '☁ 云端暂无模板 —— 当前显示默认模板，改动后点「保存模板」即下发全站。';
+        };
+        // 管理员页：保存模板
+        window.saveScriptTplAdmin = async function () {
+            const nameEl = document.getElementById('adminScriptTplName');
+            const textEl = document.getElementById('adminScriptTplText');
+            if (!textEl) return;
+            const name = nameEl ? String(nameEl.value || '').trim() : '';
+            const lines = String(textEl.value || '').replace(/\r/g, '').split('\n').map(function (x) { return x.trimEnd(); }).filter(function (x) { return x.trim(); });
+            if (!lines.length) { alert('❌ 模板内容不能为空'); return; }
+            if (lines.join('').indexOf('{上阵}') < 0) {
+                if (!confirm('⚠️ 模板里没有 {上阵} 占位符，生成的脚本不会包含上阵卡。仍要保存吗？')) return;
+            }
+            try {
+                await window.__saveScriptTpl({ name: name || '未命名', lines: lines });
+                alert('✅ 模板已保存下发，所有人联网生效（图库刷新后即可用新模板生成脚本）。');
+                await window.renderScriptTplAdmin();
+            } catch (e) { alert('❌ 保存失败：' + ((e && e.message) || e)); }
+        };
+        // 管理员页：恢复默认
+        window.resetScriptTplAdmin = function () {
+            const nameEl = document.getElementById('adminScriptTplName');
+            const textEl = document.getElementById('adminScriptTplText');
+            if (nameEl) nameEl.value = '';
+            if (textEl) textEl.value = SCRIPT_TPL_DEFAULT.lines.join('\n');
+            if (typeof showToast === 'function') showToast('已填入默认模板，点「保存模板」才会下发', 'info');
+        };
+
         // ==================== 🧭 副本攻略（管理员内测，2026-11-03）====================
         // 结构：副本(dungeon) → boss 节点(node) → 任意多套打法方案(plan)
         //   node: { id, name(boss名), attrs(属性/机制), notes(注意事项) }
@@ -31603,6 +31682,7 @@ ${maSection}
                 if (pageEl) {
                     pageEl.style.display = 'block';
                     if (typeof window.renderActLineupAdmin === 'function') window.renderActLineupAdmin();
+                    if (typeof window.renderScriptTplAdmin === 'function') window.renderScriptTplAdmin();
                 }
             } else if (page === 'oldItems') {
                 const pageEl = document.getElementById('adminPageOldItems');
