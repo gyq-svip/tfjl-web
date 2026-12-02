@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.590';
-const DEPLOY_TAG = 's20261202-2015';  // 上阵行精灵卡排最后
+const CACHE_VERSION = 's1.1.591';
+const DEPLOY_TAG = 's20261202-2112';  // 工程卡计数按data-slot精确索引 + 上阵提示带诊断数字
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）

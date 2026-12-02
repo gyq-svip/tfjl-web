@@ -562,19 +562,24 @@
             const turningOn = !arr[idx];
             if (turningOn) {
                 // 主战最多 6 张（不含工程/精灵），工程卡最多 1 张
-                const groupCards = Array.prototype.slice.call(document.querySelectorAll('.ll-slot[data-lid="' + _esc(lid) + '"][data-side="' + _esc(side) + '"]'))
-                    .sort(function (x, y) { const a = (x.dataset.slot || '').match(/(\d+)$/), b = (y.dataset.slot || '').match(/(\d+)$/); return (a ? parseInt(a[1], 10) : 0) - (b ? parseInt(b[1], 10) : 0); });
+                // 🔴 2026-12-02 修复 exe 上不了咕咕：不再用「排序后的 groupCards[i]」对应 arr[i]
+                //    （A/B 组或同名 lid 混在 DOM 时会错位 → 宝库被误算成主战 → 误报"最多6张"）。
+                //    改为按每张卡自己的 data-slot 数字索引直接对应 arr 下标，并读它自己的 data-eng。
                 let main = 0, eng = 0;
-                for (let i = 0; i < arr.length; i++) {
-                    if (!arr[i]) continue;
-                    const gc = groupCards[i];
-                    // 优先用卡槽 data-eng（融合拆分后仍准确），兜底用名字判
-                    const isE = gc ? (gc.getAttribute('data-eng') === '1' || _isEngHero(gc.getAttribute('data-hero'))) : false;
+                const allSlots = Array.prototype.slice.call(document.querySelectorAll('.ll-slot[data-lid="' + _esc(lid) + '"][data-side="' + _esc(side) + '"][data-tab="' + _esc(tab) + '"]'));
+                allSlots.forEach(function (gc) {
+                    const sm = String(gc.dataset.slot || '').match(/([abud])(\d+)$/);
+                    if (!sm) return;
+                    const gi = parseInt(sm[2], 10);
+                    if (!arr[gi]) return;   // 这张没上阵，不计数
+                    const gname = gc.getAttribute('data-hero');
+                    if (_isSpirit(gname)) return;
+                    const isE = gc.getAttribute('data-eng') === '1' || _isEngHero(gname);
                     if (isE) eng++; else main++;
-                }
+                });
                 const isEng = slotIsEng || _isEngHero(hero);
-                if (isEng && eng >= 1) { try { if (typeof showToast === 'function') showToast('工程卡只能上 1 张', 'warn'); } catch (e2) {} return; }
-                if (!isEng && main >= 6) { try { if (typeof showToast === 'function') showToast('主战卡最多 6 张（工程卡另算）', 'warn'); } catch (e2) {} return; }
+                if (isEng && eng >= 1) { try { if (typeof showToast === 'function') showToast('工程卡只能上 1 张（主战' + main + '/工程' + eng + '）', 'warn'); } catch (e2) {} return; }
+                if (!isEng && main >= 6) { try { if (typeof showToast === 'function') showToast('主战卡最多 6 张（工程卡另算）· 当前主战' + main + '/工程' + eng, 'warn'); } catch (e2) {} return; }
             }
             arr[idx] = turningOn; _save(o);
             const dot = sl.querySelector('.ll-ondot');
