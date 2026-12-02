@@ -34216,14 +34216,7 @@ ${maSection}
         // ============ 公开邀请码台账（Tauri WebView 用 window.open 会被吞 → 全屏 iframe 覆盖层）============
         // 网页端同样适用：不依赖新窗口/新标签，点开即覆盖，右上角 × 关闭。
         function openInviteBoard() {
-            // 🔒 口令门：管理员从后台进入自动携带口令（明文不写入仓库，运行时解密）
-            let key = '';
-            try {
-                const b64 = 'ICAgIB8CAgRUQiY7Nw==';
-                const raw = atob(b64), k = 'TFJL-2026-GIST';
-                for (let i = 0; i < raw.length; i++) key += String.fromCharCode(raw.charCodeAt(i) ^ k.charCodeAt(i % k.length));
-            } catch (e) {}
-            const URL = 'https://gyq-svip.github.io/tfjl-web/invite-board.html' + (key ? '?k=' + encodeURIComponent(key) : '');
+            const URL = 'https://gyq-svip.github.io/tfjl-web/invite-board.html';
             let ov = document.getElementById('inviteBoardOverlay');
             if (!ov) {
                 ov = document.createElement('div');

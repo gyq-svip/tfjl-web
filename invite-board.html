@@ -48,36 +48,16 @@
   .time{font-size:.7rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .empty{text-align:center;color:var(--dim);padding:40px 0;font-size:.85rem}
   .foot{text-align:center;color:var(--dim);font-size:.7rem;margin-top:24px;line-height:1.8}
-  /* 口令门 */
-  #gate{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
-  .gate-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px;width:100%;max-width:360px;text-align:center}
-  .gate-card .lock{font-size:2.2rem;margin-bottom:10px}
-  .gate-card h2{font-size:1.05rem;margin:0 0 8px}
-  .gate-card p{color:var(--dim);font-size:.76rem;line-height:1.6;margin:0 0 18px}
-  .gate-card input{width:100%;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:10px;padding:11px 12px;color:var(--txt);font-size:.95rem;text-align:center;letter-spacing:1px;outline:none}
-  .gate-card input:focus{border-color:var(--acc)}
-  .gate-card button{margin-top:12px;width:100%;background:linear-gradient(135deg,#4fc3f7,#2f80ed);border:none;border-radius:10px;padding:11px;color:#fff;font-size:.9rem;font-weight:700;cursor:pointer}
-  #gateErr{color:var(--exp);font-size:.74rem;min-height:16px;margin-top:8px}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
   .dot.off{background:var(--exp)}
   @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:1.15rem}}
 </style>
 </head>
 <body>
-<div id="gate">
-  <div class="gate-card">
-    <div class="lock">🔒</div>
-    <h2>邀请码台账</h2>
-    <p>此页仅供管理员查看<br>请输入访问口令</p>
-    <input id="gatePwd" type="password" placeholder="访问口令" autocomplete="off">
-    <div id="gateErr"></div>
-    <button id="gateBtn">解锁</button>
-  </div>
-</div>
-<div class="wrap" id="mainWrap" style="display:none">
+<div class="wrap">
   <header>
     <h1>🎟️ 邀请码台账</h1>
-    <div class="sub">实时同步 · 用过/过期自动标记<br>只显示状态，不含昵称与设备信息</div>
+    <div class="sub">实时同步 · 用过/过期自动标记<br><strong style="color:#7cfc9b;">✅ 绿色「有效」的码可以直接复制使用（一次性，先到先得）</strong></div>
     <a href="index.html" style="display:inline-block;margin-top:10px;padding:7px 16px;color:#4fc3f7;border:1px solid rgba(79,195,247,0.4);border-radius:18px;text-decoration:none;font-size:.78rem;">← 返回助手主页</a>
   </header>
   <div class="stats">
@@ -98,6 +78,7 @@
     <div class="tab" data-f="revoked">已作废</div>
   </div>
   <div class="list" id="list"><div class="empty">加载中…</div></div>
+  <div id="copyToast" style="display:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(124,252,155,.16);border:1px solid rgba(124,252,155,.5);color:#7cfc9b;padding:10px 18px;border-radius:24px;font-size:.82rem;z-index:1000;white-space:nowrap;"></div>
   <div class="foot">
     <div><span class="dot" id="liveDot"></span><span id="liveTxt">状态检查中…</span></div>
     <div>数据来自邀请码云端记录 · 每 60 秒自动刷新</div>
@@ -107,44 +88,19 @@
 const GIST_RAW='https://gist.githubusercontent.com/gyq-svip/9de9ff159cc89049faf276685ee1acc8/raw/invitecodes.json';
 let ALL=[], filter='all';
 
-// ===== 口令门（与 app-core.js 同款 XOR+Base64 混淆，明文不进仓库）=====
-const ENC_PWD='ICAgIB8CAgRUQiY7Nw==';  // tfjl2026board
-function _decPwd(b64){
-  try{
-    const raw=atob(b64); const key='TFJL-2026-GIST'; let out='';
-    for(let i=0;i<raw.length;i++) out+=String.fromCharCode(raw.charCodeAt(i)^key.charCodeAt(i%key.length));
-    return out;
-  }catch(e){ return ''; }
-}
-function unlock(){
-  document.getElementById('gate').style.display='none';
-  document.getElementById('mainWrap').style.display='block';
-  load();
-}
-function tryUnlock(val){
-  if(val===_decPwd(ENC_PWD)){
-    try{ sessionStorage.setItem('tfjlBoardOK','1'); }catch(e){}
-    unlock(); return true;
+async function copyCode(code){
+  let ok=false;
+  try{ await navigator.clipboard.writeText(code); ok=true; }catch(e){}
+  if(!ok){
+    try{
+      const ta=document.createElement('textarea'); ta.value=code;
+      ta.style.cssText='position:fixed;left:-9999px;'; document.body.appendChild(ta);
+      ta.select(); ok=document.execCommand('copy'); ta.remove();
+    }catch(e){}
   }
-  return false;
+  const t=document.getElementById('copyToast');
+  if(t){ t.textContent=ok?('✅ 已复制 '+code+'，粘贴到进门页即可'):('复制失败，请手动选中：'+code); t.style.display='block'; setTimeout(()=>t.style.display='none',2200); }
 }
-(function initGate(){
-  // 管理员从后台进入：URL 带 ?k=<明文口令> 自动放行
-  let authed=false;
-  try{
-    const k=new URLSearchParams(location.search).get('k');
-    if(k && tryUnlock(k)) authed=true;
-  }catch(e){}
-  if(authed) return;
-  try{ if(sessionStorage.getItem('tfjlBoardOK')==='1'){ unlock(); return; } }catch(e){}
-  document.getElementById('gateBtn').addEventListener('click',()=>{
-    const v=document.getElementById('gatePwd').value.trim();
-    if(!tryUnlock(v)){ document.getElementById('gateErr').textContent='口令不正确'; }
-  });
-  document.getElementById('gatePwd').addEventListener('keydown',e=>{
-    if(e.key==='Enter') document.getElementById('gateBtn').click();
-  });
-})();
 
 function statusOf(c){
   const s=(c.status||'').toString();
@@ -181,8 +137,9 @@ function render(){
     const st=statusOf(c);
     const used=st==='used';
     const line=used?`使用于 ${fmt(c.usedAt)}`:`生成于 ${fmt(c.createdAt)} · 到期 ${fmt(c.expireAt)}`;
+    const tip=(st==='active')?' title="点击复制邀请码" style="cursor:pointer" onclick="copyCode(\''+esc(c.code)+'\')"':'';
     return `<div class="row ${st}">
-      <div class="code">${esc(c.code)}</div>
+      <div class="code"${tip}>${esc(c.code)}</div>
       <div class="meta"><div class="badge">${LABEL[st]}</div><div class="time">${esc(line)}</div></div>
     </div>`;
   }).join('');
@@ -210,7 +167,8 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
   t.classList.add('on'); filter=t.dataset.f; render();
 }));
-setInterval(()=>{ if(document.getElementById('mainWrap').style.display!=='none') load(); },60000);
+load();
+setInterval(load,60000);
 </script>
 </body>
 </html>
