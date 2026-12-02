@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
     <title>塔防精灵助手 - 阵容卡搭配｜本站网址：https://gyq-svip.github.io/tfjl-web</title>
-    <link rel="stylesheet" href="styles.css?v=CI_AUTO">
+    <link rel="stylesheet" href="styles.css?v=hd9f7f903">
     <style>html,body,#mainContent,.container{height:100%;margin:0;padding:0;overflow:hidden}</style>
     <style id="hapStatSprite">
 /* 属性图标：取自官方游戏 UI 图集 skill-aim-atlas.png（5 帧横向：剑/闪电/瞄准/扳手/爱心，取除瞄准外 4 帧）。CSS 雪碧图裁切 */
@@ -143,7 +143,7 @@
         }, true);
     })();
     </script>
-    <script defer src="app-boot.js?v=CI_AUTO"></script>
+    <script defer src="app-boot.js?v=h1053b7d4"></script>
 
     <!-- 邀请码门（原密码验证层；默认隐藏；启动逻辑确认"未登录"后才显示，避免已登录用户闪一下登录界面） -->
     <!-- 🔴 2026-11-19 邀请码改用：4 位共享密码删除，进门只认 6 位邀请码。已落盘老用户走启动优先级链直接进，看不到本层。 -->
@@ -952,7 +952,7 @@
         <!-- Boss减伤悬浮提示 -->
         <div id="bossRedTooltip" style="display:none;position:fixed;z-index:99999;max-width:300px;background:rgba(20,20,40,0.97);border:1px solid rgba(255,215,0,0.4);border-radius:8px;padding:10px;color:#fff;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);"></div>
 
-        <script defer src="app-effects.js?v=CI_AUTO"></script>
+        <script defer src="app-effects.js?v=h91288602"></script>
 
         <!-- 固定在右上角的按钮 -->
 
@@ -981,7 +981,7 @@
             </div>
         </div>
 
-        <script defer src="app-features.js?v=CI_AUTO"></script>
+        <script defer src="app-features.js?v=h98f7499c"></script>
 
         <!-- 项目操作菜单（折叠） -->
         <div id="projectMenu" style="display:none;position:fixed;z-index:9998;background:rgba(40,40,70,0.98);border:1px solid rgba(255,215,0,0.3);border-radius:10px;padding:10px;min-width:200px;max-height:85vh;overflow-y:auto;box-shadow:0 4px 15px rgba(0,0,0,0.4);">
@@ -1005,15 +1005,15 @@
         </div>
 
         <!-- APP本地功能脚本（网页版不会执行任何代码，isTauriApp判断在文件内部） -->
-        <script defer src="app-local2.js?v=CI_AUTO"></script>
+        <script defer src="app-local2.js?v=hcbb3123e"></script>
         <!-- 阵容识别模块（独立入口 + 灌入脚本生成） -->
         
         <!-- 网页版皮肤系统（仅非 Tauri 浏览器执行；Tauri 由 app-local.js 负责，文件内部自动跳过） -->
-        <script defer src="skins-web.js?v=CI_AUTO"></script>
-        <script defer src="lineup-data.js?v=CI_AUTO"></script>
-        <script defer src="lineup-library.js?v=CI_AUTO"></script>
+        <script defer src="skins-web.js?v=h3d72ee00"></script>
+        <script defer src="lineup-data.js?v=h9e877141"></script>
+        <script defer src="lineup-library.js?v=h6c8e3e24"></script>
 
-        <script defer src="app-picker.js?v=CI_AUTO"></script>
+        <script defer src="app-picker.js?v=h55a349ea"></script>
 
         <!-- 记事本悬浮面板 -->
         <div id="notepadPanel" style="display:none;position:fixed;top:80px;right:20px;width:400px;height:350px;z-index:9997;background:rgba(30,30,60,0.95);border:2px solid rgba(121,134,203,0.6);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.5);overflow:auto;resize:both;min-width:280px;min-height:250px;">
@@ -1648,16 +1648,16 @@
             </div>
         </div>
 
-    <script defer src="color-picker.js?v=CI_AUTO"></script>
-    <script defer src="app-damagecalc.js?v=CI_AUTO"></script>
-    <script defer src="gh-gist.js?v=CI_AUTO"></script>
+    <script defer src="color-picker.js?v=h6903204f"></script>
+    <script defer src="app-damagecalc.js?v=h943022f8"></script>
+    <script defer src="gh-gist.js?v=h35413607"></script>
     <!-- 英雄图鉴 Spine 动画播放器（官方导出 data/hero-spine/，懒加载：仅可见卡片播放） -->
-    <script defer src="spine-hero.js?v=CI_AUTO"></script>
+    <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
-    <script defer src="admin-hero-codex.js?v=CI_AUTO"></script>
-    <script defer src="app-core.js?v=CI_AUTO"></script>
-    <script defer src="app-feedback.js?v=CI_AUTO"></script>
-    <script defer src="admin-ctl.js?v=CI_AUTO"></script>
+    <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
+    <script defer src="app-core.js?v=ha0893648"></script>
+    <script defer src="app-feedback.js?v=hd272bcef"></script>
+    <script defer src="admin-ctl.js?v=h258659e5"></script>
 
     <!-- 模态框：创建分类 -->
     <div id="createCategoryModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;justify-content:center;align-items:center;">
@@ -3207,7 +3207,7 @@
     <button id="floatConsoleToggle" onclick="toggleFloatConsole()" style="position:fixed;right:50px;bottom:113px;z-index:1000000;display:none;align-items:center;gap:4px;background:linear-gradient(135deg,#00838f,#006064);color:#fff;border:none;padding:6px 12px;border-radius:20px;cursor:pointer;font-size:0.75rem;box-shadow:0 2px 8px rgba(0,0,0,0.4);">💻日志</button>
 
   <!-- 皮肤制作工具改为按需懒加载：首次打开皮肤 Tab 时由 loader.js 拉取 app-skinmaker.js -->
-  <script src="loader.js?v=CI_AUTO"></script>
+  <script src="loader.js?v=h219ba12c"></script>
 
         <!-- 需求墙备份中心（合并：定期备份 + 还原 + 紧急救回） -->
         <div id="adminPageWallBackup" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);z-index:99990;overflow-y:auto;">
