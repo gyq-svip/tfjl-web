@@ -523,18 +523,23 @@
         const k = _onKey(side);
         const count = (heroes || []).length;
         if (!L.on[k] || L.on[k].length !== count) { L.on[k] = _defaultOn(heroes); _save(o); }
-        // 精灵永远不上阵（兼容旧数据/兜底）
-        for (let i = 0; i < count; i++) if (_isSpirit((heroes || [])[i])) L.on[k][i] = false;
-        // 🔴 2026-12-02 自愈：旧数据可能把「地精宝库」当主战存了 → 主战>6 或工程>1 的非法状态。
-        //   一旦检测到，按正确规则重建（6主战+1工程），让用户打开就是能上7张的状态。
+        // 🔴 2026-12-02 自愈：旧存档里精灵可能被上了阵（占了主战名额 → 点咕咕误报"最多6张"），
+        //   或工程卡被当主战。检测到「精灵上阵 / 主战>6 / 工程>1」任一非法状态 → 按规则重建并写回。
+        //   关键：以前这里只清内存不写盘，exe 每次打开又从 lineupLocal.json 读回脏数据 → 反复出错。
         {
-            let m = 0, e = 0;
+            let m = 0, e = 0, badSpirit = false;
             for (let i = 0; i < count; i++) {
-                if (!L.on[k][i]) continue;
                 const nm2 = (heroes || [])[i];
-                if (_isEngHero(nm2)) e++; else if (!_isSpirit(nm2)) m++;
+                if (!L.on[k][i]) continue;
+                if (_isSpirit(nm2)) { badSpirit = true; continue; }
+                if (_isEngHero(nm2)) e++; else m++;
             }
-            if (m > 6 || e > 1) { L.on[k] = _defaultOn(heroes); _save(o); }
+            if (badSpirit || m > 6 || e > 1) {
+                L.on[k] = _defaultOn(heroes);
+                // 精灵再强制清一次（_defaultOn 已跳过，双保险）
+                for (let i = 0; i < count; i++) if (_isSpirit((heroes || [])[i])) L.on[k][i] = false;
+                _save(o);
+            }
         }
         return L.on[k];
     }
