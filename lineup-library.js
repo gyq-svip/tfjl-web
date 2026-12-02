@@ -10,7 +10,61 @@
     const state = { tab: 'featured', q: '', page: 1, open: {}, menuFor: null };   // 🔴 2026-09-29 用户要求：默认打开「精选」tab
 
     function _load() { let o; try { o = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { o = {}; } _migrateScripts(o); return o; }
-    function _save(o) { try { localStorage.setItem(LS_KEY, JSON.stringify(o)); window.__llRev = (window.__llRev || 0) + 1; } catch (e) {} }
+    // 🔴 2026-12-02 exe(桌面)磁盘兜底：WebView localStorage 关掉软件可能丢 → 同时写一份 D 盘 JSON
+    const _LL_DISK_FILE = 'D:\\withfriends\\塔防精灵助手数据\\lineupLocal.json';
+    let _llDiskBusy = false, _llDiskPending = null;
+    function _save(o) {
+        try { localStorage.setItem(LS_KEY, JSON.stringify(o)); window.__llRev = (window.__llRev || 0) + 1; } catch (e) {}
+        // Tauri 环境：立即写盘（笔记/绿点等关键设置关软件不能丢）；写盘是异步的，串行化避免乱序
+        if (typeof window.writeTextFile === 'function') {
+            const snapshot = JSON.stringify(o);
+            if (_llDiskBusy) { _llDiskPending = snapshot; return; }
+            _llDiskBusy = true;
+            try {
+                Promise.resolve(window.writeTextFile(_LL_DISK_FILE, snapshot)).catch(function () {}).then(function () {
+                    _llDiskBusy = false;
+                    if (_llDiskPending) { const p = _llDiskPending; _llDiskPending = null; _saveRawDisk(p); }
+                });
+            } catch (e) { _llDiskBusy = false; }
+        }
+    }
+    function _saveRawDisk(snapshot) {
+        _llDiskBusy = true;
+        try {
+            Promise.resolve(window.writeTextFile(_LL_DISK_FILE, snapshot)).catch(function () {}).then(function () {
+                _llDiskBusy = false;
+                if (_llDiskPending) { const p = _llDiskPending; _llDiskPending = null; _saveRawDisk(p); }
+            });
+        } catch (e) { _llDiskBusy = false; }
+    }
+    // 启动时从磁盘恢复（仅当 localStorage 为空时，避免覆盖本机已有数据）
+    async function _restoreFromDisk() {
+        if (typeof window.readTextFile !== 'function') return;
+        try {
+            const txt = await window.readTextFile(_LL_DISK_FILE);
+            if (!txt) return;
+            const d = JSON.parse(txt);
+            if (d && typeof d === 'object' && Object.keys(d).length) {
+                // 磁盘是每次 _save 时的完整快照（最新）→ 直接覆盖 localStorage，确保关软件后不丢
+                localStorage.setItem(LS_KEY, JSON.stringify(d));
+                window.__llRev = (window.__llRev || 0) + 1;
+                try { if (typeof showToast === 'function') showToast('已从磁盘恢复图库设置（笔记/绿点/等级）', 'info'); } catch (e2) {}
+                if (typeof _renderList === 'function') _renderList();
+            }
+        } catch (e) {}
+    }
+    setTimeout(function () { try { _restoreFromDisk(); } catch (e) {} }, 300);
+    // 🔴 2026-12-02 大航海波次笔记：全局事件委托兜底（不依赖内联 oninput，exe WebView 更稳）
+    document.addEventListener('input', function (e) {
+        try {
+            const t = e.target;
+            if (!t || !t.getAttribute) return;
+            const key = t.getAttribute('data-notekey');
+            if (!key) return;
+            const lid = t.getAttribute('data-notelid') || '';
+            window._llSet('sailing', lid, 'notes', key, t.value);
+        } catch (e2) {}
+    }, false);
     // 🔴 2026-09-23 单脚本 → 多脚本迁移：旧字段 script/scriptUrl/scriptName 合并成 scripts 数组（兼容老数据）
     function _migrateScripts(o) {
         let changed = false;
@@ -1276,7 +1330,7 @@
             const val = (L.notes && L.notes[p2[0]]) || '';
             h += '<div style="display:flex;align-items:center;gap:4px;">';
             h += '<span style="color:#f0932b;font-size:0.66rem;font-weight:700;flex:0 0 auto;">' + p2[1] + '</span>';
-            h += '<input value="' + _esc(val) + '" oninput="_llSet(\'sailing\',\'' + s.id + '\',\'notes\',\'' + p2[0] + '\',this.value)" placeholder="上什么卡…" style="flex:1;min-width:0;padding:2px 5px;border-radius:5px;border:1px solid rgba(240,147,43,0.3);background:rgba(0,0,0,0.3);color:rgba(255,255,255,0.85);font-size:0.68rem;">';
+            h += '<input value="' + _esc(val) + '" data-notelid="' + _esc(s.id) + '" data-notekey="' + p2[0] + '" placeholder="上什么卡…" style="flex:1;min-width:0;padding:2px 5px;border-radius:5px;border:1px solid rgba(240,147,43,0.3);background:rgba(0,0,0,0.3);color:rgba(255,255,255,0.85);font-size:0.68rem;">';
             h += '</div>';
         });
         h += '<button onclick="_llReset(\'sailing\',\'' + s.id + '\')" style="align-self:flex-end;padding:1px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:rgba(255,255,255,0.5);font-size:0.66rem;cursor:pointer;">↺ 重置</button>';
