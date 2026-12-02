@@ -34681,6 +34681,14 @@ ${maSection}
                         <div style="color:#a78bfa;font-size:0.85rem;margin-bottom:6px;">📊 GitHub API 限额</div>
                         <div style="font-size:0.85rem;">${coreHtml}</div>
                     </div>
+                    <div style="margin-bottom:12px;border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px 10px;background:rgba(0,0,0,0.15);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                            <div style="color:#a78bfa;font-size:0.85rem;">📈 历史用量（每次重置前记录）</div>
+                            <button onclick="clearApiUsageHistory();refreshApiMonitor();" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(255,107,107,0.35);background:rgba(255,107,107,0.12);color:#ff8a80;cursor:pointer;font-size:0.7rem;">🗑 清除历史</button>
+                        </div>
+                        <div id="apiUsageChart" style="display:flex;align-items:flex-end;gap:2px;height:80px;overflow-x:auto;padding-bottom:2px;"></div>
+                        <div id="apiUsageChartDetail" style="color:rgba(255,255,255,0.4);font-size:0.68rem;margin-top:4px;"></div>
+                    </div>
                     <div style="margin-bottom:12px;">
                         <div style="color:#a78bfa;font-size:0.85rem;margin-bottom:6px;">🔑 Token 状态</div>
                         <div style="font-size:0.8rem;line-height:1.7;">
@@ -34701,12 +34709,16 @@ ${maSection}
                                     ${ACTIONS_WORKFLOWS.map(function (w) { return '<option value="' + w.id + '"' + (w.id === 'deploy.yml' ? ' selected' : '') + '>' + w.name + '（' + w.desc + '）</option>'; }).join('')}
                                 </select>
                                 <button onclick="loadActionsLogs()" style="padding:3px 10px;border-radius:4px;border:1px solid rgba(78,205,196,0.3);background:rgba(78,205,196,0.1);color:#4ecdc4;cursor:pointer;font-size:0.7rem;">查看日志</button>
+                                <button onclick="clearActionsLogsView()" title="仅清除屏幕上的日志显示，不删除 GitHub 记录" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(255,107,107,0.3);background:rgba(255,107,107,0.08);color:#ff8a80;cursor:pointer;font-size:0.7rem;">🗑 清除</button>
                             </div>
                         </div>
                         <div id="actionsStatusSummary" style="font-size:0.75rem;color:rgba(255,255,255,0.5);">选择任务后点「查看日志」加载最近 10 次运行记录（诊断聚合=每10分钟、需求墙备份=每天04:00）</div>
                     </div>
                     <div style="margin-top:12px;color:rgba(255,255,255,0.4);font-size:0.7rem;">检测时间：${new Date().toLocaleString('zh-CN')}</div>
                 `;
+                // 🔴 2026-12-03 先记录本周期用量峰值，再填充柱状图（顺序不能反，否则本次记录下次才显示）
+                if (core && typeof recordApiUsage === 'function') recordApiUsage(core);
+                if (typeof renderApiUsageChart === 'function') renderApiUsageChart();
             } catch (e) {
                 content.innerHTML = '<div style="color:#ef4444;font-size:0.85rem;padding:10px;">检测异常: ' + (e.message || e) + '</div>';
             }
@@ -34730,6 +34742,16 @@ ${maSection}
             if (!summary) return;
             await _loadActionsLogsInternal(summary);
         }
+        // 🔴 2026-12-03 清除日志显示（只清屏幕，不删 GitHub 上的运行记录）
+        window.clearActionsLogsView = function () {
+            const summary = document.getElementById('actionsStatusSummary');
+            if (summary) summary.innerHTML = '选择任务后点「查看日志」加载最近 10 次运行记录（诊断聚合=每10分钟、需求墙备份=每天04:00）';
+            // 清掉可能存在的日志详情面板
+            ['actionsLogDetail', 'actionsLogBox', 'actionsRunsList'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = '';
+            });
+        };
 
         // 内部实现：加载 Actions 日志到指定容器
         async function _loadActionsLogsInternal(summary) {
