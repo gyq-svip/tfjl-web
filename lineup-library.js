@@ -551,10 +551,18 @@
                     return !!getCardMoHua(pc.id, 'my');
                 } catch (e) { return false; }
             });
-            // 🔴 战车不写进脚本：全称/融合名容易写错，战车由游戏端自己配
+            // 战车行：用全称（chariotName），不带序号、不写简称（chariotShort 是显示用的简称，脚本里会出错）
+            //   例：主战车：皇家宝藏号 / 副战车：地精飞艇号（副车即被融合的车）
+            function _chariotFullName(idx) {
+                if (!idx) return '未设置';
+                return (typeof chariotName === 'function') ? (chariotName(idx) || '未设置') : '未设置';
+            }
+            const cst = (window.__tfjlChariot && window.__tfjlChariot[side]) || { main: 0, sub: 0 };
             let out = '上阵：' + allBase.join(',') + '\n'
                     + '皮肤：\n'
-                    + '魔化：' + moHua.join(',') + '\n\n';
+                    + '魔化：' + moHua.join(',') + '\n'
+                    + '主战车：' + _chariotFullName(cst.main) + '\n'
+                    + '副战车：' + _chariotFullName(cst.sub) + '\n\n';
             // 时间轴：模板行，占位符替换
             //   {上阵}   → 上阵串（有光精灵时光葫芦+上满）
             //   {魔精灵} → 有魔精灵=「每6秒共1次魔精灵」，无魔精灵=整行跳过
