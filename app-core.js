@@ -34433,11 +34433,67 @@ ${maSection}
                 const resetMin = core.reset ? Math.max(0, Math.ceil((core.reset * 1000 - Date.now()) / 60000)) : 0;
                 const used = (core.used != null) ? core.used : (core.limit - core.remaining);
                 detailEl.textContent = '剩余 ' + pct + '% · 约 ' + resetMin + ' 分钟后重置 · 已用 ' + used + '（该查询不计配额）';
+                recordApiUsage(core);   // 🔴 2026-12-03 记录本次重置周期的用量峰值
             } catch (e) {
                 detailEl.textContent = '获取异常: ' + e.message;
             }
         }
         window.adminRenderApiUsage = adminRenderApiUsage;
+
+        // 🔴 2026-12-03 API 用量历史：每个 GitHub 重置周期（core.reset 时间戳）记一条 used 峰值，
+        //   画柱状图看哪段时间 API 吃得猛。数据存 localStorage（管理员本机），不联网、不计配额。
+        const API_USAGE_HIST_KEY = 'TFJL_ApiUsageHistory';
+        function recordApiUsage(core) {
+            if (!core || !core.reset) return;
+            try {
+                const hist = JSON.parse(localStorage.getItem(API_USAGE_HIST_KEY) || '[]');
+                const key = String(core.reset);
+                const used = (core.used != null) ? core.used : ((core.limit || 0) - (core.remaining || 0));
+                let rec = hist.find(r => r.reset === key);
+                if (!rec) { rec = { reset: key, used: 0, limit: core.limit || 5000 }; hist.push(rec); }
+                rec.used = Math.max(rec.used || 0, used);   // 周期内用量只增不减，取峰值
+                rec.limit = core.limit || rec.limit;
+                // 只留最近 30 个周期
+                hist.sort((a, b) => Number(a.reset) - Number(b.reset));
+                while (hist.length > 30) hist.shift();
+                localStorage.setItem(API_USAGE_HIST_KEY, JSON.stringify(hist));
+                renderApiUsageChart();
+            } catch (e) {}
+        }
+        window.clearApiUsageHistory = function () {
+            try { localStorage.removeItem(API_USAGE_HIST_KEY); } catch (e) {}
+            renderApiUsageChart();
+        };
+        function renderApiUsageChart() {
+            const box = document.getElementById('apiUsageChart');
+            const detail = document.getElementById('apiUsageChartDetail');
+            if (!box) return;
+            let hist = [];
+            try { hist = JSON.parse(localStorage.getItem(API_USAGE_HIST_KEY) || '[]'); } catch (e) {}
+            if (!hist.length) {
+                box.innerHTML = '<div style="color:rgba(255,255,255,0.3);font-size:0.68rem;padding:18px 4px;">暂无记录（打开 API 监控或管理员菜单时自动记录一次）</div>';
+                if (detail) detail.textContent = '';
+                return;
+            }
+            const maxUsed = Math.max.apply(null, hist.map(r => r.used || 0).concat([1]));
+            box.innerHTML = hist.map(function (r) {
+                const pct = Math.round((r.used || 0) / maxUsed * 100);
+                const h = Math.max(3, Math.round((r.used || 0) / maxUsed * 58));
+                const d = new Date(Number(r.reset) * 1000);
+                const label = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+                const color = pct >= 80 ? '#ff6b6b' : (pct >= 50 ? '#ff9800' : '#4ecdc4');
+                return '<div title="' + label + ' 重置 · 已用 ' + (r.used || 0) + '/' + (r.limit || 5000) + '" style="flex:0 0 auto;width:16px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">'
+                    + '<div style="width:13px;height:' + h + 'px;background:' + color + ';border-radius:3px 3px 0 0;"></div>'
+                    + '<div style="font-size:0.52rem;color:rgba(255,255,255,0.35);margin-top:2px;white-space:nowrap;">' + label.slice(0, 5) + '</div>'
+                    + '</div>';
+            }).join('');
+            if (detail) {
+                const peak = Math.max.apply(null, hist.map(r => r.used || 0));
+                const avg = Math.round(hist.reduce((s, r) => s + (r.used || 0), 0) / hist.length);
+                detail.textContent = '共 ' + hist.length + ' 个周期 · 峰值 ' + peak + ' · 平均 ' + avg + '（红=吃紧 橙=中等 青=轻松）';
+            }
+        }
+        window.renderApiUsageChart = renderApiUsageChart;
 
         // ==================== API监控（主管理员面板；移植自拍卖页 refreshApiMonitor，并新增计数器Gist写回测试）====================
         // 让管理员一处即可确认：① GitHub API 限额；② Token 是否含 gist 权限；③ 能否真正写入(创建+删除临时Gist)；

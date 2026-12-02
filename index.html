@@ -1655,7 +1655,7 @@
     <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
     <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
-    <script defer src="app-core.js?v=h06ee9022"></script>
+    <script defer src="app-core.js?v=h603521ce"></script>
     <script defer src="app-feedback.js?v=hd272bcef"></script>
     <script defer src="admin-ctl.js?v=h258659e5"></script>
 
@@ -1716,6 +1716,15 @@
                         <span id="adminApiUsageVal" style="font-family:monospace;font-size:0.85rem;"></span>
                     </div>
                     <div id="adminApiUsageDetail" style="color:rgba(255,255,255,0.6);font-size:0.7rem;margin-top:4px;"></div>
+                    <!-- 🔴 2026-12-03 API 用量历史：每次重置周期结束前记录已用量，柱状图看哪个时段用得多 -->
+                    <div style="margin-top:8px;border-top:1px solid rgba(255,255,255,0.1);padding-top:6px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                            <span style="color:#9fc7ff;font-size:0.7rem;font-weight:700;">📊 API 用量历史（每次重置前记录）</span>
+                            <button onclick="clearApiUsageHistory()" style="background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.4);color:#ff8a80;padding:2px 7px;border-radius:5px;font-size:0.62rem;cursor:pointer;">清空</button>
+                        </div>
+                        <div id="apiUsageChart" style="display:flex;align-items:flex-end;gap:2px;height:70px;overflow-x:auto;padding-bottom:2px;"></div>
+                        <div id="apiUsageChartDetail" style="color:rgba(255,255,255,0.4);font-size:0.62rem;margin-top:3px;"></div>
+                    </div>
                 </div>
                 <div id="adminMenuGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:60vh;overflow-y:auto;padding-right:3px;">
                     <style>
