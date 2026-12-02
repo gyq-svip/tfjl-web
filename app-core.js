@@ -34475,26 +34475,33 @@ ${maSection}
                 if (detail) detail.textContent = '';
                 return;
             }
-            const maxUsed = Math.max.apply(null, hist.map(r => r.used || 0).concat([1]));
-            box.innerHTML = hist.map(function (r) {
-                const pct = Math.round((r.used || 0) / maxUsed * 100);
-                const h = Math.max(3, Math.round((r.used || 0) / maxUsed * 58));
+            // 🔴 2026-12-03 改成横向条形列表：每行=日期时间 + 方块条(用量/上限) + 用量数字，最新在上
+            const CELLS = 30;   // 满格方块数
+            const rows = hist.slice().sort((a, b) => Number(b.reset) - Number(a.reset));
+            box.style.cssText = 'display:flex;flex-direction:column;gap:3px;height:auto;max-height:220px;overflow-y:auto;';
+            box.innerHTML = rows.map(function (r) {
+                const limit = r.limit || 5000;
+                const used = r.used || 0;
+                const ratio = Math.min(1, used / limit);
+                const filled = Math.round(ratio * CELLS);
                 const d = new Date(Number(r.reset) * 1000);
-                const dateLabel = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+                const dateNum = (d.getMonth() + 1) + '-' + String(d.getDate()).padStart(2, '0');
                 const timeLabel = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-                const fullLabel = dateLabel + ' ' + timeLabel;
-                const color = pct >= 80 ? '#ff6b6b' : (pct >= 50 ? '#ff9800' : '#4ecdc4');
-                // 🔴 2026-12-03 时间显示清楚：柱子加宽到 26px，日期/时间分两行完整显示（几月几日 + 几点几分）
-                return '<div title="' + fullLabel + ' 重置 · 已用 ' + (r.used || 0) + '/' + (r.limit || 5000) + '" style="flex:0 0 auto;width:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">'
-                    + '<div style="width:16px;height:' + h + 'px;background:' + color + ';border-radius:3px 3px 0 0;"></div>'
-                    + '<div style="font-size:0.54rem;color:rgba(255,255,255,0.55);margin-top:2px;white-space:nowrap;line-height:1.15;">' + dateLabel + '</div>'
-                    + '<div style="font-size:0.54rem;color:rgba(255,255,255,0.38);white-space:nowrap;line-height:1.15;">' + timeLabel + '</div>'
+                const color = ratio >= 0.8 ? '#ff6b6b' : (ratio >= 0.5 ? '#ff9800' : '#e879f9');
+                let cells = '';
+                for (let i = 0; i < CELLS; i++) {
+                    cells += '<span style="display:inline-block;width:6px;height:11px;margin-right:1px;border-radius:1px;background:' + (i < filled ? color : 'rgba(255,255,255,0.08)') + ';"></span>';
+                }
+                return '<div title="' + dateNum + ' ' + timeLabel + ' 重置 · 已用 ' + used + '/' + limit + '" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">'
+                    + '<span style="flex:0 0 74px;color:rgba(255,255,255,0.55);font-size:0.66rem;">' + dateNum + ' ' + timeLabel + '</span>'
+                    + '<span style="flex:0 0 auto;">' + cells + '</span>'
+                    + '<span style="flex:0 0 auto;color:' + color + ';font-size:0.7rem;font-weight:700;">' + used + '次</span>'
                     + '</div>';
             }).join('');
             if (detail) {
                 const peak = Math.max.apply(null, hist.map(r => r.used || 0));
-                const avg = Math.round(hist.reduce((s, r) => s + (r.used || 0), 0) / hist.length);
-                detail.textContent = '共 ' + hist.length + ' 个周期 · 峰值 ' + peak + ' · 平均 ' + avg + '（红=吃紧 橙=中等 青=轻松）';
+                const sum = hist.reduce((s, r) => s + (r.used || 0), 0);
+                detail.textContent = '共 ' + hist.length + ' 个周期 · 合计 ' + sum + ' · 峰值 ' + peak + '（每格=1/30 上限，红=吃紧 橙=中等 紫=轻松）';
             }
         }
         window.renderApiUsageChart = renderApiUsageChart;
@@ -34705,7 +34712,7 @@ ${maSection}
                             <div style="color:#a78bfa;font-size:0.85rem;">📈 历史用量（每次重置前记录）</div>
                             <button onclick="clearApiUsageHistory();refreshApiMonitor();" style="padding:3px 9px;border-radius:4px;border:1px solid rgba(255,107,107,0.35);background:rgba(255,107,107,0.12);color:#ff8a80;cursor:pointer;font-size:0.7rem;">🗑 清除历史</button>
                         </div>
-                        <div id="apiUsageChart" style="display:flex;align-items:flex-end;gap:2px;height:80px;overflow-x:auto;padding-bottom:2px;"></div>
+                        <div id="apiUsageChart" style="display:flex;flex-direction:column;gap:3px;height:auto;max-height:220px;overflow-y:auto;overflow-x:auto;padding:2px 0;"></div>
                         <div id="apiUsageChartDetail" style="color:rgba(255,255,255,0.4);font-size:0.68rem;margin-top:4px;"></div>
                     </div>
                     <div style="margin-bottom:12px;">
