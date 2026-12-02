@@ -498,13 +498,6 @@
     function _isJl(n) { return _JINGLING.some(function (j) { return String(n || '').indexOf(j) >= 0; }); }
     function _isGc(n) { return _GONGCHENG.some(function (g) { return String(n || '').indexOf(g) >= 0; }); }
     function _baseName(n) { return (typeof getMainCardName === 'function') ? getMainCardName(n) : n; }
-    function _chariotText(side) {
-        const st = (window.__tfjlChariot && window.__tfjlChariot[side]) || { main: 0, sub: 0 };
-        const nm = (typeof chariotName === 'function') ? chariotName : null;
-        const main = st.main ? (st.main + ' ' + (nm ? nm(st.main) : '')) : '未设置';
-        const sub = st.sub ? (st.sub + ' ' + (nm ? nm(st.sub) : '')) : '未设置';
-        return { main: main.trim(), sub: sub.trim() };
-    }
     window._llGenScript = async function (tab, lid, side) {
         try {
             const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
@@ -558,13 +551,10 @@
                     return !!getCardMoHua(pc.id, 'my');
                 } catch (e) { return false; }
             });
-            const cha = _chariotText(side);
-            const who = (side === 'teammate') ? '队友' : '我方';
+            // 🔴 战车不写进脚本：全称/融合名容易写错，战车由游戏端自己配
             let out = '上阵：' + allBase.join(',') + '\n'
                     + '皮肤：\n'
-                    + '魔化：' + moHua.join(',') + '\n'
-                    + who + '主战车：' + cha.main + '\n'
-                    + who + '副战车：' + cha.sub + '\n\n';
+                    + '魔化：' + moHua.join(',') + '\n\n';
             // 时间轴：模板行，占位符替换
             //   {上阵}   → 上阵串（有光精灵时光葫芦+上满）
             //   {魔精灵} → 有魔精灵=「每6秒共1次魔精灵」，无魔精灵=整行跳过
