@@ -34480,11 +34480,15 @@ ${maSection}
                 const pct = Math.round((r.used || 0) / maxUsed * 100);
                 const h = Math.max(3, Math.round((r.used || 0) / maxUsed * 58));
                 const d = new Date(Number(r.reset) * 1000);
-                const label = (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+                const dateLabel = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+                const timeLabel = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+                const fullLabel = dateLabel + ' ' + timeLabel;
                 const color = pct >= 80 ? '#ff6b6b' : (pct >= 50 ? '#ff9800' : '#4ecdc4');
-                return '<div title="' + label + ' 重置 · 已用 ' + (r.used || 0) + '/' + (r.limit || 5000) + '" style="flex:0 0 auto;width:16px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">'
-                    + '<div style="width:13px;height:' + h + 'px;background:' + color + ';border-radius:3px 3px 0 0;"></div>'
-                    + '<div style="font-size:0.52rem;color:rgba(255,255,255,0.35);margin-top:2px;white-space:nowrap;">' + label.slice(0, 5) + '</div>'
+                // 🔴 2026-12-03 时间显示清楚：柱子加宽到 26px，日期/时间分两行完整显示（几月几日 + 几点几分）
+                return '<div title="' + fullLabel + ' 重置 · 已用 ' + (r.used || 0) + '/' + (r.limit || 5000) + '" style="flex:0 0 auto;width:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;">'
+                    + '<div style="width:16px;height:' + h + 'px;background:' + color + ';border-radius:3px 3px 0 0;"></div>'
+                    + '<div style="font-size:0.54rem;color:rgba(255,255,255,0.55);margin-top:2px;white-space:nowrap;line-height:1.15;">' + dateLabel + '</div>'
+                    + '<div style="font-size:0.54rem;color:rgba(255,255,255,0.38);white-space:nowrap;line-height:1.15;">' + timeLabel + '</div>'
                     + '</div>';
             }).join('');
             if (detail) {
@@ -34494,6 +34498,21 @@ ${maSection}
             }
         }
         window.renderApiUsageChart = renderApiUsageChart;
+        // 🔴 2026-12-03 每次重置周期自动记一笔：软件启动后查一次 /rate_limit（豁免配额、不消耗），
+        //   把当前周期用量记录到历史。这样不用特意打开 API 监控页也能每天自动累积。
+        setTimeout(async function () {
+            try {
+                const tk = (typeof getGistToken === 'function') ? getGistToken() : '';
+                const h = { 'Accept': 'application/vnd.github.v3+json' };
+                if (tk) h['Authorization'] = 'token ' + tk;
+                const resp = await fetch('https://api.github.com/rate_limit', { headers: h });
+                if (resp.ok) {
+                    const d = await resp.json();
+                    const core = d && d.resources && d.resources.core;
+                    if (core) recordApiUsage(core);
+                }
+            } catch (e) {}
+        }, 1200);
 
         // ==================== API监控（主管理员面板；移植自拍卖页 refreshApiMonitor，并新增计数器Gist写回测试）====================
         // 让管理员一处即可确认：① GitHub API 限额；② Token 是否含 gist 权限；③ 能否真正写入(创建+删除临时Gist)；
@@ -34709,7 +34728,6 @@ ${maSection}
                                     ${ACTIONS_WORKFLOWS.map(function (w) { return '<option value="' + w.id + '"' + (w.id === 'deploy.yml' ? ' selected' : '') + '>' + w.name + '（' + w.desc + '）</option>'; }).join('')}
                                 </select>
                                 <button onclick="loadActionsLogs()" style="padding:3px 10px;border-radius:4px;border:1px solid rgba(78,205,196,0.3);background:rgba(78,205,196,0.1);color:#4ecdc4;cursor:pointer;font-size:0.7rem;">查看日志</button>
-                                <button onclick="clearActionsLogsView()" title="仅清除屏幕上的日志显示，不删除 GitHub 记录" style="padding:3px 8px;border-radius:4px;border:1px solid rgba(255,107,107,0.3);background:rgba(255,107,107,0.08);color:#ff8a80;cursor:pointer;font-size:0.7rem;">🗑 清除</button>
                             </div>
                         </div>
                         <div id="actionsStatusSummary" style="font-size:0.75rem;color:rgba(255,255,255,0.5);">选择任务后点「查看日志」加载最近 10 次运行记录（诊断聚合=每10分钟、需求墙备份=每天04:00）</div>
@@ -34742,16 +34760,6 @@ ${maSection}
             if (!summary) return;
             await _loadActionsLogsInternal(summary);
         }
-        // 🔴 2026-12-03 清除日志显示（只清屏幕，不删 GitHub 上的运行记录）
-        window.clearActionsLogsView = function () {
-            const summary = document.getElementById('actionsStatusSummary');
-            if (summary) summary.innerHTML = '选择任务后点「查看日志」加载最近 10 次运行记录（诊断聚合=每10分钟、需求墙备份=每天04:00）';
-            // 清掉可能存在的日志详情面板
-            ['actionsLogDetail', 'actionsLogBox', 'actionsRunsList'].forEach(function (id) {
-                const el = document.getElementById(id);
-                if (el) el.innerHTML = '';
-            });
-        };
 
         // 内部实现：加载 Actions 日志到指定容器
         async function _loadActionsLogsInternal(summary) {
