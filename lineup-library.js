@@ -548,8 +548,16 @@
             try { if (window.__loadScriptTpl) tpl = await window.__loadScriptTpl(); } catch (e) {}
             if (!tpl) tpl = window.__SCRIPT_TPL_DEFAULT || { name: '默认', lines: ['00:00，{上阵}'] };
 
-            // 上半部分固定行：上阵（全部10张，融合取主卡）/皮肤/魔化/主副战车
-            const moHua = allBase.filter(function (n) { return !_isJl(n); });   // 默认魔化=非精灵全填
+            // 魔化行：按每张卡的实际魔化开关写（没开魔化的卡不写，省得手动删）
+            //   getCardMoHua 用图库同一套 cardId 解析（_llCardInfo），保证与卡面角标一致
+            const moHua = allBase.filter(function (n) {
+                if (_isJl(n)) return false;
+                if (typeof getCardMoHua !== 'function') return false;
+                try {
+                    const pc = _llCardInfo(n, n);
+                    return !!getCardMoHua(pc.id, 'my');
+                } catch (e) { return false; }
+            });
             const cha = _chariotText(side);
             const who = (side === 'teammate') ? '队友' : '我方';
             let out = '上阵：' + allBase.join(',') + '\n'
@@ -563,10 +571,15 @@
             //   {时间}   → 有光精灵=00:01，否则=00:00（模板首行可用 {时间} 代替写死时间）
             (tpl.lines || []).forEach(function (ln) {
                 let line = String(ln);
-                // 魔精灵行：无魔精灵则跳过整行；有则 01:28 起每5秒一魔
+                // 光精灵行：无光精灵则跳过；有则 00:55 每0.1秒共20次光精灵+关闭验光
+                if (line.indexOf('{光精灵}') >= 0) {
+                    if (!hasGuang) return;
+                    line = line.replace(/\{光精灵\}/g, '00:55,每0.1秒共6次光精灵,关闭验光');
+                }
+                // 魔精灵行：无魔精灵则跳过整行；有则 01:28 起每5秒共5000次
                 if (line.indexOf('{魔精灵}') >= 0) {
                     if (!hasMo) return;
-                    line = line.replace(/\{魔精灵\}/g, '01:28,每5秒共1次魔精灵');
+                    line = line.replace(/\{魔精灵\}/g, '01:28,每5秒共5000次魔精灵,');
                 }
                 // 时间占位符
                 line = line.replace(/\{时间\}/g, hasGuang ? '00:01' : '00:00');

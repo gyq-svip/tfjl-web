@@ -2332,8 +2332,9 @@
                 <div style="margin-top:16px;padding:12px 14px;border:1px solid rgba(124,252,155,0.4);border-radius:12px;background:rgba(124,252,155,0.05);">
                     <b style="color:#7cfc9b;font-size:0.95rem;">📜 一键生成脚本 · 模板（换活动只改这里，全站生效）</b>
                     <div style="color:rgba(255,255,255,0.6);font-size:0.72rem;line-height:1.7;margin:7px 0;">
-                        图库每组卡头「📜生成脚本」按此模板生成。<b style="color:#ffd700;">{上阵}</b> = 已上阵绿点卡自动拼成「上X满,…」；其余行原样输出。<br>
-                        换活动时改下面文字（可加任意行、调时间点/百分比/精灵次数），点保存后所有人联网生效，不用改代码。
+                        图库每组卡头「📜生成脚本」按此模板生成。占位符会自动替换：<br>
+                        <b style="color:#ffd700;">{时间}</b>=有光精灵00:01否则00:00 · <b style="color:#ffd700;">{上阵}</b>=绿点卡拼成「上X满,…」（有光精灵自动加光葫芦）· <b style="color:#ffd700;">{光精灵}</b>=00:55每0.1秒6次+关闭验光（无光精灵则整行跳过）· <b style="color:#ffd700;">{魔精灵}</b>=01:28每5秒5000次（无魔精灵则整行跳过）。<br>
+                        魔化行按每张卡实际魔化开关自动写；空行原样保留。换活动只改下面文字，保存后全站生效。
                     </div>
                     <div id="adminScriptTplInfo" style="font-size:0.72rem;color:#7cfc9b;margin-bottom:6px;">加载中…</div>
                     <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
