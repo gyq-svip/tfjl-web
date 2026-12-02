@@ -2761,7 +2761,7 @@
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;flex-wrap:wrap;">
                     <button class="admin-btn admin-btn-secondary" onclick="adminShowMenu()" style="padding:6px 12px;font-size:0.85rem;">← 返回</button>
                     <h3 style="color:#4fc3f7;margin:0;font-size:1rem;">🎟️ 邀请码管理</h3>
-                    <a href="javascript:void(0)" onclick="if(event&&event.preventDefault)event.preventDefault();if(window.openInviteBoard){window.openInviteBoard();}else{location.href='https://gyq-svip.github.io/tfjl-web/invite-board.html';}return false;" style="margin-left:auto;padding:6px 12px;font-size:0.8rem;color:#7cfc9b;border:1px solid rgba(124,252,155,0.4);border-radius:16px;text-decoration:none;cursor:pointer;">📋 打开公开台账（可发群）</a>
+                    <a href="javascript:void(0)" onclick="if(event&&event.preventDefault)event.preventDefault();if(window.openInviteBoard){window.openInviteBoard();}else{location.href='https://gyq-svip.github.io/tfjl-web/invite-board.html';}return false;" style="margin-left:auto;padding:6px 12px;font-size:0.8rem;color:#7cfc9b;border:1px solid rgba(124,252,155,0.4);border-radius:16px;text-decoration:none;cursor:pointer;">📋 查看邀请码台账（管理员）</a>
                 </div>
                 <div class="admin-section">
                     <div style="background:rgba(79,195,247,0.1);border-left:3px solid #4fc3f7;border-radius:6px;padding:12px;margin-bottom:15px;">
@@ -2770,7 +2770,7 @@
                             新用户凭 6 位邀请码进门（替代原共享密码）。<strong style="color:#ffd700;">一次性</strong>。<br>
                             个人中心生成的码 30 分钟有效；<strong style="color:#4fc3f7;">管理员可自定义有效期（最长 365 天）</strong>，方便提前备好几张长期码给半夜进群的人。<br>
                             管理员可在此生成、查看全部记录（含到期时间）、作废任意码。<br>
-                            <span style="color:#7cfc9b;">📋 点右上「公开台账」可打开给群友看的页面：只显示码与状态（有效/已用/过期/作废），不含昵称设备，链接可直接发群。</span>
+                            <span style="color:#7cfc9b;">📋 点右上「查看邀请码台账」可打开台账：只显示码与状态（有效/已用/过期/作废），含口令保护，仅管理员查看，请勿把链接/口令发群（避免码被领光）。</span>
                         </div>
                     </div>
                     <label>生成邀请码（管理员 · 支持批量）</label>
@@ -3074,7 +3074,6 @@
                 </div>
                 <div id="myInviteList" style="max-height:180px;overflow-y:auto;"></div>
             </div>
-            <a href="javascript:void(0)" onclick="if(event&&event.preventDefault)event.preventDefault();if(window.openInviteBoard){window.openInviteBoard();}else{location.href='https://gyq-svip.github.io/tfjl-web/invite-board.html';}return false;" style="display:block;text-align:center;margin-top:12px;padding:8px;color:#7cfc9b;border:1px solid rgba(124,252,155,0.4);border-radius:8px;text-decoration:none;font-size:0.78rem;cursor:pointer;">📋 打开公开台账（可发群，实时标记用过/失效）</a>
         </div>
     </div>
 
