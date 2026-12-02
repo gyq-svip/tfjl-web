@@ -11377,6 +11377,18 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
 
             let curLevel = getCardLevel(cardId, cardType, handType)
             let curSkin = getCardSkin(cardId, cardName, handType)
+            // 🔴 2026-12-02 修复：图库卡槽打开时优先显示该槽的个人皮肤覆盖（否则显示的是全局皮，跟用户图库里选的不一致）
+            try {
+                const _libWinNow = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+                const _evSlot = (event && event.target && event.target.closest) ? event.target.closest('.ll-slot') : null;
+                const _slot2 = _evSlot || (_libWinNow && typeof window.__llActiveSlot !== 'undefined' ? window.__llActiveSlot : null);
+                if (_slot2 && typeof window._llGetSlotSkin === 'function') {
+                    const _lt = _slot2.getAttribute('data-tab'), _ll = _slot2.getAttribute('data-lid'), _lsd = _slot2.getAttribute('data-side') || 'my';
+                    const _bn = (typeof getFusionParts === 'function' && getFusionParts(cardName)) ? getFusionParts(cardName)[0] : cardName;
+                    const _libSkin = window._llGetSlotSkin(_lt, _ll, _bn || cardName, _lsd);
+                    if (_libSkin !== '') curSkin = _libSkin;
+                }
+            } catch (e) {}
             let meta = null
             let color = '#c084fc'
             let tab = 'detail'
@@ -11711,6 +11723,14 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">' +
                     '<span style="font-size:12px;color:#9fc7ff;font-weight:800;">皮肤 · 悬停预览 / 点击切换</span>' +
                     '<button data-popclose style="width:22px;height:22px;border:0;border-radius:6px;background:#e0483c;color:#fff;font-weight:900;font-size:12px;cursor:pointer;">✕</button></div>'
+                // 🔴 2026-12-02 图库：皮肤浮层内加「应用到本 TAB 全部同名英雄」勾选框（新面板 pickSkin 流程专用）
+                const _libWinOpen2 = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+                if (libSlot || _libWinOpen2) {
+                    const syncLbl = document.createElement('label')
+                    syncLbl.style.cssText = 'display:flex;align-items:center;gap:5px;margin:2px 0 4px;padding:4px 7px;background:rgba(255,152,0,.12);border:1px solid rgba(255,152,0,.4);border-radius:6px;font-size:11px;color:#ffb74d;cursor:pointer;font-weight:700;'
+                    syncLbl.innerHTML = '<input type="checkbox" id="csSyncTabSkin2" style="accent-color:#ff9800;cursor:pointer;"> 应用到本 TAB 全部同名英雄'
+                    pop.appendChild(syncLbl)
+                }
                 const dock = document.createElement('div')
                 dock.style.cssText = 'display:flex;align-items:flex-end;justify-content:center;gap:4px;padding:16px 6px 8px;'
                 pop.appendChild(dock)
@@ -11732,6 +11752,21 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     } else if (typeof setCardSkin === 'function') {
                         await setCardSkin(cardId, sk, handType)
                         setTimeout(() => { try { updateAllCardLevelBadges() } catch (e) {} }, 0)
+                    }
+                    // 🔴 2026-12-02 勾选「应用到本 TAB」→ 同名英雄在本 TAB 所有阵容同步（新面板皮肤浮层）
+                    const _syncChk = document.getElementById('csSyncTabSkin2')
+                    if (_syncChk && _syncChk.checked && typeof window._llApplySkinTab === 'function') {
+                        let _sTab = '', _sBase = cardName
+                        const _slot = libSlot || window.__llActiveSlot
+                        if (_slot) {
+                            _sTab = _slot.getAttribute('data-tab') || ''
+                            const _ah = _slot.getAttribute('data-hero') || cardName
+                            _sBase = (window.getFusionParts && window.getFusionParts(_ah)) ? window.getFusionParts(_ah)[0] : _ah
+                        }
+                        if (_sTab) {
+                            const cnt = window._llApplySkinTab(_sTab, _sBase, sk)
+                            try { if (typeof showToast === 'function') showToast('🎨 ' + _sBase + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个）', 'success'); } catch (e2) {}
+                        }
                     }
                     paintAll()
                 }
