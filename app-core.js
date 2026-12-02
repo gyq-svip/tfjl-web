@@ -13354,8 +13354,15 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                             // 🔴 2026-12-01 勾选「应用到本TAB」时：同名英雄在本 TAB 所有阵容（我方+队友）全部同步
                             const syncChk = document.getElementById('csSyncTabSkin');
                             if (syncChk && syncChk.checked && typeof window._llApplySkinTab === 'function') {
-                                const cnt = window._llApplySkinTab(lt, baseName, skin);
-                                try { if (typeof showToast === 'function') showToast('🎨 ' + baseName + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个阵容）', 'success'); } catch (e2) {}
+                                // libSlot 为 null 时（右键点角标/子元素）用图库记录的当前槽位兜底
+                                let _sTab = lt, _sBase = baseName;
+                                if (!libSlot && window.__llActiveSlot) {
+                                    _sTab = window.__llActiveSlot.getAttribute('data-tab') || lt;
+                                    const _ah = window.__llActiveSlot.getAttribute('data-hero') || cardName;
+                                    _sBase = (window.getFusionParts && window.getFusionParts(_ah)) ? window.getFusionParts(_ah)[0] : _ah;
+                                }
+                                const cnt = window._llApplySkinTab(_sTab, _sBase, skin);
+                                try { if (typeof showToast === 'function') showToast('🎨 ' + _sBase + ' 皮肤已同步到本 TAB 全部阵容（' + cnt + ' 个阵容）', 'success'); } catch (e2) {}
                             }
                         } else { await setDefaultCardSkin(cardId, skin); }
                     }
@@ -13376,9 +13383,12 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             });
             box.appendChild(skinWrap);
             // 🔴 2026-12-01 图库槽位：勾选后换肤会同步到本 TAB 所有阵容的同名英雄（女王×7、战车×N 一键全换）
-            if (libSlot) {
+            // 🔴 2026-12-02 放宽判定：只要图库悬浮窗开着就显示（不依赖 libSlot/event.target，
+            //    右键点角标/子元素时 libSlot 可能为 null 导致勾选框消失；用户反馈"更新了也没看到"）
+            const _libWinOpen = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+            if (libSlot || _libWinOpen) {
                 const syncRow = document.createElement('label');
-                syncRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:6px;font-size:0.72rem;color:rgba(255,255,255,0.78);cursor:pointer;user-select:none;';
+                syncRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 8px;background:rgba(255,152,0,0.1);border:1px solid rgba(255,152,0,0.35);border-radius:7px;font-size:0.74rem;color:#ffb74d;cursor:pointer;user-select:none;font-weight:600;';
                 syncRow.innerHTML = '<input type="checkbox" id="csSyncTabSkin" style="accent-color:#ff9800;cursor:pointer;"> 应用到本 TAB 全部同名英雄（所有阵容 · 我方+队友）';
                 box.appendChild(syncRow);
             }

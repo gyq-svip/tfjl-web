@@ -924,6 +924,8 @@
     // 🔴 2026-09-29 图库设置弹窗入口：与主页同款 showLevelDropdown（图库=全局/卡池作用域）+ 图库专属「融合切换」区
     //    （替代原左键循环）。切换完成自动重开弹窗，反映新的当前卡（等级/魔化/皮肤区全部按新卡刷新）。
     window._llOpenSettings = function (sl, e) {
+        // 记录当前图库槽位：供换肤弹窗「应用到本 TAB 全部同名英雄」兜底读取（event.target 可能不在 .ll-slot 内）
+        window.__llActiveSlot = sl;
         const hero = sl.getAttribute('data-hero');
         const side = sl.getAttribute('data-side') || 'my';
         const tab = sl.getAttribute('data-tab'), lid = sl.getAttribute('data-lid');

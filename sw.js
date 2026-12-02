@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.581';
-const DEPLOY_TAG = 's20261202-1232';  // 大航海笔记磁盘兜底 + input事件委托（关闭exe不丢）
+const CACHE_VERSION = 's1.1.582';
+const DEPLOY_TAG = 's20261202-1258';  // 应用本TAB勾选框放宽显示判定 + 图库槽位兜底
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
