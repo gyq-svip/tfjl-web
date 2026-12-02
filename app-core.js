@@ -20262,7 +20262,8 @@ window.runHeartbeatSelfCheck = runHeartbeatSelfCheck;
             const changed = (bodyEl.textContent !== latest.content);
             bodyEl.textContent = latest.content;
             panel.style.display = 'flex';
-            if (changed) panel.classList.remove('min'); // 首载/公告更新 → 默认展开；每分钟兜底刷新且内容未变时不打扰折叠态
+            // 🔴 2026-12-03 尊重用户折叠记忆：不再因为内容变化就强制展开（exec 端记忆不住的根因之一）
+            _applyIntroMin();
         }
         // ==================== 窗口标题（公告驱动，后台可随时改，无需打包） ====================
         // 内容 = 管理员公告里「分类=窗口标题」的最新一条生效公告的正文；没有则保持默认标题（tauri.conf/title 里那条带网址的）。
@@ -20292,9 +20293,48 @@ window.runHeartbeatSelfCheck = runHeartbeatSelfCheck;
             // 各浮窗标题栏右侧显示的「官网网址」与这里同源（分类=窗口标题 的公告正文），改完即同步
             try { if (window.__tfjlSyncPanelSiteUrl) window.__tfjlSyncPanelSiteUrl(); } catch (e4) {}
         }
+        // 🔴 2026-12-03 功能简介板折叠态记忆（exe 端 localStorage 会丢 → 磁盘兜底）
+        const INTRO_MIN_KEY = 'TFJL_IntroPanelMin';
+        const UI_STATE_FILE = 'D:\\withfriends\\塔防精灵助手数据\\uiState.json';
+        function _getIntroMin() {
+            try { const s = localStorage.getItem(INTRO_MIN_KEY); if (s !== null) return s === '1'; } catch (e) {}
+            return null;   // null = 从未记录（保持默认展开）
+        }
+        function _applyIntroMin() {
+            const panel = document.getElementById('introPanel');
+            if (!panel) return;
+            const v = _getIntroMin();
+            if (v === true) panel.classList.add('min');
+            else if (v === false) panel.classList.remove('min');
+        }
+        function _saveIntroMin(min) {
+            try { localStorage.setItem(INTRO_MIN_KEY, min ? '1' : '0'); } catch (e) {}
+            if (typeof window.writeTextFile === 'function') {
+                try {
+                    window.writeTextFile(UI_STATE_FILE, JSON.stringify({ introPanelMin: !!min })).catch(function () {});
+                } catch (e) {}
+            }
+        }
+        // exe 启动：localStorage 没记录时从磁盘恢复（磁盘是权威，避免 WebView 清 localStorage 后丢失）
+        async function _restoreIntroMin() {
+            if (typeof window.readTextFile !== 'function') return;
+            try {
+                const txt = await window.readTextFile(UI_STATE_FILE);
+                if (!txt) return;
+                const d = JSON.parse(txt);
+                if (d && typeof d.introPanelMin === 'boolean' && _getIntroMin() === null) {
+                    try { localStorage.setItem(INTRO_MIN_KEY, d.introPanelMin ? '1' : '0'); } catch (e) {}
+                }
+                _applyIntroMin();
+            } catch (e) {}
+        }
+        setTimeout(function () { try { _restoreIntroMin(); } catch (e) {} }, 350);
         function toggleIntroPanelMin() {
             const panel = document.getElementById('introPanel');
-            if (panel) panel.classList.toggle('min');
+            if (panel) {
+                panel.classList.toggle('min');
+                _saveIntroMin(panel.classList.contains('min'));
+            }
         }
         // ==================== 功能简介·清晰阅读窗 ====================
         // 🟢 2026-11-03：简介板默认是淡色（rgba 0.32）不干扰界面，直接读很费劲。

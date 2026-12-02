@@ -39,6 +39,7 @@ class PoolSheetState extends State<PoolSheet> {
     ['purple', '🥈 紫卡类'],
     ['blue', '🥉 蓝卡类'],
     ['green', '🌿 绿卡类'],
+    ['prof', '🎯 职业'], // 🔴 2026-12-03 职业分类：跨品质按职业平铺全部卡（与英雄图鉴一致）
   ];
   static const profOrder = [
     'warrior',
@@ -431,15 +432,18 @@ class PoolSheetState extends State<PoolSheet> {
 
   Widget _grid() {
     final cat = cats[catIdx][0];
+    // 🔴 2026-12-03 职业分类：cat=='prof' 时跨全部品质收集，按职业平铺（与英雄图鉴一致）；
+    //   其余品质 tab 维持原逻辑（先按品质过滤，再按职业分组）。
+    final bool allQual = cat == 'prof';
     final byProf = <String, List<PoolCard>>{};
     for (final c in AppData.I.pool) {
-      final cc = c.cat == cat || c.type == cat;
+      final cc = allQual || c.cat == cat || c.type == cat;
       if (!cc) continue;
       byProf.putIfAbsent(c.prof, () => []).add(c);
     }
     // 官方融合卡并入对应品质/职业（与网页一致，作为独立卡显示）
     for (final fc in AppData.I.fusionCards) {
-      final cc = fc.cat == cat || fc.type == cat;
+      final cc = allQual || fc.cat == cat || fc.type == cat;
       if (!cc) continue;
       byProf.putIfAbsent(fc.prof, () => []).add(fc);
     }

@@ -24,7 +24,13 @@ class ScriptGen {
   /// 老马短名 → 官方名（脚本导入识别阵容时用，反向）
   static String fromLaoMa(String s) {
     if (s.isEmpty) return s;
-    // 注意顺序：先匹配长串，工程卡转官方（火炮→邪能火炮），用精确边界避免误伤
+    // 🔴 2026-12-03 修复：已是官方全称的工程卡不要再转，否则「地精宝库」里的「宝库」
+    //   会被再替换成「地精宝库」→ 变成「地精地精宝库」，导致解析出的工程卡匹配不到卡池。
+    //   同理避免误伤「火炮」这类短名出现在别的名字里的情况——精确匹配整名或独立出现。
+    const officialEng = ['邪能火炮', '地精宝库', '侏儒射线', '微型潜艇'];
+    for (final oe in officialEng) {
+      if (s.contains(oe)) return s; // 已含官方全称 → 原样返回（幂等）
+    }
     return s.replaceAllMapped(RegExp(r'火炮|宝库|射线|潜艇'), (m) => {
       '火炮': '邪能火炮', '宝库': '地精宝库', '射线': '侏儒射线', '潜艇': '微型潜艇'
     }[m.group(0)] ?? m.group(0)!);

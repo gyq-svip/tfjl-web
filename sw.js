@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.592';
-const DEPLOY_TAG = 's20261202-2115';  // 清除存档里残留的精灵上阵并写回磁盘（真正修好exe上不了咕咕）
+const CACHE_VERSION = 's1.1.593';
+const DEPLOY_TAG = 's20261203-0208';  // 功能简介折叠态记忆(localStorage+磁盘) + app职业分类 + 老马工程卡转换修复
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
