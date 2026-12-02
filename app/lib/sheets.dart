@@ -528,8 +528,9 @@ class PoolSheetState extends State<PoolSheet> {
     }
     cd.mainFile ??= SkinPack.I.skinFileByName(c.name);
     if (cd.mainFile != null) {
-      final m = cd.mainFile!;
-      cd.mainKey = '${m.path}\${m.lastModifiedSync().millisecondsSinceEpoch}';
+      // 🔴 2026-12-03 iOS 卡死修复：去掉同步 lastModifiedSync()；同时修正原本 \$ 转义
+      //   导致 key 是字面量"${m.path}..."（所有卡共用同一 key）的 bug。
+      cd.mainKey = '${cd.mainFile!.path}|${cd.level ?? ''}|${cd.skinName ?? ''}';
     }
     return GestureDetector(
       onTap: () {

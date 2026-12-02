@@ -260,7 +260,9 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
     }
     d.subFile = subSkin.isEmpty ? pack.skinFile(f[1], '') : (pack.skinFile(f[1], subSkin) ?? pack.skinFileByAny(subSkin) ?? pack.skinFile(f[1], ''));
     if (d.subFile != null) {
-      try { d.subKey = d.subFile!.lastModifiedSync().millisecondsSinceEpoch.toString(); } catch (_) {}
+      // 🔴 2026-12-03 iOS 卡死修复：同步 lastModifiedSync() 在滑动反复构建时阻塞 UI 线程。
+      //   用路径+皮肤名拼稳定 key 代替，避免同步磁盘 IO。
+      d.subKey = '${d.subFile!.path}|${subSkin}';
     }
     // 副卡品质（副卡等级盾用自身品质）
     final subPc = AppData.I.poolByName[f[1]];
@@ -273,7 +275,8 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
     d.mainFile = pack.skinFile(official, d.skinName) ?? pack.skinFileByName(d.name) ?? pack.skinFileByName(official);
   }
   if (d.mainFile != null) {
-    try { d.mainKey = d.mainFile!.lastModifiedSync().millisecondsSinceEpoch.toString(); } catch (_) {}
+    // 🔴 2026-12-03 iOS 卡死修复：同上，避免每张卡同步读磁盘时间戳
+    d.mainKey = '${d.mainFile!.path}|${d.level ?? ''}|${d.skinName ?? ''}';
   }
   d.filled = d.name.isNotEmpty;
   return d;

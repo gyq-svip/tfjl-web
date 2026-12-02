@@ -394,8 +394,10 @@ class _LibraryPageState extends State<LibraryPage> {
           chariot: cfgB['chariot'] as Map<String, dynamic>)['total'];
     } catch (_) {}
     return LayoutBuilder(builder: (ctx, cs) {
-      const gap = 3.0;
-      final w = ((cs.maxWidth - 14 - gap * 4) / 5).clamp(26.0, 74.0);
+      // 🔴 2026-12-03 修复精选 tab 右侧黑边：与活动 tab 的 _heroGroup 用同一套尺寸算法
+      //   （屏宽 - 边距 - 4个gap）/5，无 clamp 上限 → 宽屏(iPad/横屏)也能铺满，不再右侧留黑边。
+      const gap = 2.0;
+      final w = (cs.maxWidth - 14 - gap * 4) / 5;
       return Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(6),
@@ -662,8 +664,11 @@ class _LibraryPageState extends State<LibraryPage> {
         cd.mainFile = SkinPack.I.skinFile(official, sk) ?? SkinPack.I.skinFileByAny(sk) ?? cd.mainFile;
       }
     }
+    // 🔴 2026-12-03 iOS 卡死修复：原来这里每张卡都 lastModifiedSync() 同步读磁盘，
+    //   iOS 滑动时 ListView 反复构建 → UI 线程被同步 IO 阻塞（背景音乐独立线程还在放 → 表现为"卡死但音乐不停"）。
+    //   mainKey 只用于图片缓存失效，用「皮肤路径+等级+皮肤名」拼一个稳定 key 即可，无需同步文件时间戳。
     if (cd.mainFile != null) {
-      try { cd.mainKey = cd.mainFile!.lastModifiedSync().millisecondsSinceEpoch.toString(); } catch (_) {}
+      cd.mainKey = '${cd.mainFile!.path}|${cd.level ?? ''}|${cd.skinName ?? ''}';
     }
   }
 
@@ -684,7 +689,7 @@ class _LibraryPageState extends State<LibraryPage> {
           child: Row(children: [
             for (var c = 0; c < 5; c++)
               Padding(
-                padding: EdgeInsets.only(right: c < 4 ? 3 : 0),
+                padding: EdgeInsets.only(left: c > 0 ? 2 : 0),
                 child: Builder(builder: (_) {
                   final idx = r * 5 + c;
                   if (idx >= hand.length) {
