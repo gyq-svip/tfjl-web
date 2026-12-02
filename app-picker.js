@@ -688,16 +688,21 @@
                     }
                     return;
                 }
-                // 方案A：sw.js 注册 URL 携带「每次刷新都唯一的本地时间戳」，强制浏览器每次都重新请求 sw.js（彻底绕过 CDN/浏览器缓存旧 SW）。
-                // 🔴 不用 window.__DEPLOY_TAG / window.__APP_VERSION 作为 cachebust：
-                //    实测 __DEPLOY_TAG 会被注入成 App 版本号(如 2.0.20)而非前端部署时间，用它做 cachebust 平时刷新不变 → 仍命中旧 SW 缓存。
-                //    纯 Date.now() 每次启动都唯一，配合 updateViaCache:'none' + fetch no-store，任何情况下都拉最新 sw.js。
-                //    静态 #versionTag 文本现在是占位符 'dev'，绝不作为 cachebust 依据（方案B）。
-                const swCachebust = String(Date.now());
-                navigator.serviceWorker.register('./sw.js?v=' + encodeURIComponent(swCachebust), { scope: './', updateViaCache: 'none' }).then(function(registration) {
-                    console.log('[PWA] Service Worker 注册成功，scope:', registration.scope, 'sw cachebust:', swCachebust);
-                    // 每次打开 APP 主动检查 SW 更新（绕过 Tauri WebView 的 SW 更新检测问题）
-                    registration.update().catch(function() {});
+                // 🔴 2026-12-02 性能修复：去掉 Date.now() cachebust + 每次启动 registration.update()。
+                //    旧逻辑每次启动都用唯一 URL 强制重下 sw.js 并主动 update → 「已是最新还每次拉取」，网络差时黑屏。
+                //    新逻辑：SW 用固定 URL（走浏览器缓存）；版本检查交给 SW 内部 _pollLatestVersion（每5分钟，
+                //    且只在距上次检查 >30 分钟时才在启动补一次），平时启动零网络、直接读本地缓存秒开。
+                const swURL = './sw.js';
+                navigator.serviceWorker.register(swURL, { scope: './', updateViaCache: 'imports' }).then(function(registration) {
+                    console.log('[PWA] Service Worker 注册成功，scope:', registration.scope);
+                    // 🔴 节流版本检查：距上次检查 >30 分钟才 update 一次（平时启动不联网）
+                    try {
+                        const last = parseInt(localStorage.getItem('TFJL_LastVerCheck') || '0', 10);
+                        if (Date.now() - last > 30 * 60 * 1000) {
+                            localStorage.setItem('TFJL_LastVerCheck', String(Date.now()));
+                            registration.update().catch(function() {});
+                        }
+                    } catch (e) {}
                     // 向当前 SW 询问缓存版本号并显示到版本标签（controller 未就绪时稍后 controllerchange 再问）
                     const askSwVersion = function() {
                         if (navigator.serviceWorker.controller) {
