@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>邀请码台账 · 塔防精灵助手</title>
+<style>
+  :root{--bg:#0c0c17;--card:#161a2c;--line:rgba(255,255,255,.09);--txt:#e8eaf2;--dim:#8a96ac;
+        --ok:#7cfc9b;--used:#ffb74d;--exp:#ff8a80;--rev:#b0bec5;--acc:#4fc3f7;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 14px 60px}
+  header{text-align:center;padding:12px 0 20px}
+  h1{font-size:1.35rem;margin:0 0 6px;letter-spacing:1px}
+  .sub{color:var(--dim);font-size:.8rem;line-height:1.6}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 6px;text-align:center}
+  .stat .n{font-size:1.4rem;font-weight:700;line-height:1.1}
+  .stat .t{font-size:.68rem;color:var(--dim);margin-top:4px}
+  .bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .bar input{flex:1;min-width:160px;background:var(--card);border:1px solid var(--line);border-radius:10px;
+             padding:10px 12px;color:var(--txt);font-size:.9rem;outline:none}
+  .bar input:focus{border-color:var(--acc)}
+  .bar button{background:var(--card);border:1px solid var(--line);color:var(--dim);border-radius:10px;
+              padding:10px 14px;font-size:.82rem;cursor:pointer}
+  .bar button:active{transform:scale(.96)}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;padding-bottom:2px}
+  .tab{white-space:nowrap;background:transparent;border:1px solid var(--line);color:var(--dim);
+       border-radius:20px;padding:7px 14px;font-size:.8rem;cursor:pointer}
+  .tab.on{background:rgba(79,195,247,.16);border-color:var(--acc);color:var(--acc)}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--line);
+       border-radius:11px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+  .row.active{border-left-color:var(--ok)}
+  .row.used{border-left-color:var(--used)}
+  .row.expired{border-left-color:var(--exp)}
+  .row.revoked{border-left-color:var(--rev)}
+  .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.15rem;letter-spacing:2px;font-weight:700}
+  .row.active .code{color:var(--ok)}
+  .row.used .code{color:var(--used)}
+  .row.expired .code,.row.revoked .code{color:var(--dim)}
+  .meta{flex:1;min-width:0}
+  .badge{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:12px;margin-bottom:3px}
+  .row.active .badge{background:rgba(124,252,155,.14);color:var(--ok)}
+  .row.used .badge{background:rgba(255,183,77,.14);color:var(--used)}
+  .row.expired .badge{background:rgba(255,138,128,.14);color:var(--exp)}
+  .row.revoked .badge{background:rgba(176,190,197,.14);color:var(--rev)}
+  .time{font-size:.7rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .empty{text-align:center;color:var(--dim);padding:40px 0;font-size:.85rem}
+  .foot{text-align:center;color:var(--dim);font-size:.7rem;margin-top:24px;line-height:1.8}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
+  .dot.off{background:var(--exp)}
+  @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:1.15rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎟️ 邀请码台账</h1>
+    <div class="sub">实时同步 · 用过/过期自动标记<br>只显示状态，不含昵称与设备信息</div>
+  </header>
+  <div class="stats">
+    <div class="stat"><div class="n" id="nAll">—</div><div class="t">全部</div></div>
+    <div class="stat"><div class="n" id="nActive" style="color:var(--ok)">—</div><div class="t">✅ 有效</div></div>
+    <div class="stat"><div class="n" id="nUsed" style="color:var(--used)">—</div><div class="t">已使用</div></div>
+    <div class="stat"><div class="n" id="nDead" style="color:var(--dim)">—</div><div class="t">过期/作废</div></div>
+  </div>
+  <div class="bar">
+    <input id="q" placeholder="搜索邀请码 / 备注…" autocomplete="off">
+    <button id="refresh">🔄 刷新</button>
+  </div>
+  <div class="tabs" id="tabs">
+    <div class="tab on" data-f="all">全部</div>
+    <div class="tab" data-f="active">✅ 有效</div>
+    <div class="tab" data-f="used">已使用</div>
+    <div class="tab" data-f="expired">已过期</div>
+    <div class="tab" data-f="revoked">已作废</div>
+  </div>
+  <div class="list" id="list"><div class="empty">加载中…</div></div>
+  <div class="foot">
+    <div><span class="dot" id="liveDot"></span><span id="liveTxt">状态检查中…</span></div>
+    <div>数据来自邀请码云端记录 · 每 60 秒自动刷新</div>
+  </div>
+</div>
+<script>
+const GIST_RAW='https://gist.githubusercontent.com/gyq-svip/9de9ff159cc89049faf276685ee1acc8/raw/invitecodes.json';
+let ALL=[], filter='all';
+
+function statusOf(c){
+  const s=(c.status||'').toString();
+  if(s==='used'||s==='revoked') return s;
+  if(Date.now()>(Number(c.expireAt)||0)) return 'expired';
+  return 'active';
+}
+const LABEL={active:'✅ 有效',used:'已使用',expired:'已过期',revoked:'已作废'};
+function fmt(ts){
+  if(!ts) return '—';
+  const d=new Date(Number(ts));
+  if(isNaN(d.getTime())) return '—';
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function render(){
+  const q=(document.getElementById('q').value||'').trim().toLowerCase();
+  const list=ALL.filter(c=>{
+    if(filter!=='all'&&statusOf(c)!==filter) return false;
+    if(!q) return true;
+    return [c.code,c.note].some(v=>String(v||'').toLowerCase().includes(q));
+  });
+  document.getElementById('nAll').textContent=ALL.length;
+  document.getElementById('nActive').textContent=ALL.filter(c=>statusOf(c)==='active').length;
+  document.getElementById('nUsed').textContent=ALL.filter(c=>statusOf(c)==='used').length;
+  document.getElementById('nDead').textContent=ALL.filter(c=>['expired','revoked'].includes(statusOf(c))).length;
+
+  const box=document.getElementById('list');
+  if(!list.length){box.innerHTML='<div class="empty">没有匹配的邀请码</div>';return;}
+  list.sort((a,b)=>(Number(b.usedAt)||Number(b.createdAt)||0)-(Number(a.usedAt)||Number(a.createdAt)||0));
+  box.innerHTML=list.map(c=>{
+    const st=statusOf(c);
+    const used=st==='used';
+    const line=used?`使用于 ${fmt(c.usedAt)}`:`生成于 ${fmt(c.createdAt)} · 到期 ${fmt(c.expireAt)}`;
+    return `<div class="row ${st}">
+      <div class="code">${esc(c.code)}</div>
+      <div class="meta"><div class="badge">${LABEL[st]}</div><div class="time">${esc(line)}</div></div>
+    </div>`;
+  }).join('');
+}
+
+async function load(){
+  try{
+    const r=await fetch(GIST_RAW+'?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const o=await r.json();
+    ALL=Array.isArray(o.codes)?o.codes:[];
+    render();
+    document.getElementById('liveDot').className='dot';
+    document.getElementById('liveTxt').textContent='已连接 · 刚刚更新';
+  }catch(e){
+    document.getElementById('liveDot').className='dot off';
+    document.getElementById('liveTxt').textContent='读取失败：'+e.message+' · 点刷新重试';
+    if(!ALL.length) document.getElementById('list').innerHTML='<div class="empty">读取失败，请点「刷新」重试</div>';
+  }
+}
+
+document.getElementById('q').addEventListener('input',render);
+document.getElementById('refresh').addEventListener('click',load);
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on'); filter=t.dataset.f; render();
+}));
+load();
+setInterval(load,60000);
+</script>
+</body>
+</html>
