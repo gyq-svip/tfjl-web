@@ -602,10 +602,36 @@
             const allBase = heroes.map(_baseName);
             const hasGuang = allBase.some(function (n) { return n.indexOf('光精灵') >= 0; });
             const hasMo = allBase.some(function (n) { return n.indexOf('魔精灵') >= 0; });
-            // 拼上阵串：主战卡在前，工程卡在最后
+            // 🔴 2026-12-02 蛇女加速规则（移植自脚本管理器）：有蛇女时按固定顺序上卡，蛇女精确第6位
+            //   工程卡置前 → 主战前3 → 加速卡前2(第4、5位) → 蛇女(第6) → 其余主战 → 精灵(最后)
+            //   加速优先级：火灵>虎弓>风灵>冰鸟>后羿>小野>天使>水灵（取最靠前2张）
+            //   这样蛇女上场后紧跟加速，吃到加速效果；无蛇女时维持原顺序（主战在前、工程最后）
+            const _shePriority = ['火灵','虎弓','风灵','冰鸟','后羿','小野','天使','水灵'];
+            const isShe = function (n) { return String(n).indexOf('蛇女') >= 0; };
+            const hasShe = main.some(isShe);
+            let ordered;
+            if (hasShe) {
+                const sheCards = main.filter(isShe);
+                const nonShe = main.filter(function (n) { return !isShe(n); });
+                // 加速卡 = 命中优先级表的卡，按表内顺序排
+                const accel = nonShe.filter(function (n) { return _shePriority.some(function (p) { return n.indexOf(p) >= 0; }); })
+                    .sort(function (a, b) {
+                        return _shePriority.findIndex(function (p) { return a.indexOf(p) >= 0; })
+                             - _shePriority.findIndex(function (p) { return b.indexOf(p) >= 0; });
+                    });
+                const accelTop2 = accel.slice(0, 2);              // 第4、5位
+                const restMain = nonShe.filter(function (n) { return !accelTop2.some(function (a) { return a === n; }); });
+                // 蛇女要落在「含工程卡的上卡序列第6位」：工程1 + 主战前2 + 加速2 + 蛇女 = 第6
+                const mainFront2 = restMain.slice(0, 2);          // 主战前2位（不含加速卡）
+                const mainRest = restMain.slice(2);               // 蛇女之后
+                ordered = gc.concat(mainFront2, accelTop2, sheCards, mainRest);  // 工程→前2→加速2→蛇女→其余
+            } else {
+                ordered = main.concat(gc);
+            }
+
+            // 拼上阵串：ordered 已按（可能的）蛇女加速规则排好
             //   有光精灵：光葫芦X,光葫芦Y,...,上X满,上Y满,...（与用户模板一致）
             //   无光精灵：上X满,上Y满,...
-            const ordered = main.concat(gc);
             const shangStr = hasGuang
                 ? ordered.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + ordered.map(function (n) { return '上' + n + '满'; }).join(',')
                 : ordered.map(function (n) { return '上' + n + '满'; }).join(',');
