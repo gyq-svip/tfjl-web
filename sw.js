@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.577';
-const DEPLOY_TAG = 's20261201-1005';  // 仅火麒麟礼包8/24/50/100; 公共calcOptimalPurchase恢复20/60/120/240
+const CACHE_VERSION = 's1.1.578';
+const DEPLOY_TAG = 's20261202-1154';  // 活动阵容一键生成脚本（📜按钮 + 云端模板 + 光/魔精灵/魔化/战车全称）
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
