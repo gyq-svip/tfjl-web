@@ -532,6 +532,9 @@
             if (idx < 0) return;
             const hero = sl.getAttribute('data-hero');
             if (_isSpirit(hero)) { try { if (typeof showToast === 'function') showToast('精灵球不参与减伤、不能上阵', 'warn'); } catch (e2) {} return; }
+            // 🔴 2026-12-02 工程卡判定优先用渲染时算好的 data-eng（data-hero 经融合拆分后可能变成主卡名，
+            //    如「地精宝库」被拆成 data-hero="地精" → _isEngHero 判不出，宝库被误当主战卡 → 点不了绿点）
+            const slotIsEng = sl.getAttribute('data-eng') === '1';
             const o = _load(); o[tab] = o[tab] || {}; o[tab][lid] = o[tab][lid] || {}; const L = o[tab][lid];
             L.on = L.on || {}; const k = _onKey(side);
             if (!L.on[k]) {
@@ -549,10 +552,12 @@
                 let main = 0, eng = 0;
                 for (let i = 0; i < arr.length; i++) {
                     if (!arr[i]) continue;
-                    const nm = groupCards[i] ? groupCards[i].getAttribute('data-hero') : '';
-                    if (_isEngHero(nm)) eng++; else main++;
+                    const gc = groupCards[i];
+                    // 优先用卡槽 data-eng（融合拆分后仍准确），兜底用名字判
+                    const isE = gc ? (gc.getAttribute('data-eng') === '1' || _isEngHero(gc.getAttribute('data-hero'))) : false;
+                    if (isE) eng++; else main++;
                 }
-                const isEng = _isEngHero(hero);
+                const isEng = slotIsEng || _isEngHero(hero);
                 if (isEng && eng >= 1) { try { if (typeof showToast === 'function') showToast('工程卡只能上 1 张', 'warn'); } catch (e2) {} return; }
                 if (!isEng && main >= 6) { try { if (typeof showToast === 'function') showToast('主战卡最多 6 张（工程卡另算）', 'warn'); } catch (e2) {} return; }
             }
