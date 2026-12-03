@@ -34,12 +34,18 @@ class PoolSheet extends StatefulWidget {
 
 class PoolSheetState extends State<PoolSheet> {
   int catIdx = 0;
+  String profFilter = '';   // 🔴 2026-12-03 职业筛选（''=全部）；与英雄图鉴一致的第二行分类
   static const cats = [
     ['gold', '🥇 金卡类'],
     ['purple', '🥈 紫卡类'],
     ['blue', '🥉 蓝卡类'],
     ['green', '🌿 绿卡类'],
-    ['prof', '🎯 职业'], // 🔴 2026-12-03 职业分类：跨品质按职业平铺全部卡（与英雄图鉴一致）
+  ];
+  // 🔴 2026-12-03 与英雄图鉴同款职业分类（中文显示名 → 内部 key）
+  static const profTabs = [
+    ('全部', ''), ('战士', 'warrior'), ('猎人', 'archer'), ('法师', 'mage'),
+    ('牧师', 'priest'), ('召唤', 'summoner'), ('精灵', 'pokeball'),
+    ('熊猫', 'panda'), ('工程', 'engineering'), ('术士', 'warlock'),
   ];
   static const profOrder = [
     'warrior',
@@ -397,7 +403,7 @@ class PoolSheetState extends State<PoolSheet> {
               ),
           ]),
         ),
-        // 品质 tab
+        // 🔴 2026-12-03 第一行：品质 tab（金/紫/蓝/绿）
         Row(children: [
           for (var i = 0; i < cats.length; i++)
             Expanded(
@@ -424,6 +430,31 @@ class PoolSheetState extends State<PoolSheet> {
               ),
             ),
         ]),
+        const SizedBox(height: 5),
+        // 🔴 2026-12-03 第二行：职业分类 chips（与英雄图鉴同款：全部/战士/猎人/法师/牧师/召唤/精灵/熊猫/工程/术士）
+        Wrap(spacing: 5, runSpacing: 4, children: [
+          for (final t in profTabs)
+            GestureDetector(
+              onTap: () => setState(() => profFilter = t.$2),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: profFilter == t.$2
+                      ? const Color(0xFF2BB3A3)
+                      : Colors.white.withAlpha(22),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: profFilter == t.$2
+                          ? const Color(0xFF2BB3A3)
+                          : Colors.white.withAlpha(30)),
+                ),
+                child: Text(t.$1, style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: profFilter == t.$2 ? FontWeight.bold : FontWeight.normal,
+                    color: profFilter == t.$2 ? const Color(0xFF07231F) : const Color(0xFFCFD6E6))),
+              ),
+            ),
+        ]),
         const SizedBox(height: 6),
         Expanded(child: _grid()),
       ]),
@@ -432,19 +463,20 @@ class PoolSheetState extends State<PoolSheet> {
 
   Widget _grid() {
     final cat = cats[catIdx][0];
-    // 🔴 2026-12-03 职业分类：cat=='prof' 时跨全部品质收集，按职业平铺（与英雄图鉴一致）；
-    //   其余品质 tab 维持原逻辑（先按品质过滤，再按职业分组）。
-    final bool allQual = cat == 'prof';
+    // 🔴 2026-12-03 选了职业（profFilter 非空）→ 跨全部品质收集，只显示该职业的卡（与英雄图鉴一致）；
+    //   选「全部」时按当前品质 tab 过滤、再按职业分组。
+    final bool byProfOnly = profFilter.isNotEmpty;
+    final bool Function(PoolCard) fits = (PoolCard c) => byProfOnly
+        ? c.prof == profFilter
+        : (c.cat == cat || c.type == cat);
     final byProf = <String, List<PoolCard>>{};
     for (final c in AppData.I.pool) {
-      final cc = allQual || c.cat == cat || c.type == cat;
-      if (!cc) continue;
+      if (!fits(c)) continue;
       byProf.putIfAbsent(c.prof, () => []).add(c);
     }
     // 官方融合卡并入对应品质/职业（与网页一致，作为独立卡显示）
     for (final fc in AppData.I.fusionCards) {
-      final cc = allQual || fc.cat == cat || fc.type == cat;
-      if (!cc) continue;
+      if (!fits(fc)) continue;
       byProf.putIfAbsent(fc.prof, () => []).add(fc);
     }
     final profs = profOrder.where(byProf.containsKey).toList();
