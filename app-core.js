@@ -33511,7 +33511,7 @@ ${maSection}
             const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             const TTL_MS = 30 * 60 * 1000;   // 30 分钟有效
             const KEEP_DAYS = 7;             // 保留 7 天记录，防 Gist 无限膨胀
-            const GEN_LIMIT_PER_DAY = 5;     // 个人每天最多生成 5 个邀请码
+            const GEN_LIMIT_PER_DAY = 3;     // 🔴 2026-12-04 个人每天最多生成 3 个邀请码（原5，用户要求下调）
             const GEN_MIN_INTERVAL = 30 * 1000;  // 两次生成最少间隔 30 秒（防连点刷码）
             let _queue = Promise.resolve();
             let _storeCache = null, _storeCacheAt = 0;

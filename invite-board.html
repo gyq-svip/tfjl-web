@@ -50,6 +50,16 @@
   .foot{text-align:center;color:var(--dim);font-size:.7rem;margin-top:24px;line-height:1.8}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px}
   .dot.off{background:var(--exp)}
+  /* 🔴 2026-12-04 安装包下载区（动态读 app-version.json 最新版） */
+  .download{background:var(--card);border:1px solid rgba(79,195,247,.3);border-radius:12px;padding:12px;margin-bottom:14px;text-align:center}
+  .download .dtitle{font-size:.8rem;color:var(--acc);font-weight:700;margin-bottom:9px}
+  .download .dbtns{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}
+  .download a{flex:1;min-width:130px;max-width:220px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+              padding:11px 12px;border-radius:10px;font-size:.85rem;font-weight:700;color:#fff}
+  .download a.apk{background:linear-gradient(135deg,#4caf50,#2e7d32)}
+  .download a.ipa{background:linear-gradient(135deg,#42a5f5,#1565c0)}
+  .download a:active{transform:scale(.97)}
+  .download .dver{font-size:.68rem;color:var(--dim);margin-top:8px}
   @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:1.15rem}}
 </style>
 </head>
@@ -59,6 +69,15 @@
     <h1>🎟️ 邀请码台账</h1>
     <div class="sub">实时同步 · 用过/过期自动标记<br><strong style="color:#7cfc9b;">✅ 绿色「有效」的码可以直接复制使用（一次性，先到先得）</strong></div>
   </header>
+  <!-- 🔴 2026-12-04 最新版安装包下载（链接动态读线上 app-version.json，永远指向 Gitee 最新版） -->
+  <div class="download">
+    <div class="dtitle">📥 助手安装包下载（最新版）</div>
+    <div class="dbtns">
+      <a class="apk" id="dlApk" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.9.5.apk">🤖 安卓 APK</a>
+      <a class="ipa" id="dlIpa" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.9.5.ipa">🍎 iOS IPA</a>
+    </div>
+    <div class="dver" id="dlVer">最新版本加载中…（iOS 需自签安装）</div>
+  </div>
   <div class="stats">
     <div class="stat"><div class="n" id="nAll">—</div><div class="t">全部</div></div>
     <div class="stat"><div class="n" id="nActive" style="color:var(--ok)">—</div><div class="t">✅ 有效</div></div>
@@ -85,7 +104,28 @@
 </div>
 <script>
 const GIST_RAW='https://gist.githubusercontent.com/gyq-svip/9de9ff159cc89049faf276685ee1acc8/raw/invitecodes.json';
+const VERSION_URL='https://gyq-svip.github.io/tfjl-web/app-version.json';
 let ALL=[], filter='all';
+
+// 🔴 2026-12-04 下载按钮动态指向线上最新版（app-version.json 与 app 自动升级同一份清单）
+async function loadDownloadLinks(){
+  const verEl=document.getElementById('dlVer');
+  const fallback=()=>{ if(verEl) verEl.textContent='当前最新版 v1.9.5 · iOS 需自签安装（全能签/爱思）'; };
+  try{
+    // 8秒超时，避免网络差时一直显示"加载中"
+    const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),8000);
+    let r;
+    try{ r=await fetch(VERSION_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal}); }
+    finally{ clearTimeout(timer); }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    const apk=document.getElementById('dlApk'), ipa=document.getElementById('dlIpa');
+    if(d.apk && apk) apk.href=d.apk;
+    if(d.ipa && ipa) ipa.href=d.ipa;
+    if(verEl) verEl.textContent='当前最新版 v'+(d.version||'?')+' · iOS 需自签安装（全能签/爱思）';
+  }catch(e){ fallback(); }
+}
+loadDownloadLinks();
 
 async function copyCode(code){
   let ok=false;
