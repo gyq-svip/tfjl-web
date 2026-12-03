@@ -431,30 +431,34 @@ class PoolSheetState extends State<PoolSheet> {
             ),
         ]),
         const SizedBox(height: 5),
-        // 🔴 2026-12-03 第二行：职业分类 chips（与英雄图鉴同款：全部/战士/猎人/法师/牧师/召唤/精灵/熊猫/工程/术士）
-        Wrap(spacing: 5, runSpacing: 4, children: [
-          for (final t in profTabs)
-            GestureDetector(
-              onTap: () => setState(() => profFilter = t.$2),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: profFilter == t.$2
-                      ? const Color(0xFF2BB3A3)
-                      : Colors.white.withAlpha(22),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: profFilter == t.$2
-                          ? const Color(0xFF2BB3A3)
-                          : Colors.white.withAlpha(30)),
+        // 🔴 2026-12-03 第二行：职业分类 chips（单行横向滑动，像阵容图库那样，不换行省空间）
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final t in profTabs)
+              GestureDetector(
+                onTap: () => setState(() => profFilter = t.$2),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: profFilter == t.$2
+                        ? const Color(0xFF2BB3A3)
+                        : Colors.white.withAlpha(22),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        color: profFilter == t.$2
+                            ? const Color(0xFF2BB3A3)
+                            : Colors.white.withAlpha(30)),
+                  ),
+                  child: Text(t.$1, style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: profFilter == t.$2 ? FontWeight.bold : FontWeight.normal,
+                      color: profFilter == t.$2 ? const Color(0xFF07231F) : const Color(0xFFCFD6E6))),
                 ),
-                child: Text(t.$1, style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: profFilter == t.$2 ? FontWeight.bold : FontWeight.normal,
-                    color: profFilter == t.$2 ? const Color(0xFF07231F) : const Color(0xFFCFD6E6))),
               ),
-            ),
-        ]),
+          ]),
+        ),
         const SizedBox(height: 6),
         Expanded(child: _grid()),
       ]),
