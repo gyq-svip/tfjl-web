@@ -467,12 +467,14 @@ class PoolSheetState extends State<PoolSheet> {
 
   Widget _grid() {
     final cat = cats[catIdx][0];
-    // 🔴 2026-12-03 选了职业（profFilter 非空）→ 跨全部品质收集，只显示该职业的卡（与英雄图鉴一致）；
-    //   选「全部」时按当前品质 tab 过滤、再按职业分组。
-    final bool byProfOnly = profFilter.isNotEmpty;
-    final bool Function(PoolCard) fits = (PoolCard c) => byProfOnly
-        ? c.prof == profFilter
-        : (c.cat == cat || c.type == cat);
+    // 🔴 2026-12-04 修复：品质 + 职业两个筛选必须叠加（AND）。
+    //   原来选职业时直接跨全部品质，导致「紫卡+法师」把金卡法师也显示出来。
+    //   品质：当前品质 tab（c.cat/c.type）；职业：profFilter 为空=全部，否则精确匹配。
+    final bool Function(PoolCard) fits = (PoolCard c) {
+      final qualOk = (c.cat == cat || c.type == cat);
+      final profOk = profFilter.isEmpty || c.prof == profFilter;
+      return qualOk && profOk;
+    };
     final byProf = <String, List<PoolCard>>{};
     for (final c in AppData.I.pool) {
       if (!fits(c)) continue;
