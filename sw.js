@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.597';
-const DEPLOY_TAG = 's20261203-0303';  // API用量改成横向条形列表（方块条+时间戳+用量）
+const CACHE_VERSION = 's1.1.598';
+const DEPLOY_TAG = 's20261203-2050';  // 昵称管理活跃时间合并诊断心跳lastUpload（修复手机用户误判从未活跃）
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）

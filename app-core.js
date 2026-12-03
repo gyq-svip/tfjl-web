@@ -36769,19 +36769,42 @@ ${maSection}
             } catch (e) { console.warn('[昵称管理] 应用服务器昵称失败(降级):', e); }
         }
 
-        // 缓存「昵称 → 最后活跃时间戳」：来自登录打卡公共 Gist（fetchLoginLog 返回 [{nick,ts}]）
+        // 缓存「昵称 → 最后活跃时间戳」：来自①登录打卡公共 Gist（fetchLoginLog 返回 [{nick,ts}]）
+        // + ②诊断 Gist 心跳 diag-*.json 的 payload.nick / payload.lastUpload（手机 APP 只写这里！）。
+        // 🔴 2026-12-03 修复手机用户误判"从未活跃"：丶猫小萌 lastUpload=20:11:27 在诊断 Gist 有，
+        //   但原逻辑只读登录打卡 → 判从未活跃 → 险些释放昵称。两路合并取最大 ts。
         // 取每个昵称的最大 ts；无记录的昵称视为「从未活跃」。加载一次缓存，点筛选不重复请求。
         let _nickLastActiveCache = null;
         async function _loadNickLastActive() {
             if (_nickLastActiveCache) return _nickLastActiveCache;
             const map = {};
+            const put = (n, t) => { if (n && t > 0 && (!map[n] || t > map[n])) map[n] = t; };
+            // ① 登录打卡 Gist
             try {
                 const log = (typeof fetchLoginLog === 'function') ? await fetchLoginLog() : [];
                 if (Array.isArray(log)) {
-                    for (const e of log) {
-                        const n = e && e.nick, t = Number(e && e.ts) || 0;
-                        if (!n || !t) continue;
-                        if (!map[n] || t > map[n]) map[n] = t;
+                    for (const e of log) put(e && e.nick, Number(e && e.ts) || 0);
+                }
+            } catch (e) {}
+            // ② 诊断 Gist 心跳（手机 APP / PC / 网页都写这里，含 lastUpload 时间戳）
+            try {
+                const gid = (typeof DIAG_GIST_ID !== 'undefined' && DIAG_GIST_ID) ? DIAG_GIST_ID : (localStorage.getItem('tdjl_diagGistId') || '');
+                const token = getGistToken();
+                if (gid && token) {
+                    const r = await fetch('https://api.github.com/gists/' + gid, {
+                        headers: { 'Accept': 'application/vnd.github.v3+json', 'Authorization': 'token ' + token }
+                    });
+                    if (r.ok) {
+                        const d = await r.json();
+                        const files = d.files || {};
+                        for (const fn of Object.keys(files)) {
+                            if (fn.indexOf('diag-') !== 0 || fn.slice(-5) !== '.json') continue;
+                            let p; try { p = JSON.parse(files[fn].content || '{}'); } catch (e) { continue; }
+                            const pl = p.payload || p;
+                            const n = (typeof pl.nick === 'string') ? pl.nick.trim() : '';
+                            if (!n || n === '匿名用户' || n.indexOf('游客') === 0) continue;
+                            put(n, Number(pl.lastUpload) || 0);
+                        }
                     }
                 }
             } catch (e) {}
