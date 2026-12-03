@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iOS 自签安装教程 · 塔防精灵助手</title>
+<style>
+  :root{--bg:#0c0c17;--card:#161a2c;--line:rgba(255,255,255,.09);--txt:#e8eaf2;--dim:#8a96ac;
+        --ok:#7cfc9b;--acc:#4fc3f7;--warn:#ffb74d;--danger:#ff8a80;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7}
+  .wrap{max-width:820px;margin:0 auto;padding:20px 14px 60px}
+  header{text-align:center;padding:8px 0 18px}
+  h1{font-size:1.35rem;margin:0 0 6px}
+  .sub{color:var(--dim);font-size:.82rem}
+  .notice{background:rgba(255,183,77,.1);border:1px solid rgba(255,183,77,.35);border-radius:12px;padding:12px 14px;margin-bottom:18px;font-size:.8rem;color:#ffd8a8}
+  .notice b{color:var(--warn)}
+  .method{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;overflow:hidden}
+  .method>h2{margin:0;padding:14px 16px;font-size:1rem;display:flex;align-items:center;gap:8px;
+             background:linear-gradient(135deg,rgba(79,195,247,.15),rgba(79,195,247,.05));border-bottom:1px solid var(--line)}
+  .method .tag{font-size:.66rem;padding:2px 8px;border-radius:10px;margin-left:auto;white-space:nowrap}
+  .tag.free{background:rgba(124,252,155,.15);color:var(--ok)}
+  .tag.pc{background:rgba(79,195,247,.15);color:var(--acc)}
+  .tag.phone{background:rgba(183,148,244,.15);color:#c9a7ff}
+  .method .body{padding:14px 16px}
+  .step{display:flex;gap:10px;margin-bottom:11px;font-size:.86rem}
+  .step .n{flex:0 0 22px;height:22px;border-radius:50%;background:var(--acc);color:#062; font-weight:700;font-size:.75rem;
+           display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .step .c{flex:1;min-width:0}
+  .step .c b{color:var(--acc)}
+  .step .c code{background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px;font-size:.82rem;color:#ffd54f}
+  .step .c a{color:var(--acc);text-decoration:underline}
+  .tip{background:rgba(124,252,155,.08);border-left:3px solid var(--ok);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.78rem;color:#c8f5d5;margin-top:6px}
+  .warn{background:rgba(255,138,128,.08);border-left:3px solid var(--danger);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.78rem;color:#ffc4bf;margin-top:6px}
+  .footer{text-align:center;color:var(--dim);font-size:.72rem;margin-top:24px;line-height:1.9}
+  .back{display:inline-block;color:var(--acc);font-size:.85rem;text-decoration:none;margin-bottom:12px}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--warn);font-size:.82rem;font-weight:600}
+  details .step{margin-top:10px}
+  @media(max-width:480px){h1{font-size:1.15rem}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="javascript:history.back()">← 返回</a>
+  <header>
+    <h1>📱 iOS 自签安装教程</h1>
+    <div class="sub">本助手 IPA 为未签名包，需自行签名后安装 · 挑一种适合你的方法</div>
+  </header>
+
+  <div class="notice">
+    <b>⚠️ 先看这里：</b>个人 Apple ID 自签的有效期一般是 <b>7 天</b>，到期后 App 会闪退，重新签一次即可（不影响数据）。
+    安装前确保已下载本助手的最新 IPA（在邀请码台账页点「🍎 iOS IPA」）。
+    所有签名方式都不需要越狱。
+  </div>
+
+  <!-- 方法一：爱思助手 -->
+  <div class="method">
+    <h2>💻 方法一：爱思助手（电脑端，最推荐新手）<span class="tag free">免费</span><span class="tag pc">需电脑</span></h2>
+    <div class="body">
+      <div class="step"><div class="n">1</div><div class="c">电脑访问 <a href="https://i4.cn" target="_blank">i4.cn</a> 下载安装<a href="https://i4.cn" target="_blank">爱思助手 PC 端</a>。</div></div>
+      <div class="step"><div class="n">2</div><div class="c">数据线把 iPhone 连到电脑，首次连接手机弹窗点 <b>「信任此电脑」</b>并输入锁屏密码。</div></div>
+      <div class="step"><div class="n">3</div><div class="c">爱思助手顶部 → <b>工具箱</b> → 找到 <b>「IPA 签名」</b>（有的版本在「高级工具」里）。</div></div>
+      <div class="step"><div class="n">4</div><div class="c">选择 <b>「Apple ID 签名」</b> → 添加 Apple ID → 登录你的苹果账号（普通免费账号即可，无需开发者账号）。<br><span style="color:var(--dim);font-size:.78rem;">手机号登录的账号若提示「证书申请失败」，改用邮箱账号，或先去 account.apple.com 登录一次再回来重签。</span></div></div>
+      <div class="step"><div class="n">5</div><div class="c">点 <b>「添加 IPA 文件」</b>，选中下载好的本助手 IPA → 勾选刚登录的 Apple ID → <b>开始签名</b>。</div></div>
+      <div class="step"><div class="n">6</div><div class="c">签名完成后点「打开已签名 IPA 位置」→ 右键用爱思助手打开 → <b>立即安装</b>，等桌面出现图标。</div></div>
+      <div class="step"><div class="n">7</div><div class="c">手机 <b>设置 → 通用 → VPN 与设备管理</b> → 点你的 Apple ID 证书 → <b>信任</b>。<br>iOS 16+ 还需：<b>设置 → 隐私与安全性 → 开发者模式</b> 打开（会重启，重启后点「开启」）。</div></div>
+      <div class="tip">💡 建议用一个专门的 Apple ID 来签名，不要用日常主账号。7 天到期后，重复第 3~7 步重新签名安装即可，数据不会丢。</div>
+    </div>
+  </div>
+
+  <!-- 方法二：全能签 -->
+  <div class="method">
+    <h2>📲 方法二：全能签（手机端，不用电脑）<span class="tag free">免费</span><span class="tag phone">纯手机</span></h2>
+    <div class="body">
+      <div class="step"><div class="n">1</div><div class="c">手机用 <b>Safari 浏览器</b>访问全能签官网（如 <code>udid.nuosike.cn/sign</code>），按提示安装全能签到桌面。</div></div>
+      <div class="step"><div class="n">2</div><div class="c">首次打开若提示「不受信任的企业证书」，去 <b>设置 → 通用 → VPN 与设备管理</b> 信任对应证书。</div></div>
+      <div class="step"><div class="n">3</div><div class="c">把下载好的本助手 IPA 导入全能签：可通过「文件」App 分享到全能签，或在全能签里选择导入 IPA。</div></div>
+      <div class="step"><div class="n">4</div><div class="c">在应用列表找到未签名的本助手 → 点 <b>「签名」</b> → 按指引选证书（可用自带免费证书或你导入的证书）→ 签名并安装。</div></div>
+      <div class="step"><div class="n">5</div><div class="c">iOS 16~17 需在 <b>设置 → 隐私与安全性 → 开发者模式</b> 开启后才能打开。</div></div>
+      <div class="warn">⚠️ 手机端签名工具依赖证书稳定性，可能出现「掉签」（App 突然打不开）。掉签后用同样步骤重签即可。免费证书往往限签 App 数量或有期限。</div>
+    </div>
+  </div>
+
+  <!-- 方法三：证书签名 -->
+  <div class="method">
+    <h2>🔐 方法三：证书签名（个人/企业证书，最稳）<span class="tag phone">手机端</span></h2>
+    <div class="body">
+      <div class="step"><div class="n">1</div><div class="c">准备好三样文件：<b>.p12 证书</b>（含私钥）、<b>.mobileprovision 描述文件</b>（含你手机的 UDID）、你的 <b>UDID</b>。<br><span style="color:var(--dim);font-size:.78rem;">个人开发者证书（$99/年）或企业证书都可；网上有「证书拼车」服务可按需购买。</span></div></div>
+      <div class="step"><div class="n">2</div><div class="c">Windows 可用爱思助手「申请证书」导出 .p12；Mac 用「钥匙串访问」把证书+私钥一起导出为 .p12。</div></div>
+      <div class="step"><div class="n">3</div><div class="c">把 .p12 和 .mobileprovision 传到手机，导入到<b>全能签 / 轻松签</b>等签名工具。</div></div>
+      <div class="step"><div class="n">4</div><div class="c">以后任何 IPA（包括本助手）直接用该工具打开 → 选你导入的证书 → <b>签名并安装</b>。</div></div>
+      <div class="tip">💡 证书签名的优点是有效期长（个人证书 1 年、稳定不掉签），适合长期使用。缺点是证书需自行准备/购买。</div>
+      <details>
+        <summary>展开：轻松签（另一款免费手机签名工具）怎么用？</summary>
+        <div class="step"><div class="n">1</div><div class="c">Safari 访问轻松签官网，按你的 iOS 版本下载对应版本安装。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">工具内「导入证书」（可用免费证书或你自己的）→ 导入本助手 IPA → 底部「应用 → 未签名」里找到它 → 点「签名」→ 按指引安装。</div></div>
+      </details>
+    </div>
+  </div>
+
+  <!-- 常见问题 -->
+  <div class="method">
+    <h2>❓ 常见问题</h2>
+    <div class="body">
+      <div class="step"><div class="n">Q</div><div class="c"><b>打开提示「不受信任的开发者」？</b><br>设置 → 通用 → VPN 与设备管理 → 信任对应证书。</div></div>
+      <div class="step"><div class="n">Q</div><div class="c"><b>装好打不开 / 一直转圈？</b><br>iOS 16+ 去 设置 → 隐私与安全性 → 开发者模式 开启；或重新签名安装一次。</div></div>
+      <div class="step"><div class="n">Q</div><div class="c"><b>7 天后闪退怎么办？</b><br>正常现象，个人签名 7 天到期。用原方法重新签名安装即可，App 内数据保留（卸载重装才会丢）。</div></div>
+      <div class="step"><div class="n">Q</div><div class="c"><b>签了 3 个就签不了？</b><br>免费 Apple ID 限制同时签 3 个 App，删掉不用的或换证书。</div></div>
+      <div class="step"><div class="n">Q</div><div class="c"><b>签名失败/证书申请失败？</b><br>换邮箱注册的 Apple ID、去 account.apple.com 登录一次、或换一个证书重试。</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    教程整理于 2026-12 · 工具官网地址可能变动，认准官方渠道<br>
+    签名有风险，请按需选择合适方式 · 本助手不收集任何签名账号信息
+  </div>
+</div>
+</body>
+</html>
