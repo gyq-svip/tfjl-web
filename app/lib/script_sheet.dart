@@ -26,8 +26,19 @@ class _ScriptSheetState extends State<ScriptSheet> {
   }
 
   String _result = '';
+  String _applyStatus = '';   // 🔴 2026-12-03 解析上卡反馈（悬浮窗里 SnackBar 在 iOS 上可能不显示，改用可见文本）
   String _type = 'activity';
   bool _applyMine = true;   // 解析上卡：true=我的 false=队友
+
+  /// 安全提示：悬浮窗(FloatingPanel)里 ScaffoldMessenger.of(context) 在 iOS 上可能抛异常 → 用结果区文本兜底
+  void _toast(String msg) {
+    if (mounted) setState(() => _applyStatus = msg);
+    try {
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(milliseconds: 1800)));
+      }
+    } catch (_) {}
+  }
 
   void _gen() {
     setState(() => _result = ScriptGen.generate(_ctrl.text, _type));
@@ -35,12 +46,12 @@ class _ScriptSheetState extends State<ScriptSheet> {
 
   /// 🔍 解析老马脚本 → 直接应用到我的/队友手牌（含站位/等级/皮肤/魔化/战车）
   Future<void> _applyToLineup() async {
-    final parsed = ScriptGen.parseScript(_ctrl.text);
-    if (parsed == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('⚠️ 解析失败：脚本开头要有「上阵：卡1,卡2,…」'), duration: Duration(milliseconds: 1500)));
-      return;
-    }
+    try {
+      final parsed = ScriptGen.parseScript(_ctrl.text);
+      if (parsed == null) {
+        _toast('⚠️ 解析失败：脚本开头要有「上阵：卡1,卡2,…」');
+        return;
+      }
     final isMine = _applyMine;
     final sideKey = isMine ? 'myHandCards' : 'teammateHandCards';
     final prefix = isMine ? 'u' : 't';
@@ -49,8 +60,7 @@ class _ScriptSheetState extends State<ScriptSheet> {
     // 工程位冲突检查
     final engCount = parsed.lineup.where((n) => _isEngName(n)).length;
     if (engCount > 1) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('⚠️ 脚本里有 $engCount 张工程卡，只能带 1 张'), duration: const Duration(milliseconds: 1500)));
+      _toast('⚠️ 脚本里有 $engCount 张工程卡，只能带 1 张');
       return;
     }
 
@@ -112,12 +122,12 @@ class _ScriptSheetState extends State<ScriptSheet> {
     if (parsed.subVehicle.isNotEmpty) widget.proj[isMine ? 'vehicleSub' : 'mateVehicleSub'] = parsed.subVehicle;
     widget.proj[sideKey] = hand;
     widget.onChanged();
-    Telemetry.I.action('script_apply', {'side': isMine ? 'a' : 'b', 'count': hand.length});
-    if (mounted) {
-      final placedCnt = hand.where((c) => (c['placed'] ?? '').toString().isNotEmpty).length;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('✅ 已解析 ${hand.length} 张卡到${isMine ? "我的" : "队友"}阵容（$placedCnt 张按脚本站位上阵）'),
-          duration: const Duration(milliseconds: 1800)));
+    try { Telemetry.I.action('script_apply', {'side': isMine ? 'a' : 'b', 'count': hand.length}); } catch (_) {}
+    final placedCnt = hand.where((c) => (c['placed'] ?? '').toString().isNotEmpty).length;
+    _toast('✅ 已解析 ${hand.length} 张卡到${isMine ? "我的" : "队友"}阵容（$placedCnt 张按脚本站位上阵）');
+    } catch (e) {
+      // 🔴 2026-12-03 iOS 静默失败兜底：任何异常都显示出来，不再"点了没反应"
+      _toast('❌ 解析上卡异常: $e');
     }
   }
 
@@ -216,6 +226,13 @@ class _ScriptSheetState extends State<ScriptSheet> {
           ),
         ]),
       ),
+      // 🔴 2026-12-03 解析上卡反馈文本（悬浮窗 SnackBar 在 iOS 上可能不显示，这里一定看得见）
+      if (_applyStatus.isNotEmpty)
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Text(_applyStatus, style: TextStyle(
+              fontSize: 10.5,
+              color: _applyStatus.startsWith('❌') ? const Color(0xFFFF6B6B)
+                  : (_applyStatus.startsWith('⚠️') ? const Color(0xFFFFB74D) : const Color(0xFF7CFC9B))))),
       // 输出
       Expanded(flex: 4, child: Container(
         margin: const EdgeInsets.fromLTRB(8, 0, 8, 8), padding: const EdgeInsets.all(8),
