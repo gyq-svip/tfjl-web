@@ -879,11 +879,12 @@
                         <div id="calcWishResultArea" style="display:none;"><div style="color:#4ecdc4;font-weight:600;margin-bottom:10px;font-size:0.9rem;">💰 计算结果</div><div id="calcWishResultContent" style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px;"></div></div>
                     </div>
                 </div>
-        </div>
+        <!-- 🔴 2026-12-03 修复：Boss减伤/龙珠容器移进 calcPanelBody 滚动区内（原来被挤到面板底部，上方一大片空白） -->
         <!-- ============ Boss减伤容器（顶层 Tab） ============ -->
-        <div id="calcBossContainer" style="display:none;padding:15px;"></div>
+        <div id="calcBossContainer" style="display:none;padding:0;"></div>
         <!-- ============ 龙珠升星增幅表（顶层 Tab） ============ -->
-        <div id="calcDragonContainer" style="display:none;padding:15px;"></div>
+        <div id="calcDragonContainer" style="display:none;padding:0;"></div>
+        </div><!-- /calcPanelBody -->
         </div><!-- /activityCalcPanel -->
 
 

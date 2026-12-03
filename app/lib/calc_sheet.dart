@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'activity_calc.dart';
+import 'boss_red_sheet.dart';
 
 /// 活动计算器面板（手机端只读：商品从管理后台读取，按规则算最优购买）
 /// 商品支持多选、每个可选数量（买2个3个都行）
@@ -12,6 +13,7 @@ class CalcSheet extends StatefulWidget {
 
 class _CalcSheetState extends State<CalcSheet> {
   int tabIdx = 0;
+  bool showBossRed = false;   // 🔴 2026-12-03 Boss减伤视图开关（云端只读）
   final _ownedCtrl = TextEditingController(text: '0');
   final _daysCtrl = TextEditingController(text: '21');
   bool buyZhanLing = false;
@@ -79,6 +81,8 @@ class _CalcSheetState extends State<CalcSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // 🔴 2026-12-03 Boss减伤视图（云端只读，PC 计算器同款移植）
+    if (showBossRed) return BossRedSheet(onBack: () => setState(() => showBossRed = false));
     final items = (cur['items'] as List?) ?? [];
     return Column(children: [
       // 活动 tab
@@ -93,6 +97,13 @@ class _CalcSheetState extends State<CalcSheet> {
                 child: Text('${tabs[i]['icon'] ?? ''} ${tabs[i]['name'] ?? ''}',
                     style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold,
                         color: tabIdx == i ? Colors.white : Colors.white60)))),
+          // 🔴 2026-12-03 Boss减伤入口（云端 Gist 只读，与 PC 计算器同款）
+          GestureDetector(onTap: () => setState(() => showBossRed = true),
+            child: Container(margin: const EdgeInsets.only(left: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: const Color(0xFF2E7D32), borderRadius: BorderRadius.circular(6)),
+              child: const Text('🛡️ Boss减伤',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white)))),
         ])),
       ),
       // 商品列表（多选：点一下选中+1，再点右侧 +/- 改数量）
