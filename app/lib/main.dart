@@ -135,6 +135,8 @@ class _HomePageState extends State<HomePage>
       if (mounted && stage != GateStage.passed)
         setState(() => _gateStage = stage);
     } catch (_) {}
+    // 🔴 2026-12-03 昵称延迟校验（注册时网络差放行的）：补查重，重名强制重注册。不阻塞启动。
+    _verifyNickOnStart();
     await AppData.I.load();
     await LayoutConfig.I.load();
     _activityCalc.load(); // 活动配置后台加载（缓存秒开）
@@ -1702,6 +1704,36 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  /// 🔴 2026-12-03 昵称延迟校验：注册时网络差放行的，下次启动补查重。
+  ///   重名 → 强制重新注册（清本地昵称走门禁）；不重名 → 补登记到 usedNicks 并清标记。
+  Future<void> _verifyNickOnStart() async {
+    if (!await AppGate.needVerify()) return;
+    final prefs = await SharedPreferences.getInstance();
+    final nick = (prefs.getString('TFJL_UserName') ?? '').trim();
+    if (nick.isEmpty) { await AppGate.markNeedVerify(false); return; }
+    final taken = await AppGate.isNickTaken(nick);
+    if (taken) {
+      // 重名：清掉本地昵称与解锁标记，强制走门禁重新注册
+      await prefs.remove('TFJL_UserName');
+      await prefs.remove('TFJL_HasSetNick');
+      await prefs.remove('app_gate_unlocked');
+      await AppGate.markNeedVerify(false);
+      if (mounted) {
+        setState(() { _userNick = ''; _gateStage = GateStage.needNick; });
+        showDialog(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
+          backgroundColor: UiAlpha.bg(const Color(0xFF1e293b)),
+          title: const Text('昵称重复', style: TextStyle(color: Colors.white)),
+          content: Text('你的昵称「$nick」与别人重复，请重新注册一个', style: const TextStyle(color: Colors.white70)),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了'))],
+        ));
+      }
+      return;
+    }
+    // 不重名：补登记 + 清标记
+    final ok = await AppGate.registerNickToCloud(nick);
+    await AppGate.markNeedVerify(!ok);
+  }
+
   /// 👤 注册昵称（一次性，与网页 TFJL_UserName 同键同义；注册后改名找管理员）
   Future<void> _registerNick() async {
     final ctl = TextEditingController(text: _userNick);
@@ -1760,8 +1792,16 @@ class _HomePageState extends State<HomePage>
     );
     final nick = ctl.text.trim();
     if (ok != true || nick.isEmpty) return;
+    // 🔴 2026-12-03 全局去重：与 Web/PC 共用 usedNicks，重名不给注册
+    if (await AppGate.isNickTaken(nick)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('❌ 昵称「$nick」已被使用，请换一个'), duration: const Duration(seconds: 2)));
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('TFJL_UserName', nick); // 与网页同键；心跳立即用新昵称
+    final cloudOk = await AppGate.registerNickToCloud(nick);
+    await AppGate.markNeedVerify(!cloudOk); // 写回失败 → 下次启动重试查重
     setState(() => _userNick = nick);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(

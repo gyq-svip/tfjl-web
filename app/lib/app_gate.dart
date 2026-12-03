@@ -70,6 +70,63 @@ class AppGate {
     await prefs.setString(nickKey, nick.trim());
   }
 
+  /// 🔴 2026-12-03 全局昵称去重：读共享 Gist room_index.json 的 usedNicks（与 Web/PC 同一份）。
+  ///   读不到（无网/限流）→ 返回 false 放行，绝不因网络问题挡住用户；只有确认重复才返回 true。
+  static Future<bool> isNickTaken(String nick) async {
+    try {
+      final txt = await GistClient.readFileApiFirst(GistClient.masterGist, 'room_index.json')
+          .timeout(const Duration(seconds: 15));
+      if (txt == null || txt.isEmpty) return false;
+      final idx = jsonDecode(txt);
+      if (idx is! Map) return false;
+      final used = idx['usedNicks'];
+      if (used is! List) return false;
+      final target = nick.trim();
+      return used.any((n) => n.toString().trim() == target);
+    } catch (_) {
+      return false; // 网络异常放行
+    }
+  }
+
+  /// 🔴 2026-12-03 注册时写回失败 → 打"待校验"标记，下次启动重试（防止放行后重名）
+  static const needVerifyKey = 'TFJL_NickNeedVerify';
+  static Future<void> markNeedVerify(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (v) await prefs.setBool(needVerifyKey, true);
+    else await prefs.remove(needVerifyKey);
+  }
+  static Future<bool> needVerify() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(needVerifyKey) ?? false;
+  }
+
+  /// 🔴 2026-12-03 注册成功后把昵称写入全局 usedNicks，占住名额让 Web/PC/其它 APP 都查得到。
+  ///   返回是否写回成功；失败时调用方打"待校验"标记，下次启动重试查重。
+  static Future<bool> registerNickToCloud(String nick) async {
+    try {
+      final txt = await GistClient.readFileApiFirst(GistClient.masterGist, 'room_index.json')
+          .timeout(const Duration(seconds: 15));
+      final idx = (txt != null && txt.isNotEmpty) ? jsonDecode(txt) : {};
+      final map = idx is Map ? Map<String, dynamic>.from(idx) : <String, dynamic>{};
+      final used = <String>[];
+      final old = map['usedNicks'];
+      if (old is List) {
+        for (final n in old) {
+          final s = n.toString().trim();
+          if (s.isNotEmpty && !used.contains(s)) used.add(s);
+        }
+      }
+      final target = nick.trim();
+      if (!used.contains(target)) used.add(target);
+      map['usedNicks'] = used;
+      final ok = await GistClient.writeFile(GistClient.masterGist, 'room_index.json', jsonEncode(map))
+          .timeout(const Duration(seconds: 20));
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// 昵称校验：返回错误文案，null = 合法
   static String? validateNick(String raw) {
     final s = raw.trim();

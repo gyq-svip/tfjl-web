@@ -46,7 +46,16 @@ class _GatePageState extends State<GatePage> {
     }
     setState(() { _busy = true; _err = null; });
     _nick = _nickCtrl.text.trim();
+    // 🔴 2026-12-03 全局去重：与 Web/PC 共用 usedNicks，重名不给注册
+    if (await AppGate.isNickTaken(_nick)) {
+      if (!mounted) return;
+      setState(() { _busy = false; _err = '昵称「$_nick」已被使用，请换一个'; });
+      return;
+    }
     await AppGate.saveNick(_nick);
+    // 注册成功占住名额；写回失败打"待校验"标记，下次启动重试查重（防放行后重名）
+    final cloudOk = await AppGate.registerNickToCloud(_nick);
+    await AppGate.markNeedVerify(!cloudOk);
     if (!mounted) return;
     if (widget.needInvite) {
       setState(() { _step = 1; _busy = false; });
