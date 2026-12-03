@@ -15,7 +15,7 @@ class MobileHeartbeat {
   static const _deviceKey = 'mobile_device_anonid';
   static const _nickKey = 'mobile_heartbeat_nick';
   static const _lastKey = 'mobile_heartbeat_last';
-  static const appVersion = '1.9.3';
+  static const appVersion = '1.9.4';
 
   Timer? _timer;
   bool _writing = false;
@@ -51,6 +51,8 @@ class MobileHeartbeat {
           : (prefs.getString(_nickKey) ?? '手机用户');
       final now = DateTime.now().millisecondsSinceEpoch;
       final tel = Telemetry.I.snapshot();
+      // 🔴 2026-12-03 读旧 entries 并合并本次操作计数（网页同款累加，避免每次心跳覆盖成0）
+      final mergedEntries = await _mergedEntries(anonId, tel);
       // 与网页 payload 同构，platform='mobile' 是关键标识
       final payload = {
         'anonId': anonId,
@@ -66,7 +68,10 @@ class MobileHeartbeat {
         'os': Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : 'other'),
         'day': DateTime.now().toString().substring(0, 10),
         'dayUploads': 1,
-        'entries': [],
+        // 🔴 2026-12-03 修复手机用户"总操作数全是0"：面板从 entries[].count 统计，
+        //   原来写死空数组。这里把 actionCounts/pageViews 转成 entries（gistId='feature'=非写入本地操作），
+        //   并读取旧文件 entries 累加，和网页/桌面端口径一致。
+        'entries': mergedEntries,
         'reportCount': 1,
         // 📊 操作/异常/会话（仅操作名与计数，不含阵容内容/卡名）
         'events': tel['events'],
@@ -98,6 +103,36 @@ class MobileHeartbeat {
         _tick();
       }
     }
+  }
+
+  /// 🔴 2026-12-03 构造 entries 并合并旧文件（与网页 _mergeDiagEntries 同口径）:
+  ///   手机埋点 actionCounts/pageViews → entries {fn, gistId:'feature', count}（非写入本地操作）
+  ///   这样管理端「全量上报文件」的总操作数/非写入列不再全是0。
+  Future<List<Map<String, dynamic>>> _mergedEntries(String anonId, Map<String, dynamic> tel) async {
+    final acc = <String, int>{};
+    // 本次埋点：操作名→次数 + 页面浏览→次数
+    final ac = tel['actionCounts'];
+    if (ac is Map) ac.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc[k.toString()] = (acc[k.toString()] ?? 0) + n; });
+    final pv = tel['pageViews'];
+    if (pv is Map) pv.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc['页面:$k'] = (acc['页面:$k'] ?? 0) + n; });
+    // 读旧文件的 entries 累加（防止每次心跳覆盖历史）
+    try {
+      final old = await GistClient.readFileApiFirst(diagGistId, 'diag-$anonId.json')
+          .timeout(const Duration(seconds: 10));
+      if (old != null && old.isNotEmpty) {
+        final p = jsonDecode(old);
+        final es = (p is Map ? p['entries'] : null);
+        if (es is List) {
+          for (final e in es) {
+            if (e is! Map) continue;
+            final fn = e['fn']?.toString() ?? '';
+            final n = e['count'] is int ? e['count'] as int : (int.tryParse(e['count']?.toString() ?? '') ?? 0);
+            if (fn.isNotEmpty && n > 0) acc[fn] = (acc[fn] ?? 0) + n;
+          }
+        }
+      }
+    } catch (_) {}
+    return acc.entries.map((e) => <String, dynamic>{'fn': e.key, 'gistId': 'feature', 'count': e.value}).toList();
   }
 
   /// 🔴 管理员远程改名（对齐网页 applyServerNickOverride）：
