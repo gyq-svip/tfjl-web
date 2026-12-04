@@ -654,11 +654,13 @@
             const allBase = heroes.map(_baseName);
             const hasGuang = allBase.some(function (n) { return n.indexOf('光精灵') >= 0; });
             const hasMo = allBase.some(function (n) { return n.indexOf('魔精灵') >= 0; });
-            // 🔴 2026-12-02 蛇女加速规则（移植自脚本管理器）：有蛇女时按固定顺序上卡，蛇女精确第6位
-            //   工程卡置前 → 主战前3 → 加速卡前2(第4、5位) → 蛇女(第6) → 其余主战 → 精灵(最后)
-            //   加速优先级：火灵>虎弓>风灵>冰鸟>后羿>小野>天使>水灵（取最靠前2张）
-            //   这样蛇女上场后紧跟加速，吃到加速效果；无蛇女时维持原顺序（主战在前、工程最后）
-            const _shePriority = ['火灵','虎弓','风灵','冰鸟','后羿','小野','天使','水灵'];
+            // 🔴 2026-12-04 按用户指定规则重写（此前移植错了表、也把工程卡放错了位置）：
+            //   ① 加速优先级：火灵 > 虎弓 > 风灵 > 冰鸟 > 后羿 > 天使 > 水灵
+            //      —— 小野/凤凰是「无敌链替代卡」，**不参与加速优先级**，永远垫后（与脚本管理器 app-features.js 一致）
+            //   ② 工程卡永远不占 1-6 位（它不吃加速/顺序），**一律排最后**
+            //   ③ 上卡序列：主战前3(含其余优先级卡) → 加速前2(第4、5位) → 蛇女(第6) → 其余主战 → 工程卡(最后)
+            //      这样蛇女前一格就是加速卡，蛇女必定吃满加速
+            const _shePriority = ['火灵','虎弓','风灵','冰鸟','后羿','天使','水灵'];
             const isShe = function (n) { return String(n).indexOf('蛇女') >= 0; };
             const hasShe = main.some(isShe);
             // 组里有蛇女但没打绿点 → 加速规则不会触发，明确提示，避免"为什么没加速"的困惑
@@ -675,12 +677,13 @@
                         return _shePriority.findIndex(function (p) { return a.indexOf(p) >= 0; })
                              - _shePriority.findIndex(function (p) { return b.indexOf(p) >= 0; });
                     });
-                const accelTop2 = accel.slice(0, 2);              // 第4、5位
-                const restMain = nonShe.filter(function (n) { return !accelTop2.some(function (a) { return a === n; }); });
-                // 蛇女要落在「含工程卡的上卡序列第6位」：工程1 + 主战前2 + 加速2 + 蛇女 = 第6
-                const mainFront2 = restMain.slice(0, 2);          // 主战前2位（不含加速卡）
-                const mainRest = restMain.slice(2);               // 蛇女之后
-                ordered = gc.concat(mainFront2, accelTop2, sheCards, mainRest);  // 工程→前2→加速2→蛇女→其余
+                const accelTop2 = accel.slice(0, 2);              // 第4、5位（蛇女正前方）
+                const restPriority = accel.slice(2);              // 其余加速卡（优先级低，退到前3位）
+                const plain = nonShe.filter(function (n) { return accel.indexOf(n) < 0; });  // 普通主战（含小野/凤凰）
+                const first3 = restPriority.concat(plain).slice(0, 3);   // 前3位
+                const leftover = nonShe.filter(function (n) { return first3.indexOf(n) < 0 && accelTop2.indexOf(n) < 0; });
+                // 工程卡最后：它不参与 1-6 位顺序，放在第7位之后也不会挤掉蛇女的第6位
+                ordered = first3.concat(accelTop2, sheCards, leftover, gc);
             } else {
                 ordered = main.concat(gc);
             }
