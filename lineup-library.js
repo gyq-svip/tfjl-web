@@ -365,6 +365,17 @@
             (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.v) || '',
             ovh, fp.length, fp].join('|');
     }
+    // 缓存内容是否属于指定 tab（活动/大航海卡片都带 data-tab 标记；精选卡片是 data-tab="featured"）
+    function _llCKSane(html, tab) {
+        try {
+            if (!html) return false;
+            const s = String(html);
+            if (s.indexOf('data-tab="' + tab + '"') >= 0) return true;
+            // 空列表（没有匹配阵容）时不含任何卡槽，允许缓存
+            if (s.indexOf('data-tab=') < 0 && s.length < 2000) return true;
+            return false;
+        } catch (e) { return true; }
+    }
     function _renderList() {
         const p = document.getElementById('llList');
         if (!p) return;
@@ -373,24 +384,35 @@
         // 🔴 缓存命中：直接还原（ featured 有自己的 IndexedDB 流程，不参与）
         if (state.tab !== 'featured') {
             const key = _llRenderCacheKey(isSail);
-            if (_llRCMap.has(key)) {
-                p.innerHTML = _llRCMap.get(key);
+            const tabAtRender = state.tab;
+            // 🔴 2026-12-04 缓存串 TAB 防护（用户反馈「活动 tab 经常显示精选的卡组」）
+            //   ① 命中缓存时先验证内容里有没有本 tab 的 data-tab 标记，脏缓存直接丢弃重渲
+            const cached = _llRCMap.get(key);
+            if (cached && _llCKSane(cached, tabAtRender)) {
+                p.innerHTML = cached;
                 _refreshDrSums(p);
                 if (!isSail) setTimeout(function () { try { _llRefreshCloud(); } catch (e0) {} }, 300);
                 if (state.tab === 'act') { _actPackRender('llPackArea', { upload: false, del: false }); _ensureAdmin().then(function () { try { _actPackRender('llPackArea', { upload: false, del: false }); } catch (e1) {} }); }
-                setTimeout(function () { const p2 = document.getElementById('llList'); if (p2 && p2.innerHTML === _llRCMap.get(key)) _applySlots(p2); }, 800);
+                setTimeout(function () { const p2 = document.getElementById('llList'); if (p2 && p2.innerHTML === cached) _applySlots(p2); }, 800);
                 return;
             }
+            if (cached) {
+                _llRCMap.delete(key);
+                try { localStorage.removeItem('tfjl_ll_render_cache'); localStorage.removeItem('tfjl_ll_render_cache_key'); } catch (eX) {}
+            }
             // 渲染完成后写入缓存（延迟 2s：等皮肤底图异步铺完再序列化，画面才完整）
+            // 🔴 2026-12-04 ② key 与 TAB 必须在「渲染那一刻」定格：原来 2s 后才读 state.tab，
+            //    中途切 TAB 会把 A 的画面存进 B 的缓存键 → 之后每次切到 B 都还原 A（活动看到精选的根因）。
             setTimeout(function () {
                 const p2 = document.getElementById('llList');
                 if (!p2 || !p2.innerHTML) return;
-                const nowKey = _llRenderCacheKey(state.tab === 'sail');
-                if (_llRCMap.has(nowKey)) return;
+                if (state.tab !== tabAtRender) return;
+                if (_llRCMap.has(key)) return;
                 const html = p2.innerHTML;
-                _llRCMap.set(nowKey, html);
+                if (!_llCKSane(html, tabAtRender)) return;
+                _llRCMap.set(key, html);
                 if (_llRCMap.size > 4) { const fk = _llRCMap.keys().next().value; _llRCMap.delete(fk); }
-                try { localStorage.setItem('tfjl_ll_render_cache', html.slice(0, 900000)); localStorage.setItem('tfjl_ll_render_cache_key', nowKey); } catch (e2) {}
+                try { localStorage.setItem('tfjl_ll_render_cache', html.slice(0, 900000)); localStorage.setItem('tfjl_ll_render_cache_key', key); } catch (e2) {}
             }, 2000);
         }
         const list = isSail ? _filteredSailing() : _filteredActivity();
@@ -639,6 +661,10 @@
             const _shePriority = ['火灵','虎弓','风灵','冰鸟','后羿','小野','天使','水灵'];
             const isShe = function (n) { return String(n).indexOf('蛇女') >= 0; };
             const hasShe = main.some(isShe);
+            // 组里有蛇女但没打绿点 → 加速规则不会触发，明确提示，避免"为什么没加速"的困惑
+            if (!hasShe && allBase.some(isShe)) {
+                try { if (typeof showToast === 'function') showToast('该组有蛇女但未上阵（绿点未点），蛇女加速不会生效', 'warn'); } catch (e0) {}
+            }
             let ordered;
             if (hasShe) {
                 const sheCards = main.filter(isShe);
@@ -662,9 +688,13 @@
             // 拼上阵串：ordered 已按（可能的）蛇女加速规则排好
             //   有光精灵：光葫芦X,光葫芦Y,...,上X满,上Y满,...（与用户模板一致）
             //   无光精灵：上X满,上Y满,...
-            const shangStr = hasGuang
+            // 🔴 2026-12-04 补「强制顺序上卡」：蛇女加速只有在服务端强制按顺序上卡时才生效
+            //    （与脚本管理器 app-features.js 的 qiangZhiStr 一致；此前图库只重排顺序、漏了这个前缀，
+            //      导致生成的脚本里蛇女吃不到加速）
+            const qiangZhi = hasShe ? '强制顺序上卡,' : '';
+            const shangStr = qiangZhi + (hasGuang
                 ? ordered.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + ordered.map(function (n) { return '上' + n + '满'; }).join(',')
-                : ordered.map(function (n) { return '上' + n + '满'; }).join(',');
+                : ordered.map(function (n) { return '上' + n + '满'; }).join(','));
 
             // 模板（云端优先，本地兜底）
             let tpl = null;
@@ -1519,6 +1549,9 @@ let _adminVerified=false, _adminLastTok='', _featItems=[], _featData=null, _feat
             _featApplyPub(items, projs);
             await _idbSet('pub',{hash:_featCacheHash,items:items,projs:projs});
         }
+        // 🔴 2026-12-04 用户在 await 期间可能已经切到「活动/大航海」，此时不能再往 #llList 写精选内容
+        //    （这是「活动 TAB 看到精选卡组」的另一条路径：精选异步加载完成后无条件覆盖列表）
+        if(state.tab!=='featured') return;
         _renderFeaturedBody(p);
         if(!_adminVerified){ await _ensureAdmin(); if(state.tab==='featured') _renderFeaturedBody(p); }
         _featStartHeartbeat();
@@ -1531,7 +1564,7 @@ let _adminVerified=false, _adminLastTok='', _featItems=[], _featData=null, _feat
         return baseMin*60000 + Math.random()*jitterMin*60000;
     }
     function _featStartHeartbeat(){
-        const _restart=function(){ if(_featHbTimer) clearInterval(_featHbTimer); _featHbTimer=setInterval(async function(){ try{ if(document.hidden || state.tab!=='featured') return; const list=await _featuredLoadRaw(); if(!list||!Array.isArray(list.items)) return; const h=_featHash(JSON.stringify(list.items)); if(h===_featCacheHash) return; const projs=await _featResolve(list.items); _featApplyPub(list.items, projs); await _idbSet('pub',{hash:h,items:list.items,projs:projs}); _renderFeaturedBody(document.getElementById('llList')); }catch(e){} }, _featHbIntervalMs()); };
+        const _restart=function(){ if(_featHbTimer) clearInterval(_featHbTimer); _featHbTimer=setInterval(async function(){ try{ if(document.hidden || state.tab!=='featured') return; const list=await _featuredLoadRaw(); if(!list||!Array.isArray(list.items)) return; const h=_featHash(JSON.stringify(list.items)); if(h===_featCacheHash) return; const projs=await _featResolve(list.items); _featApplyPub(list.items, projs); await _idbSet('pub',{hash:h,items:list.items,projs:projs}); if(state.tab!=='featured') return; _renderFeaturedBody(document.getElementById('llList')); }catch(e){} }, _featHbIntervalMs()); };
         _restart();
         // 索引配置可能随后到位 / 被管理员调频：拿到后按最新间隔重启，使远程调频对精选检测也立即生效
         _llIdxLoad().then(function(){ try{ _restart(); }catch(e){} }).catch(function(){});
