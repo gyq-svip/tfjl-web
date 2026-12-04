@@ -58,6 +58,7 @@
               padding:11px 12px;border-radius:10px;font-size:.85rem;font-weight:700;color:#fff}
   .download a.apk{background:linear-gradient(135deg,#4caf50,#2e7d32)}
   .download a.ipa{background:linear-gradient(135deg,#42a5f5,#1565c0)}
+  .download a.exe{background:linear-gradient(135deg,#7e57c2,#4527a0)}
   .download a:active{transform:scale(.97)}
   .download .dver{font-size:.68rem;color:var(--dim);margin-top:8px}
   @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:1.15rem}}
@@ -73,11 +74,13 @@
   <div class="download">
     <div class="dtitle">📥 助手安装包下载（最新版）</div>
     <div class="dbtns">
-      <a class="apk" id="dlApk" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.9.5.apk">🤖 安卓 APK</a>
-      <a class="ipa" id="dlIpa" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.9.5.ipa">🍎 iOS IPA</a>
+      <a class="apk" id="dlApk" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v1.9.6.apk">🤖 安卓 APK</a>
+      <a class="ipa" id="dlIpa" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v1.9.6.ipa">🍎 iOS IPA</a>
+      <!-- 🔴 2026-12-05 PC 端（Windows exe）：链接动态读 version.json 的 downloadUrl，永远指向最新安装包 -->
+      <a class="exe" id="dlPc" href="https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v2.2.1/tfjl-assistant_2.2.1_x64-setup.exe">🖥️ PC 安装包</a>
     </div>
     <div class="dver" id="dlVer">最新版本加载中…（iOS 需自签安装）</div>
-    <div style="margin-top:9px;"><a href="ios-sign-guide.html" style="color:var(--acc);font-size:.78rem;text-decoration:underline;">📖 iOS 自签安装教程（爱思助手/全能签/证书签，点此查看）</a></div>
+    <div style="margin-top:9px;"><a href="ios-sign-guide.html" style="color:var(--acc);font-size:.78rem;text-decoration:underline;">📖 iOS 自签安装教程（SideStore 永久方案 / 爱思 / 全能签，点此查看）</a></div>
   </div>
   <div class="stats">
     <div class="stat"><div class="n" id="nAll">—</div><div class="t">全部</div></div>
@@ -120,25 +123,35 @@
 <script>
 const GIST_RAW='https://gist.githubusercontent.com/gyq-svip/9de9ff159cc89049faf276685ee1acc8/raw/invitecodes.json';
 const VERSION_URL='https://gyq-svip.github.io/tfjl-web/app-version.json';
+const PC_VERSION_URL='https://gyq-svip.github.io/tfjl-web/version.json';   // PC(exe) 自动升级用的同一份清单
 let ALL=[], filter='all';
 
 // 🔴 2026-12-04 下载按钮动态指向线上最新版（app-version.json 与 app 自动升级同一份清单）
+// 🔴 2026-12-05 追加 PC 安装包：读 version.json 的 downloadUrl（与 exe 自动更新同一份清单）
 async function loadDownloadLinks(){
   const verEl=document.getElementById('dlVer');
-  const fallback=()=>{ if(verEl) verEl.textContent='当前最新版 v1.9.5 · iOS 需自签安装（全能签/爱思）'; };
-  try{
-    // 8秒超时，避免网络差时一直显示"加载中"
-    const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),8000);
-    let r;
-    try{ r=await fetch(VERSION_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal}); }
+  let appVer='', pcVer='';
+  const setVer=()=>{ if(verEl) verEl.textContent='当前最新版 v'+(appVer||'1.9.6')+(pcVer?' · PC v'+pcVer:'')+' · iOS 需自签安装（全能签/爱思）'; };
+  setVer();
+  const fetchJson=async(url,ms)=>{
+    const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),ms);
+    try{ const r=await fetch(url+'?t='+Date.now(),{cache:'no-store',signal:ctl.signal}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
     finally{ clearTimeout(timer); }
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    const d=await r.json();
+  };
+  try{
+    const d=await fetchJson(VERSION_URL,8000);
     const apk=document.getElementById('dlApk'), ipa=document.getElementById('dlIpa');
     if(d.apk && apk) apk.href=d.apk;
     if(d.ipa && ipa) ipa.href=d.ipa;
-    if(verEl) verEl.textContent='当前最新版 v'+(d.version||'?')+' · iOS 需自签安装（全能签/爱思）';
-  }catch(e){ fallback(); }
+    if(d.version) appVer=d.version;
+  }catch(e){}
+  try{
+    const p=await fetchJson(PC_VERSION_URL,8000);
+    const pc=document.getElementById('dlPc');
+    if(p.downloadUrl && pc) pc.href=p.downloadUrl;
+    if(p.version) pcVer=p.version;
+  }catch(e){}
+  setVer();
 }
 loadDownloadLinks();
 
@@ -154,7 +167,7 @@ function showWxTip(url){
 }
 if(isWeChat){
   document.addEventListener('click', (e) => {
-    const a = e.target.closest && e.target.closest('#dlApk, #dlIpa');
+    const a = e.target.closest && e.target.closest('#dlApk, #dlIpa, #dlPc');
     if(!a) return;
     e.preventDefault();
     showWxTip(a.href);
