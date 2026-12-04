@@ -133,27 +133,39 @@
         </div>
 
         <details open>
-          <summary>✅ 方式 A：用小火箭 / 圈X 做本地回环（有代理软件就走这条，不用美区账号）</summary>
+          <summary>✅ 方式 A：用代理软件做本地回环（不用美区账号，但只支持部分的工具）</summary>
           <div style="font-size:.86rem;margin-top:8px">
-            <b>原理一句话：</b>SideStore 会往 <code>10.7.0.1</code> 这个本机地址发请求，代理软件只要把这个地址的流量「反射回手机自己」就行。
+            <b>原理一句话：</b>SideStore 会往 <code>10.7.0.1</code> 这个本机地址发请求，代理软件只要把这个地址的流量「<b>反射回手机自己</b>」（reflect / loopback），而不是丢给远端节点就行。
+          </div>
+
+          <div class="warn" style="margin-top:10px">
+            <b>❌ 实测结论：小火箭（Shadowrocket）做不了这件事</b>，别再试了（2026-12 真机验证）：<br>
+            ・「设置 → 隧道」里<b>只有开关</b>（强制路由 / 包括所有网络 / 包括本地网络 / 包括 APNs / 包括蜂窝服务），<b>没有地址输入框</b><br>
+            ・配置里「本地映射」是 <b>HTTP 文本/正则改写</b>（改网页内容用的），跟路由无关<br>
+            ・配置里「Hosts」只能把<b>域名</b>映射到 IP，而 SideStore 直连 IP，用不上<br>
+            → 小火箭用户请直接走 <b>方式 B（美区下载 LocalDevVPN）</b>，或改用下面的圈X / Surge / Loon。
           </div>
 
           <div class="stage" style="margin-top:10px">
-            <h3>小火箭（Shadowrocket）详细设置</h3>
-            <div class="step"><div class="n">1</div><div class="c">打开小火箭 → 底部 <b>「设置」</b>标签页（最右那个齿轮）。</div></div>
-            <div class="step"><div class="n">2</div><div class="c">在设置页往下翻，找 <b>「包含路由」（Include Routes）</b>。<br>
-              <span style="color:var(--dim);font-size:.8rem;">不同版本位置和叫法略有差别：可能在「其它 / 高级 / 隧道 / 本地回环」分组里。找不到就先把小火箭升级到最新版再翻一遍。</span></div></div>
-            <div class="step"><div class="n">3</div><div class="c">点进去，<b>添加一条 <code>10.7.0.1/32</code></b>（如果是一个开关，就打开它并填入这个地址）。保存。</div></div>
-            <div class="step"><div class="n">4</div><div class="c">回小火箭首页 → <b>全局路由</b> 保持 <b>「配置」</b>或<b>「代理」</b>（两个都可以，别选「直连」）→ <b>打开顶部开关</b>，让 VPN 处于已连接。</div></div>
-            <div class="step"><div class="n">5</div><div class="c">打开 <b>SideStore</b> → <b>Settings → Connection Config</b>：<br>
+            <h3>✅ 真正能配的工具（按你的代理软件对照）</h3>
+            <table>
+              <tr><th>工具</th><th>配置</th></tr>
+              <tr><td><b>Quantumult X（圈X）</b></td><td>配置文件 <code>[general]</code> 段加一行：<br><code>reflected_routes = 10.7.0.1/32</code><br>保存后重启圈X</td></tr>
+              <tr><td><b>Surge</b></td><td>用 IP Rewrite 模块，把 <code>10.7.0.1</code> 设为 <code>reflect</code></td></tr>
+              <tr><td><b>Loon</b></td><td>插件里 IP Rewrite，<code>10.7.0.1</code> → <code>reflect</code></td></tr>
+              <tr><td><b>Clash MI（mihomo）</b></td><td>YAML 里 <code>tun:</code> 下加 <code>loopback-address: 10.7.0.1</code></td></tr>
+            </table>
+          </div>
+
+          <div class="stage">
+            <h3>配完之后两处必须对齐</h3>
+            <div class="step"><div class="n">1</div><div class="c"><b>SideStore → Settings → Connection Config</b>：<br>
               ・<b>`Use Local VPN` → 关闭</b><br>
               ・<b>`Device IP` → 填 `10.7.0.1`</b><br>
               ・点 <b>`Confirm`</b> 保存</div></div>
-            <div class="step"><div class="n">6</div><div class="c"><b>把 SideStore 从后台彻底划掉，重新打开</b>（这一步不做，设置不生效）。</div></div>
-            <div class="step"><div class="n">7</div><div class="c">进 <b>My Apps</b>，随便点一个 <b>Refresh</b> 测试。成功 = 不需要 LocalDevVPN 了。</div></div>
-            <div class="warn">⚠️ 小火箭的 VPN 只能同时开一条，所以以后<b>续签时用「代理」模式连着小火箭就行</b>，不要再开 LocalDevVPN，两个一起开会互相顶掉。</div>
-            <div class="note">📌 圈X（Quantumult X）：配置文件 <code>[general]</code> 段加一行 <code>reflected_routes = 10.7.0.1/32</code>，重启圈X 生效，SideStore 那边同样改成 Device IP 10.7.0.1。<br>
-            Surge / Loon：用 IP Rewrite / 插件把 <code>10.7.0.1</code> 设为 <code>reflect</code>。</div>
+            <div class="step"><div class="n">2</div><div class="c"><b>把 SideStore 从后台彻底划掉，重新打开</b>（不重开不生效）→ 进 My Apps 点 Refresh 测试。</div></div>
+            <div class="warn">⚠️ 代理软件的 VPN 只能开一条：走这条路就<b>别再开 LocalDevVPN</b>，两个一起开会互相顶掉，必失败。</div>
+            <div class="note">🔙 <b>失败怎么回滚：</b>Connection Config 里 <code>Use Local VPN</code> 打开、<code>Device IP</code> 清空 → Confirm → 划掉 SideStore 重开 → 重连 LocalDevVPN → 点 Refresh 确认恢复。<b>改这两项不会吊销证书、不会丢数据</b>。</div>
           </div>
         </details>
 
