@@ -3,117 +3,429 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>iOS 自签安装教程 · 塔防精灵助手</title>
+<title>iOS 自签永久方案 · 塔防精灵助手</title>
 <style>
-  :root{--bg:#0c0c17;--card:#161a2c;--line:rgba(255,255,255,.09);--txt:#e8eaf2;--dim:#8a96ac;
-        --ok:#7cfc9b;--acc:#4fc3f7;--warn:#ffb74d;--danger:#ff8a80;}
+  :root{--bg:#0c0c17;--card:#161a2c;--card2:#1b2038;--line:rgba(255,255,255,.09);--txt:#e8eaf2;--dim:#8a96ac;
+        --ok:#7cfc9b;--acc:#4fc3f7;--warn:#ffb74d;--danger:#ff8a80;--pur:#c9a7ff;}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7}
-  .wrap{max-width:820px;margin:0 auto;padding:20px 14px 60px}
-  header{text-align:center;padding:8px 0 18px}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.75;font-size:15px}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 14px 70px}
+  a{color:var(--acc)}
+  header{text-align:center;padding:6px 0 16px}
   h1{font-size:1.35rem;margin:0 0 6px}
   .sub{color:var(--dim);font-size:.82rem}
-  .notice{background:rgba(255,183,77,.1);border:1px solid rgba(255,183,77,.35);border-radius:12px;padding:12px 14px;margin-bottom:18px;font-size:.8rem;color:#ffd8a8}
+  .notice{background:rgba(255,183,77,.1);border:1px solid rgba(255,183,77,.35);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:.84rem;color:#ffd8a8}
   .notice b{color:var(--warn)}
   .method{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;overflow:hidden}
-  .method>h2{margin:0;padding:14px 16px;font-size:1rem;display:flex;align-items:center;gap:8px;
-             background:linear-gradient(135deg,rgba(79,195,247,.15),rgba(79,195,247,.05));border-bottom:1px solid var(--line)}
-  .method .tag{font-size:.66rem;padding:2px 8px;border-radius:10px;margin-left:auto;white-space:nowrap}
+  .method>h2{margin:0;padding:13px 16px;font-size:1rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+             background:linear-gradient(135deg,rgba(79,195,247,.15),rgba(79,195,247,.04));border-bottom:1px solid var(--line)}
+  .method .tag{font-size:.66rem;padding:2px 8px;border-radius:10px;white-space:nowrap;font-weight:600}
   .tag.free{background:rgba(124,252,155,.15);color:var(--ok)}
   .tag.pc{background:rgba(79,195,247,.15);color:var(--acc)}
-  .tag.phone{background:rgba(183,148,244,.15);color:#c9a7ff}
+  .tag.phone{background:rgba(183,148,244,.15);color:var(--pur)}
+  .tag.hot{background:rgba(255,138,128,.15);color:var(--danger)}
   .method .body{padding:14px 16px}
-  .step{display:flex;gap:10px;margin-bottom:11px;font-size:.86rem}
-  .step .n{flex:0 0 22px;height:22px;border-radius:50%;background:var(--acc);color:#062; font-weight:700;font-size:.75rem;
-           display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .stage{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .stage h3{margin:0 0 8px;font-size:.95rem;color:var(--acc);display:flex;align-items:center;gap:6px}
+  .step{display:flex;gap:10px;margin-bottom:10px;font-size:.88rem}
+  .step .n{flex:0 0 22px;height:22px;border-radius:50%;background:var(--acc);color:#06222e;font-weight:700;font-size:.74rem;
+           display:flex;align-items:center;justify-content:center;margin-top:2px}
+  .step .n.q{background:var(--warn);color:#3a2500}
   .step .c{flex:1;min-width:0}
-  .step .c b{color:var(--acc)}
-  .step .c code{background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px;font-size:.82rem;color:#ffd54f}
-  .step .c a{color:var(--acc);text-decoration:underline}
-  .tip{background:rgba(124,252,155,.08);border-left:3px solid var(--ok);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.78rem;color:#c8f5d5;margin-top:6px}
-  .warn{background:rgba(255,138,128,.08);border-left:3px solid var(--danger);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.78rem;color:#ffc4bf;margin-top:6px}
-  .footer{text-align:center;color:var(--dim);font-size:.72rem;margin-top:24px;line-height:1.9}
-  .back{display:inline-block;color:var(--acc);font-size:.85rem;text-decoration:none;margin-bottom:12px}
+  .step .c b{color:#fff}
+  .step .c code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px;font-size:.84rem;color:#ffd54f;word-break:break-all}
+  .tip{background:rgba(124,252,155,.08);border-left:3px solid var(--ok);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.8rem;color:#c8f5d5;margin:8px 0}
+  .warn{background:rgba(255,138,128,.09);border-left:3px solid var(--danger);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.8rem;color:#ffc4bf;margin:8px 0}
+  .note{background:rgba(79,195,247,.08);border-left:3px solid var(--acc);padding:8px 11px;border-radius:0 8px 8px 0;font-size:.8rem;color:#c6e9ff;margin:8px 0}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;margin:8px 0}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:rgba(255,255,255,.05);color:var(--acc);font-weight:600;white-space:nowrap}
+  td code{color:#ffd54f;word-break:break-all;font-size:.76rem}
+  .errcase{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:rgba(0,0,0,.22)}
+  .errcase .e{font-family:monospace;color:var(--danger);font-size:.78rem;word-break:break-all;margin-bottom:6px}
+  .errcase .r{font-size:.83rem;color:#ffd8a8;margin-bottom:4px}
+  .errcase .s{font-size:.83rem;color:#c8f5d5}
+  .errcase .why{font-size:.78rem;color:var(--dim);margin-bottom:6px}
+  .footer{text-align:center;color:var(--dim);font-size:.74rem;margin-top:26px;line-height:1.9}
+  .back{display:inline-block;color:var(--acc);font-size:.85rem;text-decoration:none;margin-bottom:10px}
   details{margin-top:10px}
-  summary{cursor:pointer;color:var(--warn);font-size:.82rem;font-weight:600}
-  details .step{margin-top:10px}
-  @media(max-width:480px){h1{font-size:1.15rem}}
+  summary{cursor:pointer;color:var(--warn);font-size:.85rem;font-weight:600;padding:6px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:.84rem}
+  .toc b{display:block;margin-bottom:6px;color:var(--acc)}
+  .toc a{display:block;padding:3px 0;color:var(--txt);text-decoration:none;opacity:.85}
+  .toc a:active{opacity:1}
+  .chk{list-style:none;padding:0;margin:6px 0}
+  .chk li{padding:4px 0 4px 24px;position:relative;font-size:.85rem}
+  .chk li:before{content:"□";position:absolute;left:4px;color:var(--dim)}
+  .kbd{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:5px;padding:0 6px;font-size:.78rem}
+  @media(max-width:480px){h1{font-size:1.15rem}body{font-size:14.5px}th{white-space:normal}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <a class="back" href="javascript:history.back()">← 返回</a>
   <header>
-    <h1>📱 iOS 自签安装教程</h1>
-    <div class="sub">本助手 IPA 为未签名包，需自行签名后安装 · 挑一种适合你的方法</div>
+    <h1>📱 iOS 自签「永久使用」完整教程</h1>
+    <div class="sub">SideStore + LiveContainer 方案 · 装一次，之后自动续签，不用电脑</div>
   </header>
 
   <div class="notice">
-    <b>⚠️ 先看这里：</b>个人 Apple ID 自签的有效期一般是 <b>7 天</b>，到期后 App 会闪退，重新签一次即可（不影响数据）。
-    安装前确保已下载本助手的最新 IPA（在邀请码台账页点「🍎 iOS IPA」）。
-    所有签名方式都不需要越狱。
+    <b>先看这三句，能省 80% 的坑：</b><br>
+    ① 本助手的 IPA 是<b>未签名包</b>，必须自己签；<b>免费 Apple ID 签名 7 天过期</b>，续签即可，数据不丢。<br>
+    ② 想要「不用电脑、永久续签」，只有一条路：<b>SideStore（独立装）→ 用它装 LiveContainer → 把 App 装进 LiveContainer</b>。<br>
+    ③ <b>不要装「LiveContainer + SideStore 二合一」版</b>。实测二合一会导致快捷指令失效、装 App 反复断流，本教程全部按「分开装」写。
   </div>
 
-  <!-- 方法一：爱思助手 -->
-  <div class="method">
-    <h2>💻 方法一：爱思助手（电脑端，最推荐新手）<span class="tag free">免费</span><span class="tag pc">需电脑</span></h2>
+  <div class="toc">
+    <b>目录</b>
+    <a href="#rules">0. 先搞懂 4 条硬规则</a>
+    <a href="#ready">1. 准备清单</a>
+    <a href="#s1">2. 电脑安装 SideStore（iLoader）</a>
+    <a href="#s2">3. 手机登录 + 401 报错处理</a>
+    <a href="#s3">4. 安装 LiveContainer（重点：报错最多的一步）</a>
+    <a href="#s4">5. 导入证书 + 装本助手 IPA</a>
+    <a href="#s5">6. 信任证书 + 开发者模式</a>
+    <a href="#s6">7. 自动续签（快捷指令 + 自动化）</a>
+    <a href="#s7">8. 日常维护（怎么判断会不会掉签）</a>
+    <a href="#err">9. 报错速查表（照着查）</a>
+    <a href="#faq">10. 常见问题</a>
+    <a href="#other">11. 备用方案（爱思 / 全能签 / 证书签）</a>
+  </div>
+
+  <!-- ============ 0. 硬规则 ============ -->
+  <div class="method" id="rules">
+    <h2>🎯 0. 先搞懂 4 条硬规则（苹果定的，任何工具都绕不开）</h2>
     <div class="body">
-      <div class="step"><div class="n">1</div><div class="c">电脑访问 <a href="https://i4.cn" target="_blank">i4.cn</a> 下载安装<a href="https://i4.cn" target="_blank">爱思助手 PC 端</a>。</div></div>
-      <div class="step"><div class="n">2</div><div class="c">数据线把 iPhone 连到电脑，首次连接手机弹窗点 <b>「信任此电脑」</b>并输入锁屏密码。</div></div>
-      <div class="step"><div class="n">3</div><div class="c">爱思助手顶部 → <b>工具箱</b> → 找到 <b>「IPA 签名」</b>（有的版本在「高级工具」里）。</div></div>
-      <div class="step"><div class="n">4</div><div class="c">选择 <b>「Apple ID 签名」</b> → 添加 Apple ID → 登录你的苹果账号（普通免费账号即可，无需开发者账号）。<br><span style="color:var(--dim);font-size:.78rem;">手机号登录的账号若提示「证书申请失败」，改用邮箱账号，或先去 account.apple.com 登录一次再回来重签。</span></div></div>
-      <div class="step"><div class="n">5</div><div class="c">点 <b>「添加 IPA 文件」</b>，选中下载好的本助手 IPA → 勾选刚登录的 Apple ID → <b>开始签名</b>。</div></div>
-      <div class="step"><div class="n">6</div><div class="c">签名完成后点「打开已签名 IPA 位置」→ 右键用爱思助手打开 → <b>立即安装</b>，等桌面出现图标。</div></div>
-      <div class="step"><div class="n">7</div><div class="c">手机 <b>设置 → 通用 → VPN 与设备管理</b> → 点你的 Apple ID 证书 → <b>信任</b>。<br>iOS 16+ 还需：<b>设置 → 隐私与安全性 → 开发者模式</b> 打开（会重启，重启后点「开启」）。</div></div>
-      <div class="tip">💡 建议用一个专门的 Apple ID 来签名，不要用日常主账号。7 天到期后，重复第 3~7 步重新签名安装即可，数据不会丢。</div>
+      <table>
+        <tr><th>限制</th><th>真实的规则</th><th>怎么绕过</th></tr>
+        <tr><td>签名有效期</td><td><b>7 天</b>，到期 App 打不开（数据还在）</td><td>续签 = 重新签一次，把倒计时刷回 7 天</td></tr>
+        <tr><td>同时最多几个 App</td><td><b>3 个</b>，含 SideStore / LiveContainer 自身</td><td>只签 1 个「壳」（LiveContainer），其他 App 装进壳里 → <b>壳里能装无数个</b></td></tr>
+        <tr><td>App ID 额度</td><td><b>每 7 天滚动 10 个</b>（不是每天，也不是 0 点重置）</td><td>同一 App 重装不耗额度；装 1 个带 3 个扩展的 App 会一次吃掉 3 个</td></tr>
+        <tr><td>证书</td><td>免费账号默认只保留 1~2 张有效证书</td><td>别频繁换 Apple ID，别乱吊销</td></tr>
+      </table>
+      <div class="note">💡 为什么要 LiveContainer：苹果只认「LiveContainer 这 1 个 App」，你在它里面装多少个，苹果都不计数 —— 这就是突破 3 个限制的原理。</div>
+      <div class="warn">⚠️ 免费账号建议<b>专门注册一个小号</b>用来签名，不要用你日常主力 Apple ID。</div>
     </div>
   </div>
 
-  <!-- 方法二：全能签 -->
-  <div class="method">
-    <h2>📲 方法二：全能签（手机端，不用电脑）<span class="tag free">免费</span><span class="tag phone">纯手机</span></h2>
+  <!-- ============ 1. 准备 ============ -->
+  <div class="method" id="ready">
+    <h2>🧰 1. 准备清单（缺一样都会卡住）</h2>
     <div class="body">
-      <div class="step"><div class="n">1</div><div class="c">手机用 <b>Safari 浏览器</b>访问全能签官网（如 <code>udid.nuosike.cn/sign</code>），按提示安装全能签到桌面。</div></div>
-      <div class="step"><div class="n">2</div><div class="c">首次打开若提示「不受信任的企业证书」，去 <b>设置 → 通用 → VPN 与设备管理</b> 信任对应证书。</div></div>
-      <div class="step"><div class="n">3</div><div class="c">把下载好的本助手 IPA 导入全能签：可通过「文件」App 分享到全能签，或在全能签里选择导入 IPA。</div></div>
-      <div class="step"><div class="n">4</div><div class="c">在应用列表找到未签名的本助手 → 点 <b>「签名」</b> → 按指引选证书（可用自带免费证书或你导入的证书）→ 签名并安装。</div></div>
-      <div class="step"><div class="n">5</div><div class="c">iOS 16~17 需在 <b>设置 → 隐私与安全性 → 开发者模式</b> 开启后才能打开。</div></div>
-      <div class="warn">⚠️ 手机端签名工具依赖证书稳定性，可能出现「掉签」（App 突然打不开）。掉签后用同样步骤重签即可。免费证书往往限签 App 数量或有期限。</div>
+      <ul class="chk">
+        <li><b>一台电脑</b>（Windows / Mac 都行）—— 只在第一次用，之后不用</li>
+        <li>Windows 需先装 <b>iTunes</b> 或微软商店的「Apple 设备」（iLoader 靠它识别手机）</li>
+        <li>一根<b>能传数据的线</b>（不是只能充电的）</li>
+        <li>一个 <b>Apple ID 小号</b>（邮箱注册的更好，别用手机号注册的）</li>
+        <li>手机 <b>App Store 装 LocalDevVPN</b>（国区搜不到 → 用非国区/美区 ID 下载）</li>
+        <li>手机连 <b>Wi-Fi</b>（后续所有安装、续签都在 Wi-Fi 下做，别用蜂窝）</li>
+        <li>先下载好 <b>本助手 IPA</b>（在邀请码台账页点「🍎 iOS」），确认文件约 <b>30MB</b></li>
+      </ul>
+      <div class="note">📌 全程不要开任何代理/加速器（Clash、圈X、Shadowrocket 等）。VPN 图标同时出现两个，一定失败。</div>
     </div>
   </div>
 
-  <!-- 方法三：证书签名 -->
-  <div class="method">
-    <h2>🔐 方法三：证书签名（个人/企业证书，最稳）<span class="tag phone">手机端</span></h2>
+  <!-- ============ 2. 装 SideStore ============ -->
+  <div class="method" id="s1">
+    <h2>💻 2. 电脑安装 SideStore（只需一次）<span class="tag free">免费</span><span class="tag pc">需电脑</span></h2>
     <div class="body">
-      <div class="step"><div class="n">1</div><div class="c">准备好三样文件：<b>.p12 证书</b>（含私钥）、<b>.mobileprovision 描述文件</b>（含你手机的 UDID）、你的 <b>UDID</b>。<br><span style="color:var(--dim);font-size:.78rem;">个人开发者证书（$99/年）或企业证书都可；网上有「证书拼车」服务可按需购买。</span></div></div>
-      <div class="step"><div class="n">2</div><div class="c">Windows 可用爱思助手「申请证书」导出 .p12；Mac 用「钥匙串访问」把证书+私钥一起导出为 .p12。</div></div>
-      <div class="step"><div class="n">3</div><div class="c">把 .p12 和 .mobileprovision 传到手机，导入到<b>全能签 / 轻松签</b>等签名工具。</div></div>
-      <div class="step"><div class="n">4</div><div class="c">以后任何 IPA（包括本助手）直接用该工具打开 → 选你导入的证书 → <b>签名并安装</b>。</div></div>
-      <div class="tip">💡 证书签名的优点是有效期长（个人证书 1 年、稳定不掉签），适合长期使用。缺点是证书需自行准备/购买。</div>
+      <div class="stage">
+        <h3>2.1 下载并设置 iLoader</h3>
+        <div class="step"><div class="n">1</div><div class="c">电脑打开 <a href="https://github.com/nab138/iloader/releases" target="_blank">github.com/nab138/iloader/releases</a> 下载对应系统版本（开源免费，认准这个仓库和 iloader.app，别下同名山寨站）。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">打开后先在 <b>Language</b> 里选 <b>Simplified Chinese</b>（简体中文），重开一次界面就是中文。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">登录你的 Apple ID（小号）。<b>双重验证的验证码直接在软件里填</b>，不需要去生成「App 专用密码」。</div></div>
+        <div class="step"><div class="n">4</div><div class="c">数据线连手机 → 手机弹窗点 <b>「信任此电脑」</b>并输入锁屏密码 → 在 iLoader 左侧 <b>iDevice</b> 点你的设备（变蓝显示「已选择」）。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>2.2 安装 SideStore（关键：只装 SideStore，不要二合一）</h3>
+        <div class="step"><div class="n">1</div><div class="c">右侧 <b>INSTALLERS</b> 里点 <b>`SideStore`（稳定版）</b>。<br><span style="color:var(--dim);font-size:.8rem;">⚠️ 不要点 `LiveContainer + SideStore` 二合一项，原因见第 4 节。</span></div></div>
+        <div class="step"><div class="n">2</div><div class="c">等进度跑完，手机会出现 <b>SideStore</b> 图标。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">此时 iLoader 会<b>自动把配对文件放进 SideStore</b>，正常情况下你什么都不用做。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>2.3 配对文件（Pairing File）—— 这一步最容易卡</h3>
+        <div class="note">配对文件 = 「这台电脑被这台手机信任过」的凭证。SideStore 要脱离电脑续签，全靠它。</div>
+        <div class="step"><div class="n">1</div><div class="c"><b>正常情况下</b>：iLoader 已经放好了，打开 SideStore 按引导走即可，跳过本节。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">如果 SideStore 提示 <b>Pairing Required / 导入失败</b>：iLoader 左侧 <b>管理配对文件（Ctrl+P）</b> → 面板里对 <b>SideStore</b>（和后面的 LiveContainer）点 <b>`Place`</b>，或点顶部 <b>`Place In All Apps`</b>。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">若仍失败（<b>已知坑：iLoader 放的文件同时含 lockdown + remote 两种格式，新版 SideStore 会认错</b>），改用 <b>idevice_pair</b> 重新生成：<br>
+          ① 电脑装 <a href="https://github.com/jkcoxson/idevice_pair" target="_blank">jkcoxson/idevice_pair</a>（Windows 需 iTunes 驱动）<br>
+          ② 数据线连手机、点 <b>`Generate`</b><br>
+          ③ 点 <b>`Save to File`</b> 保存（<b>不要用</b>软件里的「放入设备」功能）<br>
+          ④ 把文件<b>改名为 `ALTPairingFile.mobiledevicepairing`</b>（必须去掉 .plist 后缀）<br>
+          ⑤ 传到手机「文件」App<br>
+          ⑥ SideStore → Settings → <b>Pairing File Management → `Reset Pairing File`</b> → <b>彻底划掉 SideStore 重开</b> → 选中这个文件</div></div>
+        <div class="warn">⚠️ 一定要先 <b>Reset</b> 再导入。只换文件不 Reset，旧记录还在用它，照样失败（这是实测踩过的坑）。</div>
+      </div>
+
+      <div class="stage">
+        <h3>2.4 手机端信任证书 + 开发者模式</h3>
+        <div class="step"><div class="n">1</div><div class="c"><b>设置 → 通用 → VPN 与设备管理</b> → 在「开发者 App」里点你的 Apple ID → <b>信任</b>。</div></div>
+        <div class="step"><div class="n">2</div><div class="c"><b>设置 → 隐私与安全性 → 开发者模式</b> → 打开 → 重启 → 重启后点「开启」并输密码。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">App Store 装 <b>LocalDevVPN</b> → 打开 → 点 <b>Connect</b>，<b>之后让它常连别断</b>（它耗电极低）。</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 3. 登录 ============ -->
+  <div class="method" id="s2">
+    <h2>🔑 3. 手机登录 SideStore（401 报错看这里）<span class="tag phone">纯手机</span></h2>
+    <div class="body">
+      <div class="step"><div class="n">1</div><div class="c">打开 SideStore → 底部 <b>Settings</b> → <b>`Sign in with Apple ID`</b> → 用<b>和 iLoader 同一个</b> Apple ID 登录。</div></div>
+      <div class="step"><div class="n">2</div><div class="c">双重验证选「Apple 设备验证」，输入手机上弹出的验证码。</div></div>
+      <div class="step"><div class="n">3</div><div class="c">成功后显示 <b>Free Developer Account</b>（免费开发者账号）就对了。</div></div>
+
+      <div class="stage">
+        <h3>3.1 登录报错 401（最常见）</h3>
+        <div class="errcase">
+          <div class="e">HTTP error (401): Apple PTM/TK endpoint returned HTTP 401</div>
+          <div class="why">直译：苹果的认证接口拒绝了这个请求。它不是网络不通，而是「身份数据无效」。</div>
+          <div class="r">原因①（占七成）：Anisette 服务器（模拟设备身份的服务）返回的数据无效</div>
+          <div class="s">解决：先在 Settings 里找到 Anisette 相关设置换服务器。<b>新版 0.7.x 把它从「高级设置」挪到了 `User Customizations → Anisette Client Configuration`</b>，里面把服务器列表换成 <code>SideStore (New)</code> 或 <code>jkcoxson</code>，并把 `Enable Auto Rotation` 关掉，保存后彻底划掉 App 重开。</div>
+          <div class="r">原因②（占三成）：Apple ID 本身被拒</div>
+          <div class="s">解决：电脑浏览器登录 <a href="https://appleid.apple.com" target="_blank">appleid.apple.com</a> 确认能登进去、没有「需同意新条款」、账号没被锁；顺手关掉<b>「高级数据保护(ADP)」</b>；确认用的是<b>主 Apple ID</b>，不是别名邮箱。</div>
+          <div class="r">原因③：密码被风控</div>
+          <div class="s">解决：去 appleid.apple.com → 登录与安全 → <b>App 专用密码</b> → 生成一个，填到 SideStore 密码框。</div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <h3>3.2 登录后必做：跑一次健康检查</h3>
+        <div class="step"><div class="n">1</div><div class="c">Settings → <b>`Health Check`</b> → 点一下，<b>核心项全绿</b>才算准备好（配对文件、隧道、Ping）。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">有一项黄色是 <b>`Developer Disk Image (DDI)` / JIT unavailable</b> —— <b>可以忽略</b>，那是给需要 JIT 的 App（模拟器类）用的，本助手不需要。</div></div>
+        <div class="note">💡 Health Check 全绿 ≠ 装 App 一定成功。真正的读写走 AFC 通道，锁屏、代理、并发都会把它掐断，见下一节。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 4. 装 LiveContainer ============ -->
+  <div class="method" id="s3">
+    <h2>📦 4. 安装 LiveContainer（用 SideStore 装，别用别的方式）<span class="tag hot">报错最多</span></h2>
+    <div class="body" style="padding-top:0">
+      <div class="warn" style="margin-top:12px">
+        <b>为什么不要二合一？</b> 实测：「LiveContainer + SideStore」二合一装上后——① 快捷指令里的刷新动作全部报 `ActionNotFound`，自动续签彻底没法做；② 装新 App 反复 `AFC 连接被重置`。<b>分开装（本教程）就都正常了。</b>
+      </div>
+
+      <div class="stage" style="margin-top:12px">
+        <h3>4.1 获取 LiveContainer.ipa</h3>
+        <div class="step"><div class="n">1</div><div class="c">官方地址：<code>https://github.com/LiveContainer/LiveContainer/releases/download/3.8.0/LiveContainer.ipa</code>（约 <b>4.5MB</b>）</div></div>
+        <div class="step"><div class="n">2</div><div class="c">国内 GitHub 直连经常被重置（下载中断/几十 KB）→ 在链接前加镜像前缀：<br><code>https://ghfast.top/https://github.com/LiveContainer/LiveContainer/releases/download/3.8.0/LiveContainer.ipa</code></div></div>
+        <div class="step"><div class="n">3</div><div class="c"><b>建议用手机 Safari 直接下载</b>（存到「文件」App 的「下载项」），<b>不要用微信/QQ 中转</b>——iOS 端常把 .ipa 传坏，装的时候会报「文件里找不到 App」。</div></div>
+        <div class="step"><div class="n">4</div><div class="c">下载后长按文件 → <b>显示简介</b>，确认大小是 <b>4.5 MB（4,707,271 字节）</b>。差太多就是坏包，重下。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>4.2 通过 SideStore 安装</h3>
+        <div class="step"><div class="n">1</div><div class="c">确认 <b>LocalDevVPN 已连接</b> → 手机 <b>设置 → 显示与亮度 → 自动锁定 → 永不</b>（安装期间<b>千万别锁屏</b>，锁屏=隧道断）。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">SideStore → <b>My Apps</b> → 左上 <b>`+`</b> → 从「文件」里选 <b>LiveContainer.ipa</b>。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">弹出 <b>「App Contains Extensions」</b> 选择框 → 选 <b>`Keep App Extensions (Register App ID for Each Extension)`</b>（第二个蓝项）。<br><span style="color:var(--dim);font-size:.8rem;">代价：吃掉 3 个 App ID（一周 10 个够用）。<b>绝对不要选 Remove App Extensions</b>，删了会残废：共享 App、快捷指令都用不了。</span></div></div>
+        <div class="step"><div class="n">4</div><div class="c">等 `Installing…` 走完，桌面/列表出现 <b>LiveContainer</b>，My Apps 里显示 <b>7 DAYS</b>。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>4.3 如果安装失败（这一步的报错都在这里）</h3>
+        <div class="errcase">
+          <div class="e">Failed to open remote AFC file / peer closed connection without sending TLS close_notify</div>
+          <div class="why">本质：SideStore 通过本机隧道把 App 传进手机，隧道中途断了。后面的「com.xxx could not be found」只是它的误报，<b>不是 ipa 坏了</b>。</div>
+          <div class="r">按顺序排查（90% 是前两条）</div>
+          <div class="s">
+            ① <b>锁屏了</b> → 自动锁定改「永不」，停在 SideStore 前台再装<br>
+            ② <b>LiveContainer 正在后台运行</b>，和 SideStore 抢隧道 → 从后台划掉它<br>
+            ③ 有其他代理/VPN 在跑 → 全部关掉，只留 LocalDevVPN<br>
+            ④ 断开重连 LocalDevVPN，再划掉 SideStore 重开<br>
+            ⑤ 还不行 → <b>重启手机</b>，重启后先连 VPN 再装<br>
+            ⑥ 检查 设置 → 无线局域网 → 当前网络 ⓘ → 关掉 <b>私有 Wi-Fi 地址</b>、<b>低数据模式</b>
+          </div>
+        </div>
+        <div class="errcase">
+          <div class="e">The bundle ID "com.xxx" does not match the one specified by the source</div>
+          <div class="why">你在用「链接/源」方式装（SideStore 把文件名当成了 bundle ID）。</div>
+          <div class="s">改成本地文件装：把 ipa 下到「文件」App，再从 <b>My Apps → +</b> 里选它，不要贴网址。</div>
+        </div>
+        <div class="errcase">
+          <div class="e">Maximum App ID limit reached / 装不下更多 App</div>
+          <div class="why">这 7 天内注册的 App ID 用完了（每周 10 个，滚动计算，不是 0 点重置）。</div>
+          <div class="s">等下一条额度释放；或在 iLoader 的 <b>App IDs</b> 页删掉不用的旧 ID（需打开 Allow App ID deletion，谨慎操作）；或换个 Apple ID。</div>
+        </div>
+        <div class="warn">⚠️ 每失败一次就可能烧掉一个 App ID，<b>别连续硬试</b>。先满足「VPN 连接 + 屏幕不锁 + LC 不在后台」三条件再点安装。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 5. 导入证书 + 装 IPA ============ -->
+  <div class="method" id="s4">
+    <h2>🔗 5. 导入证书 + 装本助手 IPA</h2>
+    <div class="body">
+      <div class="stage">
+        <h3>5.1 把证书交给 LiveContainer</h3>
+        <div class="step"><div class="n">1</div><div class="c">打开 <b>LiveContainer</b> → 底部 <b>设置</b> → 找 <b>`从 SideStore 导入证书`</b>（Import Certificate from SideStore）→ 确认导入。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">不导入证书，LC 里装 App 会直接失败或装完打不开 —— 这一步别跳。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>5.2 装本助手</h3>
+        <div class="step"><div class="n">1</div><div class="c">下载本助手 IPA（台账页「🍎 iOS」按钮，约 30MB），存到「文件」App。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">LiveContainer → 底部 <b>Apps</b> → 右上 <b>`+`</b> → <b>`通过 IPA 文件安装`</b> → 选中它。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">装完在 Apps 列表点图标启动。桌面不会多图标，App 住在 LC 里面。</div></div>
+        <div class="tip">✅ 装进 LC 的 App <b>不占苹果 3 个名额、不消耗 App ID</b>，想装几个装几个。</div>
+        <div class="note">📌 如果你只想用本助手这一个 App，也可以直接装进 <b>SideStore 的 My Apps</b>（占 1 个名额），更简单、兼容性最好。多个 App 才需要 LC。</div>
+      </div>
+
+      <div class="stage">
+        <h3>5.3 信任证书 + 开发者模式</h3>
+        <div class="step"><div class="n">1</div><div class="c"><b>设置 → 通用 → VPN 与设备管理 → 开发者 App</b> → 点你的 Apple ID → <b>信任</b>。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">首次打开若提示「需要开发者模式」：<b>设置 → 隐私与安全性 → 开发者模式</b> → 打开 → 重启 → 输密码确认。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">启动 App，能进登录页 = 全链路通了 🎉</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 6. 自动续签 ============ -->
+  <div class="method" id="s6">
+    <h2>⏰ 6. 自动续签（配一次，之后不用管）<span class="tag hot">最关键</span></h2>
+    <div class="body">
+      <div class="note">先理解：你手机上有 <b>3 样东西共用同一张 7 天证书</b> —— SideStore 自己、LiveContainer、以及 LC 里的所有 App。所以只要 <b>SideStore 能把「自己和 LC」刷新成功</b>，全家都活着。</div>
+
+      <div class="stage">
+        <h3>6.1 前提设置（不做这两步，自动化一定失败）</h3>
+        <div class="step"><div class="n">1</div><div class="c"><b>关掉 LiveContainer 的多任务常驻</b>：LC → 设置 → 多任务 → 取消 <b>`默认以多任务模式启动`</b>。<br><span style="color:var(--dim);font-size:.8rem;">原因：LC 在后台跑着会和 SideStore 抢隧道，导致刷新报 `ConnectionReset`。关掉后它进后台就被系统挂起，等效于"关掉它"。</span></div></div>
+        <div class="step"><div class="n">2</div><div class="c"><b>设置 → 无线局域网 → 当前网络 ⓘ</b> → 关掉 <b>私有 Wi-Fi 地址</b>、<b>低数据模式</b>（前者会让服务器认不出你的手机，是续签失败的常见元凶）。</div></div>
+        <div class="step"><div class="n">3</div><div class="c"><b>LocalDevVPN 保持连接</b>，别去断它。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>6.2 建快捷指令（5 个动作）</h3>
+        <div class="step"><div class="n">1</div><div class="c">打开「快捷指令」App → 右上 <b>`+`</b> → 改名 <b>自动续签</b>。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">依次添加动作：</div></div>
+        <table>
+          <tr><th>顺序</th><th>动作</th><th>说明</th></tr>
+          <tr><td>1</td><td><b>打开 App → SideStore</b></td><td>⚠️ 必须打开 <b>SideStore</b>，不要打开 LiveContainer，否则把冲突方叫醒</td></tr>
+          <tr><td>2</td><td><b>等待 5 秒</b></td><td>让 LC 彻底进后台被挂起</td></tr>
+          <tr><td>3</td><td><b>Refresh All Apps</b></td><td>选 <b>SideStore 版</b>（图标是紫色箭头那个）；如果只搜到 LiveContainer 版，说明结构还是二合一，回到第 2 节重装</td></tr>
+          <tr><td>4</td><td><b>等待 30 秒</b></td><td>给签名留时间，别急着断开</td></tr>
+          <tr><td>5</td><td><b>显示通知</b>「续签完成」</td><td>方便你确认它真的跑了</td></tr>
+        </table>
+      </div>
+
+      <div class="stage">
+        <h3>6.3 挂到自动化</h3>
+        <div class="step"><div class="n">1</div><div class="c">快捷指令 App → 底部 <b>自动化</b> → 右上 `+` → <b>特定时间</b>。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">时间设 <b>每天 08:00</b>，重复 <b>每天</b>（<b>不要设每周</b>：iOS 定时任务在锁屏/低电量时可能延迟几十分钟，每天跑才有缓冲）。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">执行方式选 <b>`立即运行`</b>，并关闭 <b>`运行前询问`</b>。</div></div>
+        <div class="step"><div class="n">4</div><div class="c">手动跑一次 → 回 My Apps 看 <b>SideStore 和 LiveContainer 是否都变回 7 DAYS</b>。</div></div>
+      </div>
+
+      <div class="stage">
+        <h3>6.4 报错：ActionNotFound / 找不到操作</h3>
+        <div class="errcase">
+          <div class="e">LNPerformActionErrorCodeActionNotFound</div>
+          <div class="why">这个动作的「宿主 App」不存在。绝大多数情况是<b>装的是二合一</b>（SideStore 住在 LiveContainer 里，系统里没有独立的 SideStore 给它调）。</div>
+          <div class="s">解决：按第 2 节重装成 <b>SideStore 独立版</b>，再在 SS 里装 LC。独立装后这个动作就正常了（实测）。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 7. 日常维护 ============ -->
+  <div class="method" id="s7">
+    <h2>🩺 7. 日常维护：怎么判断会不会掉签</h2>
+    <div class="body">
+      <div class="step"><div class="n">1</div><div class="c">打开 SideStore → <b>My Apps</b>，看两个绿色标签：</div></div>
+      <table>
+        <tr><th>显示</th><th>含义</th><th>动作</th></tr>
+        <tr><td><b>7 DAYS</b>（绿）</td><td>刚续过</td><td>不用管</td></tr>
+        <tr><td>3~5 DAYS</td><td>正常消耗，自动化会刷回</td><td>观察</td></tr>
+        <tr><td><b>1~2 DAYS</b></td><td>⚠️ 自动化可能漏了</td><td><b>立刻手动刷</b>：开 VPN → 点每行右侧刷新（<b>逐个刷</b>，别并发）</td></tr>
+        <tr><td><b>Expired</b>（红）</td><td>签名过期，App 打不开（数据还在）</td><td>只要 SideStore 还能开：开 VPN → Refresh → 立刻恢复</td></tr>
+      </table>
+      <div class="warn">
+        <b>死亡线只有一个：连 SideStore 都过期。</b> 那时手机端没有任何工具能自救，只能插电脑用 iLoader 重装（同 bundle id 覆盖安装，数据一般保留）。<br>
+        所以请守住：<b>每周日花 30 秒看一眼天数</b>，这就是你唯一需要的"手动保险"。
+      </div>
+      <div class="stage" style="margin-top:12px">
+        <h3>7.1 三条禁忌</h3>
+        <div class="step"><div class="n">!</div><div class="c"><b>别升级 iOS 大版本</b>（如 17→18/26）：配对文件会失效，得重新插电脑生成。</div></div>
+        <div class="step"><div class="n">!</div><div class="c"><b>别在装/刷的时候锁屏</b>：锁屏掐断 VPN 隧道 → 必然失败。</div></div>
+        <div class="step"><div class="n">!</div><div class="c"><b>别用 iLoader「导入 IPA」装 App</b>：会<b>吊销 SideStore 自己的证书</b>，整条链路报废。所有 App 一律通过 SideStore 装。</div></div>
+      </div>
+      <div class="stage">
+        <h3>7.2 数据安全</h3>
+        <div class="step"><div class="n">1</div><div class="c">续签/覆盖安装<b>不会丢数据</b>；只有「删除 App」才会丢。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">装进 LC 的 App 各自独立沙盒，互不相通。本助手的阵容/项目数据走云端同步，换签名不影响。</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 8. 报错速查 ============ -->
+  <div class="method" id="err">
+    <h2>🧯 8. 报错速查表（对着关键字找）</h2>
+    <div class="body">
+      <table>
+        <tr><th>你看到的报错</th><th>真实原因</th><th>怎么修</th></tr>
+        <tr><td><code>401 / PTM/TK endpoint</code></td><td>Anisette 身份数据无效，或 Apple ID 被拒</td><td>换 Anisette 服务器（新版在 User Customizations）；关 ADP；用 App 专用密码；确认是主账号</td></tr>
+        <tr><td><code>Pairing Required / No valid pairing file</code></td><td>配对文件缺失或格式不对</td><td>iLoader「管理配对文件 → Place」；不行用 idevice_pair 生成 remote 格式，<b>改名 ALTPairingFile.mobiledevicepairing</b></td></tr>
+        <tr><td><code>Health Check 配对失效 / 红项</code></td><td>配对记录和手机当前状态对不上</td><td>Pairing File Management → <b>Reset</b> → 杀 App 重开 → 重导</td></tr>
+        <tr><td><code>AFC / TLS close_notify / peer closed</code></td><td>隧道被掐断（锁屏、并发、代理）</td><td>不锁屏 + 划掉 LC + 关代理 + 重连 VPN + 重启手机</td></tr>
+        <tr><td><code>ConnectionReset / Broken pipe</code>（刷新时）</td><td>LC 在后台和 SideStore 抢隧道</td><td>关 LC「默认多任务」；刷新前把 LC 划掉；<b>逐个刷</b>不要 Refresh All 并发</td></tr>
+        <tr><td><code>Failed to install profile</code></td><td>装描述文件时隧道断了（同上）</td><td>同上；并确认 LocalDevVPN 仍是 Connected（可能被系统杀掉）</td></tr>
+        <tr><td><code>could not be found</code>（安装时）</td><td>上游 AFC 失败导致的<b>误报</b>，不是 ipa 坏</td><td>按 AFC 那条排查；同时确认 ipa 大小对（LC 4.5MB / 本助手 30MB）</td></tr>
+        <tr><td><code>bundle ID does not match the source</code></td><td>用链接/源方式装</td><td>改成把 ipa 下到「文件」→ My Apps → + 选文件</td></tr>
+        <tr><td><code>ActionNotFound</code>（快捷指令）</td><td>二合一导致动作宿主不存在</td><td>重装为 SideStore 独立版</td></tr>
+        <tr><td><code>Maximum App ID limit reached</code></td><td>7 天 10 个额度用完</td><td>等额度释放 / 删旧 App ID / 换账号</td></tr>
+        <tr><td><code>Unable to verify pairing file</code></td><td>文件被改名错、或内容是 lockdown 格式</td><td>确认后缀是 <code>.mobiledevicepairing</code>；重新用 idevice_pair 生成</td></tr>
+        <tr><td>App 图标灰掉 / 点开闪退</td><td>签名过期</td><td>开 VPN → Refresh（SideStore 还活着就能救）</td></tr>
+        <tr><td>「不受信任的开发者」</td><td>没信任证书</td><td>设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID</td></tr>
+      </table>
+      <div class="note">🔎 万能三步诊断法：<b>①看 Health Check 哪项红 → ②看是不是锁屏/代理/LC 在后台 → ③重启手机重连 VPN 再试一次</b>。80% 的问题走完这三步就好了。</div>
+    </div>
+  </div>
+
+  <!-- ============ 9. FAQ ============ -->
+  <div class="method" id="faq">
+    <h2>❓ 9. 常见问题</h2>
+    <div class="body">
+      <div class="step"><div class="n q">Q</div><div class="c"><b>真的能永久用吗？</b><br>能，但"永久"= 靠持续续签维持。只要 My Apps 里两个都还是 7 DAYS，就一直能用；哪天没人刷，到期就打不开（数据不丢）。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>7 天到期闪退了怎么办？</b><br>只要 SideStore 还能打开：开 LocalDevVPN → My Apps → 逐个刷新 → 立刻恢复。连 SideStore 也过期才需要电脑。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>为什么我只能装 3 个 App？</b><br>苹果限制。用 LiveContainer 装可以突破，壳里的 App 不计数。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>App ID 额度什么时候重置？</b><br>不是每天 0 点，是<b>每个 App ID 注册满 7 天后单独释放</b>，每周滚动 10 个。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>快捷指令能加「关闭 LiveContainer」吗？</b><br>不能，非越狱 iOS 没有杀进程的接口。用「关掉 LC 的多任务常驻 + 快捷指令先打开 SideStore」等效替代。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>LiveContainer 里一次只能开一个 App 吗？</b><br>前台只有一个，后台可以多个（前提是开了多任务模式）。但续签前请把它关掉，否则抢隧道。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>换手机 / 恢复备份后怎么办？</b><br>配对文件与设备绑定，必须重新走一次第 2 节（插电脑），再重装。</div></div>
+      <div class="step"><div class="n q">Q</div><div class="c"><b>安全吗？</b><br>签名在你本机/本机隧道完成，账号密码不经过第三方服务器。但仍建议用小号。本页不收集任何账号信息。</div></div>
+    </div>
+  </div>
+
+  <!-- ============ 10. 备用方案 ============ -->
+  <div class="method" id="other">
+    <h2>🧰 10. 备用方案（不想折腾就用这些）</h2>
+    <div class="body">
       <details>
-        <summary>展开：轻松签（另一款免费手机签名工具）怎么用？</summary>
-        <div class="step"><div class="n">1</div><div class="c">Safari 访问轻松签官网，按你的 iOS 版本下载对应版本安装。</div></div>
-        <div class="step"><div class="n">2</div><div class="c">工具内「导入证书」（可用免费证书或你自己的）→ 导入本助手 IPA → 底部「应用 → 未签名」里找到它 → 点「签名」→ 按指引安装。</div></div>
+        <summary>方法 A：爱思助手（电脑端，最简单，但每 7 天要插一次电脑）</summary>
+        <div class="step"><div class="n">1</div><div class="c">电脑装 <a href="https://i4.cn" target="_blank">爱思助手</a> → 数据线连手机 → 点「信任」。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">工具箱 → <b>IPA 签名</b> → 添加 Apple ID（免费账号即可）→ 添加本助手 IPA → <b>开始签名</b>。</div></div>
+        <div class="step"><div class="n">3</div><div class="c">签好后安装到手机 → 设置 → 通用 → VPN 与设备管理 → <b>信任</b> → 开开发者模式。</div></div>
+        <div class="warn">7 天到期后要重新插电脑签一次。适合"家里有电脑、只装一两个 App"的人。</div>
+      </details>
+      <details>
+        <summary>方法 B：全能签 / 轻松签（手机端，需要证书）</summary>
+        <div class="step"><div class="n">1</div><div class="c">Safari 访问官网安装工具 → 设置里信任企业证书。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">工具内导入证书 → 导入本助手 IPA → 点「签名」→ 安装。</div></div>
+        <div class="warn">免费证书经常掉签，掉签后重签即可；稳定性看证书来源。</div>
+      </details>
+      <details>
+        <summary>方法 C：买个人/企业证书（最稳，一年不掉签）</summary>
+        <div class="step"><div class="n">1</div><div class="c">准备 <b>.p12 证书</b> + <b>.mobileprovision 描述文件</b>（含你手机 UDID）。</div></div>
+        <div class="step"><div class="n">2</div><div class="c">导入全能签/轻松签 → 以后任何 IPA 选这张证书签名即可，有效期 1 年。</div></div>
+        <div class="tip">适合长期重度使用。缺点是证书要花钱，且共享企业证书有被苹果吊销的风险。</div>
       </details>
     </div>
   </div>
 
-  <!-- 常见问题 -->
-  <div class="method">
-    <h2>❓ 常见问题</h2>
-    <div class="body">
-      <div class="step"><div class="n">Q</div><div class="c"><b>打开提示「不受信任的开发者」？</b><br>设置 → 通用 → VPN 与设备管理 → 信任对应证书。</div></div>
-      <div class="step"><div class="n">Q</div><div class="c"><b>装好打不开 / 一直转圈？</b><br>iOS 16+ 去 设置 → 隐私与安全性 → 开发者模式 开启；或重新签名安装一次。</div></div>
-      <div class="step"><div class="n">Q</div><div class="c"><b>7 天后闪退怎么办？</b><br>正常现象，个人签名 7 天到期。用原方法重新签名安装即可，App 内数据保留（卸载重装才会丢）。</div></div>
-      <div class="step"><div class="n">Q</div><div class="c"><b>签了 3 个就签不了？</b><br>免费 Apple ID 限制同时签 3 个 App，删掉不用的或换证书。</div></div>
-      <div class="step"><div class="n">Q</div><div class="c"><b>签名失败/证书申请失败？</b><br>换邮箱注册的 Apple ID、去 account.apple.com 登录一次、或换一个证书重试。</div></div>
-    </div>
-  </div>
-
   <div class="footer">
-    教程整理于 2026-12 · 工具官网地址可能变动，认准官方渠道<br>
-    签名有风险，请按需选择合适方式 · 本助手不收集任何签名账号信息
+    教程整理于 2026-12 · 基于真机实测（iOS 17.3 + SideStore + LiveContainer）<br>
+    工具只从官方仓库下载：iLoader / LiveContainer / idevice_pair · 本页不收集任何 Apple ID 信息<br>
+    签名有风险，请仅用于安装你合法拥有或自研的 App
   </div>
 </div>
 </body>
