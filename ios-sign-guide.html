@@ -117,11 +117,68 @@
         <li>Windows 需先装 <b>iTunes</b> 或微软商店的「Apple 设备」（iLoader 靠它识别手机）</li>
         <li>一根<b>能传数据的线</b>（不是只能充电的）</li>
         <li>一个 <b>Apple ID 小号</b>（邮箱注册的更好，别用手机号注册的）</li>
-        <li>手机 <b>App Store 装 LocalDevVPN</b>（国区搜不到 → 用非国区/美区 ID 下载）</li>
+        <li>一条<b>本机回环隧道</b>：<b>LocalDevVPN</b>（美区 App Store）<b>或</b> 小火箭/圈X（见下方 1.1 三选一）</li>
         <li>手机连 <b>Wi-Fi</b>（后续所有安装、续签都在 Wi-Fi 下做，别用蜂窝）</li>
         <li>先下载好 <b>本助手 IPA</b>（在邀请码台账页点「🍎 iOS」），确认文件约 <b>30MB</b></li>
       </ul>
-      <div class="note">📌 全程不要开任何代理/加速器（Clash、圈X、Shadowrocket 等）。VPN 图标同时出现两个，一定失败。</div>
+      <div class="note">📌 全程不要开任何代理/加速器（Clash、圈X、Shadowrocket 等）。VPN 图标同时出现两个，一定失败。<br>
+      <b>唯一例外</b>：如果你按下面「1.1」用代理软件做本地回环，那就只留那一个。</div>
+
+      <div class="stage">
+        <h3>1.1 没有美区账号，装不了 LocalDevVPN？三条路选一条</h3>
+        <div class="note">LocalDevVPN 只在<b>美区 App Store</b> 上架（国区搜不到）。它本身没替代品不行 —— SideStore 续签需要一条「本机回环隧道」，有三条实现方式：</div>
+
+        <div class="warn" style="border-left-color:#4fc3f7;background:rgba(79,195,247,.08);color:#c6e9ff">
+          <b>先说一条死路：</b>不要试图「在网上找 LocalDevVPN 的 ipa 拿去签名」。App Store 的 ipa 是 <b>FairPlay 加密</b>的，只有越狱设备解密后才能重签，普通签名工具一定会报错。别浪费时间。
+        </div>
+
+        <details open>
+          <summary>✅ 方式 A：用小火箭 / 圈X 做本地回环（有代理软件就走这条，不用美区账号）</summary>
+          <div style="font-size:.86rem;margin-top:8px">
+            <b>原理一句话：</b>SideStore 会往 <code>10.7.0.1</code> 这个本机地址发请求，代理软件只要把这个地址的流量「反射回手机自己」就行。
+          </div>
+
+          <div class="stage" style="margin-top:10px">
+            <h3>小火箭（Shadowrocket）详细设置</h3>
+            <div class="step"><div class="n">1</div><div class="c">打开小火箭 → 底部 <b>「设置」</b>标签页（最右那个齿轮）。</div></div>
+            <div class="step"><div class="n">2</div><div class="c">在设置页往下翻，找 <b>「包含路由」（Include Routes）</b>。<br>
+              <span style="color:var(--dim);font-size:.8rem;">不同版本位置和叫法略有差别：可能在「其它 / 高级 / 隧道 / 本地回环」分组里。找不到就先把小火箭升级到最新版再翻一遍。</span></div></div>
+            <div class="step"><div class="n">3</div><div class="c">点进去，<b>添加一条 <code>10.7.0.1/32</code></b>（如果是一个开关，就打开它并填入这个地址）。保存。</div></div>
+            <div class="step"><div class="n">4</div><div class="c">回小火箭首页 → <b>全局路由</b> 保持 <b>「配置」</b>或<b>「代理」</b>（两个都可以，别选「直连」）→ <b>打开顶部开关</b>，让 VPN 处于已连接。</div></div>
+            <div class="step"><div class="n">5</div><div class="c">打开 <b>SideStore</b> → <b>Settings → Connection Config</b>：<br>
+              ・<b>`Use Local VPN` → 关闭</b><br>
+              ・<b>`Device IP` → 填 `10.7.0.1`</b><br>
+              ・点 <b>`Confirm`</b> 保存</div></div>
+            <div class="step"><div class="n">6</div><div class="c"><b>把 SideStore 从后台彻底划掉，重新打开</b>（这一步不做，设置不生效）。</div></div>
+            <div class="step"><div class="n">7</div><div class="c">进 <b>My Apps</b>，随便点一个 <b>Refresh</b> 测试。成功 = 不需要 LocalDevVPN 了。</div></div>
+            <div class="warn">⚠️ 小火箭的 VPN 只能同时开一条，所以以后<b>续签时用「代理」模式连着小火箭就行</b>，不要再开 LocalDevVPN，两个一起开会互相顶掉。</div>
+            <div class="note">📌 圈X（Quantumult X）：配置文件 <code>[general]</code> 段加一行 <code>reflected_routes = 10.7.0.1/32</code>，重启圈X 生效，SideStore 那边同样改成 Device IP 10.7.0.1。<br>
+            Surge / Loon：用 IP Rewrite / 插件把 <code>10.7.0.1</code> 设为 <code>reflect</code>。</div>
+          </div>
+        </details>
+
+        <details>
+          <summary>✅ 方式 B：注册一个免费美区 Apple ID（最正规，5 分钟）</summary>
+          <div style="font-size:.86rem;margin-top:8px">
+            <div class="step"><div class="n">1</div><div class="c">电脑浏览器打开 <a href="https://appleid.apple.com" target="_blank">appleid.apple.com</a> → 创建账号，国家/地区选 <b>美国</b>。</div></div>
+            <div class="step"><div class="n">2</div><div class="c">地址随便填一个美国地址（搜「美国免税州地址生成」即可），<b>付款方式选「无 / None」</b>。</div></div>
+            <div class="step"><div class="n">3</div><div class="c">手机 <b>App Store</b>（不是「设置」里的 Apple ID）退出当前账号 → 登这个美区号 → 搜 <b>LocalDevVPN</b>（开发者 Coxson Engineering LLC）下载。</div></div>
+            <div class="step"><div class="n">4</div><div class="c">下完切回你自己的账号。<b>千万别在「设置 → Apple ID」里登共享/美区号</b>，有锁机风险。</div></div>
+            <div class="warn">⚠️ 不要用网上公开的「共享美区 ID」登 App Store 之外的地方；也不要在这台设备上把它当主账号。</div>
+          </div>
+        </details>
+
+        <details>
+          <summary>⚠️ 方式 C：签 StosVPN（老方案，成功率看运气）</summary>
+          <div style="font-size:.86rem;margin-top:8px">
+            <div class="step"><div class="n">1</div><div class="c">StosVPN 是 LocalDevVPN 的前身，有人以 ipa 形式分发，可以用爱思或 SideStore 签名安装。</div></div>
+            <div class="step"><div class="n">2</div><div class="c">但它靠 <code>NetworkExtension</code> 权限起隧道，<b>免费 Apple ID 常常申请不到这个权限</b> —— 表现是装上了、点 Connect 没反应/秒退。</div></div>
+            <div class="warn">⚠️ 能装不代表能用。试两次不行就直接换方式 A 或 B，别在这耗。</div>
+          </div>
+        </details>
+
+        <div class="tip">🎯 <b>怎么选：</b>你手机上<b>已经有小火箭/圈X</b> → 走 <b>A</b>（最省事，还顺带解决下载和 Anisette 联网）；<b>没有</b> → 走 <b>B</b>（注册个美区小号，只用来下这一个 App）。</div>
+      </div>
     </div>
   </div>
 
@@ -291,7 +348,7 @@
         <h3>6.1 前提设置（不做这两步，自动化一定失败）</h3>
         <div class="step"><div class="n">1</div><div class="c"><b>关掉 LiveContainer 的多任务常驻</b>：LC → 设置 → 多任务 → 取消 <b>`默认以多任务模式启动`</b>。<br><span style="color:var(--dim);font-size:.8rem;">原因：LC 在后台跑着会和 SideStore 抢隧道，导致刷新报 `ConnectionReset`。关掉后它进后台就被系统挂起，等效于"关掉它"。</span></div></div>
         <div class="step"><div class="n">2</div><div class="c"><b>设置 → 无线局域网 → 当前网络 ⓘ</b> → 关掉 <b>私有 Wi-Fi 地址</b>、<b>低数据模式</b>（前者会让服务器认不出你的手机，是续签失败的常见元凶）。</div></div>
-        <div class="step"><div class="n">3</div><div class="c"><b>LocalDevVPN 保持连接</b>，别去断它。</div></div>
+        <div class="step"><div class="n">3</div><div class="c"><b>隧道保持连接</b>：用 LocalDevVPN 就一直连着它；用<b>小火箭/圈X</b> 方案的，就保持代理软件开着（副标题按 1.1 方式 A 配好 Device IP），别再叠一个 VPN。</div></div>
       </div>
 
       <div class="stage">
