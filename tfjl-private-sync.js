@@ -9,8 +9,8 @@
     const SYNC_GIST = 'c2f94e81f3077b63f6fd386fd2040133';
     const PRE = 'tfjl_priv_';
     const META_FILE = 'sync_index.json';
-    // 清理策略：30天没被手机绑定/拉取 = 死数据；180天无任何活动 = 长期不用
-    const STALE_UNBOUND_DAYS = 30;
+    // 清理策略：上传后 15 分钟内没被手机绑定 = 死数据（可清理）；180天无任何活动 = 长期不用
+    const STALE_UNBOUND_MS = 15 * 60 * 1000;
     const STALE_INACTIVE_DAYS = 180;
     const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -233,7 +233,7 @@
             + '<div id="tfjlPrivMsg" style="font-size:.78rem;color:#ffb74d;margin:9px 0;min-height:20px;"></div>'
             + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
             + '<button id="tfjlPrivDown" style="flex:1;padding:10px;border:none;border-radius:8px;border:1px solid rgba(79,195,247,.5);background:rgba(79,195,247,.12);color:#4fc3f7;font-weight:700;cursor:pointer;">下载并覆盖</button></div>'
-            + '<div style="font-size:.72rem;color:#ffb74d;margin-top:10px;">⚠️ 下载会覆盖本机同名字段，建议先备份。</div>'
+            + '<div style="font-size:.72rem;color:#ff8a80;margin-top:10px;">⚠️ 上传后 <b>15 分钟内</b>必须在手机端输入同一密码绑定，超时未绑定会被管理员当死数据清理。下载会覆盖本机同名字段，建议先备份。</div>'
             + '</div>';
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
@@ -260,7 +260,7 @@
             try {
                 const s = await window.TFJL_SYNC.upload(pwd());
                 window.TFJL_SYNC.bind(pwd());
-                msg('✅ 已上传 ' + s.keys + ' 项设置 · ' + new Date(s.ts).toLocaleString() + ' · 密码已记住');
+                msg('✅ 已上传 ' + s.keys + ' 项 · ' + new Date(s.ts).toLocaleString() + ' · 密码已记住。⚠️ 请 15 分钟内在手机端绑定，否则会被当作死数据清理。');
             } catch (e) { msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {

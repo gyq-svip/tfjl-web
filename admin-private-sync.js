@@ -7,7 +7,7 @@
     const GID = 'c2f94e81f3077b63f6fd386fd2040133';
     const META = 'sync_index.json';
     const PRE = 'tfjl_priv_';
-    const STALE_UNBOUND_DAYS = 30;
+    const STALE_UNBOUND_MS = 15 * 60 * 1000;   // 上传后 15 分钟未绑定手机 = 死数据
     const STALE_INACTIVE_DAYS = 180;
 
     function tok() { return (typeof getGistToken === 'function') ? getGistToken() : ''; }
@@ -42,10 +42,11 @@
             const f = g.files[name], m = mi[name] || {};
             const last = Math.max(m.lastSeen || 0, m.lastPull || 0, m.lastUpload || 0);
             const d = days(last);
-            const staleUnbound = !m.bound && d != null && d >= STALE_UNBOUND_DAYS;
+            const ageMs = last ? Date.now() - last : null;
+            const staleUnbound = !m.bound && ageMs != null && ageMs >= STALE_UNBOUND_MS;
             const staleInactive = d != null && d >= STALE_INACTIVE_DAYS;
             files.push({ name: name, size: m.size || f.size || 0, first: m.first || 0, last: last, bound: !!m.bound,
-                days: d, stale: staleUnbound || staleInactive, reason: staleInactive ? '长期无活动 ' + STALE_INACTIVE_DAYS + '天' : (staleUnbound ? '从未被手机绑定 ' + STALE_UNBOUND_DAYS + '天' : '') });
+                days: d, stale: staleUnbound || staleInactive, reason: staleInactive ? '长期无活动 ' + STALE_INACTIVE_DAYS + '天' : (staleUnbound ? '上传后 15 分钟未绑定' : '') });
         });
         files.sort(function (a, b) { return a.last - b.last; });
         return files;
@@ -56,7 +57,7 @@
         if (!box) return;
         if (!files.length) { box.innerHTML = '<div style="color:#8a96ac;font-size:.8rem;padding:20px;text-align:center;">暂无个人同步数据</div>'; return; }
         const stale = files.filter(function (f) { return f.stale; });
-        let h = '<div style="color:#ffb74d;font-size:.76rem;margin-bottom:10px;">共 <b>' + files.length + '</b> 份 · 可清理 <b style="color:#ff8a80;">' + stale.length + '</b> 份（未绑定超过 ' + STALE_UNBOUND_DAYS + ' 天 / 无活动超过 ' + STALE_INACTIVE_DAYS + ' 天）</div>';
+        let h = '<div style="color:#ffb74d;font-size:.76rem;margin-bottom:10px;">共 <b>' + files.length + '</b> 份 · 可清理 <b style="color:#ff8a80;">' + stale.length + '</b> 份（上传后 15 分钟未绑定 / 无活动超过 ' + STALE_INACTIVE_DAYS + ' 天）</div>';
         h += '<table style="width:100%;border-collapse:collapse;font-size:.74rem;"><tr style="color:#4fc3f7;"><th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.15);">哈希文件名</th><th>状态</th><th>最后活跃</th><th>体积</th><th>操作</th></tr>';
         files.forEach(function (f) {
             h += '<tr style="border-bottom:1px solid rgba(255,255,255,.07);">'
@@ -100,7 +101,7 @@
     };
 
     window.privSyncAdminDeleteUnbound = async function () {
-        if (!confirm('确定删除全部「未绑定」的加密数据？\n这些人从没在手机上输入密码绑定过，基本是测试或废弃数据。\n删除不可恢复！')) return;
+        if (!confirm('确定删除全部「未绑定」的加密数据？\n这些人从没在手机上输入密码绑定过，基本是测试或废弃数据。\n（上传超过 15 分钟未绑定同样算死数据）\n删除不可恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');
         try {
             const list = (await load()).filter(function (f) { return !f.bound; });
@@ -124,7 +125,7 @@
     };
 
     window.privSyncAdminClean = async function () {
-        if (!confirm('确定清理所有“未绑定超过 ' + STALE_UNBOUND_DAYS + ' 天 / 无活动超过 ' + STALE_INACTIVE_DAYS + ' 天”的加密数据？此操作不可恢复！')) return;
+        if (!confirm('确定清理所有“上传后 15 分钟未绑定手机 / 无活动超过 ' + STALE_INACTIVE_DAYS + ' 天”的加密数据？此操作不可恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');
         try {
             const list = (await load()).filter(function (f) { return f.stale; });

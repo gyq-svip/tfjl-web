@@ -19,7 +19,7 @@ class PrivateSync {
   static const atKey = 'tfjl_private_sync_at';
   static const _pre = 'tfjl_priv_';
   static const metaFile = 'sync_index.json';
-  static const staleUnboundDays = 30;
+  static const staleUnboundMs = 15 * 60 * 1000;
   static const staleInactiveDays = 180;
 
   static Uint8List _u8(String s) => Uint8List.fromList(utf8.encode(s));
@@ -33,6 +33,16 @@ class PrivateSync {
   static String fileNameFor(String pwd) {
     final d = sha256.convert(_u8('tfjl-file-$pwd')).bytes;
     return _pre + d.take(12).map((b) => b.toRadixString(16).padLeft(2, '0')).join() + '.json';
+  }
+
+  /// 密码强度校验（与 Web tfjl-private-sync.js 一致）
+  static const _weakPwds = ['12345678', '123456789', 'password', 'qwerty', 'abc12345',
+    '11111111', '00000000', 'admin123', 'iloveyou', '66666666', '88888888'];
+  static String? checkPwd(String p) {
+    if (p.length < 8) return '密码至少 8 位';
+    if (!p.contains(RegExp(r'[a-zA-Z]')) || !p.contains(RegExp(r'[0-9]'))) return '必须同时包含字母和数字';
+    if (_weakPwds.contains(p.toLowerCase())) return '这个密码太常见，换一个';
+    return null;
   }
 
   /// PBKDF2-HMAC-SHA256（crypto 包 3.0.3 无 Pbkdf2 类，手写标准实现）
