@@ -1,0 +1,171 @@
+// ============================================================
+// 🔐 个人加密阵容同步（Web / PC 端）v1  2026-12-06
+//   数据：全量 localStorage 快照（排除 token / 图片 / 临时缓存）
+//   加密：PBKDF2-HMAC-SHA256 派生密钥 + HMAC 流加密 + HMAC 校验（两端同算法）
+//   存储：专用 Secret Gist，文件名由密码 SHA-256 派生（昵称不参与匹配）
+// ============================================================
+(function () {
+    'use strict';
+    const SYNC_GIST = 'c2f94e81f3077b63f6fd386fd2040133';
+    const PRE = 'tfjl_priv_';
+    const enc = new TextEncoder(), dec = new TextDecoder();
+
+    // 不参与同步：凭证、缓存、图片、纯临时状态
+    const SKIP_RE = /^(gistToken|tfjl_admin|TFJL_Admin_SavedPwd|TFJL_LoggedIn|TFJL_Device_ID|tfjl_device_id|TFJL_HasSetNick|tfjl_gist_backup_last_ts|tfjl_copy_log|TFJL_Sync|TFJL_Pending_Sync|TDJL_.*cache|.*_cache|.*Cache|TFJL_LoginLog|TFJL_ApiUsageHistory|DIAG_HEARTBEAT_KEY|tdjl_diag_log|TFJL_ShareBgData|TFJL_ShareHomeQr)$/i;
+    const SKIP_IMAGE = /^(data:image|\.png|\.jpg|\.jpeg|\.webp|\.gif|\.svg|blob:|file:)/i;
+
+    function b64u(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+    function unb64u(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
+    function xor(a, b) { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] ^ b[i]; return o; }
+
+    async function importKey(raw, usage) { return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, usage); }
+    async function hmac(keyBytes, data) {
+        const k = await importKey(keyBytes, ['sign']);
+        return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+    }
+    async function derive(pwd, salt) {
+        const base = await crypto.subtle.importKey('raw', enc.encode(pwd), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' }, base, 256);
+        const root = new Uint8Array(bits);
+        return { enc: await hmac(root, enc.encode('tfjl-enc-v1')), mac: await hmac(root, enc.encode('tfjl-mac-v1')) };
+    }
+    async function fileName(pwd) {
+        const d = await crypto.subtle.digest('SHA-256', enc.encode('tfjl-file-' + pwd));
+        return PRE + Array.from(new Uint8Array(d)).slice(0, 12).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('') + '.json';
+    }
+
+    async function encrypt(plainObj, pwd) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const keys = await derive(pwd, salt);
+        const data = enc.encode(JSON.stringify(plainObj));
+        const blocks = Math.ceil(data.length / 32);
+        const out = new Uint8Array(data.length);
+        for (let b = 0; b < blocks; b++) {
+            const ctr = new Uint8Array(4); const v = b; ctr[0] = v >>> 24; ctr[1] = v >>> 16 & 255; ctr[2] = v >>> 8 & 255; ctr[3] = v & 255;
+            const ks = await hmac(keys.enc, new Uint8Array([...salt, ...ctr]));
+            const from = b * 32, to = Math.min(from + 32, data.length);
+            const part = xor(data.slice(from, to), ks.slice(0, to - from));
+            out.set(part, from);
+        }
+        const tag = (await hmac(keys.mac, new Uint8Array([...salt, ...out]))).slice(0, 16);
+        return { v: 1, alg: 'hmac-stream-v1', salt: b64u(salt), ct: b64u(out), tag: b64u(tag) };
+    }
+
+    async function decrypt(env, pwd) {
+        if (!env || env.v !== 1 || env.alg !== 'hmac-stream-v1') throw new Error('不支持的加密格式');
+        const salt = unb64u(env.salt), ct = unb64u(env.ct), tag = unb64u(env.tag);
+        const keys = await derive(pwd, salt);
+        const tag2 = (await hmac(keys.mac, new Uint8Array([...salt, ...ct]))).slice(0, 16);
+        if (tag.length !== tag2.length || tag.some(function (b, i) { return b !== tag2[i]; })) throw new Error('密码错误或数据被篡改');
+        const blocks = Math.ceil(ct.length / 32); const out = new Uint8Array(ct.length);
+        for (let b = 0; b < blocks; b++) {
+            const ctr = new Uint8Array(4); const v = b; ctr[0] = v >>> 24; ctr[1] = v >>> 16 & 255; ctr[2] = v >>> 8 & 255; ctr[3] = v & 255;
+            const ks = await hmac(keys.enc, new Uint8Array([...salt, ...ctr]));
+            const from = b * 32, to = Math.min(from + 32, ct.length);
+            out.set(xor(ct.slice(from, to), ks.slice(0, to - from)), from);
+        }
+        return JSON.parse(dec.decode(out));
+    }
+
+    function snapshot() {
+        const out = {}; let n = 0;
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k)) continue;
+            const v = localStorage.getItem(k) || '';
+            if (v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
+            out[k] = v; n++;
+        }
+        return { v: 1, ts: Date.now(), app: 'tfjl-web', keys: n, data: out };
+    }
+
+    async function gistHeaders() {
+        const tok = (typeof getGistToken === 'function') ? getGistToken() : '';
+        if (!tok) throw new Error('请先在设置里配置 Gist Token');
+        return { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok, 'Content-Type': 'application/json' };
+    }
+    async function gistGet(name) {
+        const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { headers: await gistHeaders(), cache: 'no-store' });
+        if (!r.ok) throw new Error('读取云端失败 HTTP ' + r.status);
+        const d = await r.json(); const f = d.files && d.files[name];
+        if (!f) return null;
+        let txt = f.content || '';
+        if (f.truncated) txt = await fetch(f.raw_url, { cache: 'no-store' }).then(function (x) { return x.text(); });
+        return txt;
+    }
+    async function gistPut(name, content) {
+        const files = {}; files[name] = { content: content };
+        const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: await gistHeaders(), body: JSON.stringify({ files: files }) });
+        if (!r.ok) throw new Error('上传云端失败 HTTP ' + r.status);
+        return true;
+    }
+
+    window.TFJL_SYNC = {
+        bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
+        boundPwd() { try { return localStorage.getItem('TFJL_Sync_Pwd') || ''; } catch (e) { return ''; } },
+        async autoPull() {
+            const pwd = this.boundPwd();
+            if (!pwd) return null;
+            try { return await this.apply(pwd, true); } catch (e) { console.warn('[TFJL_SYNC] autoPull failed:', e); return null; }
+        },
+        async upload(pwd, opts) {
+            if (!pwd || pwd.length < 6) throw new Error('同步密码至少 6 位');
+            const snap = snapshot();
+            if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
+            const env = await encrypt(snap, pwd);
+            await gistPut(await fileName(pwd), JSON.stringify(env));
+            return snap;
+        },
+        async download(pwd) {
+            if (!pwd || pwd.length < 6) throw new Error('同步密码至少 6 位');
+            const txt = await gistGet(await fileName(pwd));
+            if (!txt) throw new Error('没有找到该密码对应的云端数据');
+            const snap = await decrypt(JSON.parse(txt), pwd);
+            if (!snap || snap.v !== 1 || !snap.data) throw new Error('云端数据格式不正确');
+            return snap;
+        },
+        async apply(pwd, replace) {
+            const snap = await this.download(pwd);
+            let n = 0;
+            Object.keys(snap.data).forEach(function (k) {
+                if (SKIP_RE.test(k) || SKIP_IMAGE.test(k)) return;
+                localStorage.setItem(k, snap.data[k]); n++;
+            });
+            return { snap: snap, applied: n };
+        }
+    };
+
+    window.tfjlOpenPrivateSync = function () {
+        let box = document.getElementById('tfjlPrivSyncBox');
+        if (box) { box.style.display = 'flex'; return; }
+        box = document.createElement('div');
+        box.id = 'tfjlPrivSyncBox';
+        box.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(4,6,14,.92);display:flex;align-items:center;justify-content:center;padding:18px;';
+        box.innerHTML = '<div style="background:#161a2c;border:1px solid rgba(124,252,155,.4);border-radius:14px;padding:18px;width:100%;max-width:460px;color:#e8eaf2;">'
+            + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b style="color:#7cfc9b;">🔐 个人加密同步</b><span onclick="document.getElementById(\'tfjlPrivSyncBox\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.3rem;">×</span></div>'
+            + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;">全量本机设置（阵容/皮肤/战车/笔记/融合等）加密后保存到你自己的私有 Gist。图片、凭证、缓存不会上传。手机端输入同一密码即可读取；昵称不同不影响。</div>'
+            + '<input id="tfjlPrivPwd" type="password" placeholder="设置同步密码（至少6位）" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:.9rem;">'
+            + '<div id="tfjlPrivMsg" style="font-size:.78rem;color:#ffb74d;margin:9px 0;min-height:20px;"></div>'
+            + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
+            + '<button id="tfjlPrivDown" style="flex:1;padding:10px;border:none;border-radius:8px;border:1px solid rgba(79,195,247,.5);background:rgba(79,195,247,.12);color:#4fc3f7;font-weight:700;cursor:pointer;">下载并覆盖</button></div>'
+            + '<div style="font-size:.7rem;color:#8a96ac;margin-top:10px;">⚠️ 密码丢失无法找回（端到端加密）；下载会覆盖本机同名字段，建议先备份。</div>'
+            + '</div>';
+        document.body.appendChild(box);
+        box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
+        const msg = function (s) { document.getElementById('tfjlPrivMsg').textContent = s; };
+        const pwd = function () { return document.getElementById('tfjlPrivPwd').value.trim(); };
+        try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
+        document.getElementById('tfjlPrivUp').onclick = async function () {
+            try {
+                const s = await window.TFJL_SYNC.upload(pwd());
+                window.TFJL_SYNC.bind(pwd());
+                msg('✅ 已上传 ' + s.keys + ' 项设置 · ' + new Date(s.ts).toLocaleString() + ' · 密码已记住');
+            } catch (e) { msg('❌ ' + (e.message || e)); }
+        };
+        document.getElementById('tfjlPrivDown').onclick = async function () {
+            if (!confirm('确定用云端数据覆盖本机同名字段？')) return;
+            try { const r = await window.TFJL_SYNC.apply(pwd(), true); msg('✅ 已下载并覆盖 ' + r.applied + ' 项 · 云端时间 ' + new Date(r.snap.ts).toLocaleString()); setTimeout(function () { try { location.reload(); } catch (e) {} }, 900); }
+            catch (e) { msg('❌ ' + (e.message || e)); }
+        };
+    };
+})();
