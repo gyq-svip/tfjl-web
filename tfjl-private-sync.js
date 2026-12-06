@@ -227,7 +227,7 @@
             const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: headers, body: JSON.stringify({ files: files }) });
             if (r.ok) return true;
             if (r.status === 403 && attempt < 2) {
-                try { prog && prog('GitHub 限流，等待重试…', total ? idx / total : 0); } catch (e) {}
+                try { prog && prog('GitHub 请求较频繁，稍等自动重试（配额未用完）…', total ? idx / total : 0); } catch (e) {}
                 await new Promise(function (res) { setTimeout(res, 3000 * (attempt + 1)); });
                 continue;
             }
@@ -242,6 +242,24 @@
         if (!r.ok) throw new Error('写入云端索引失败 HTTP ' + r.status);
         // 不解析响应体：PATCH 返回整个 gist（含 3MB 文件），国内常被截断
         return true;
+    }
+    // 🔴 批量写 + 403/429 次要限流退避重试（限流是"请求太频繁"，非配额耗尽）
+    async function gistPatchRetry(files, prog, pct) {
+        const headers = await gistHeaders();
+        for (var attempt = 0; attempt < 5; attempt++) {
+            const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: headers, body: JSON.stringify({ files: files }) });
+            if (r.ok) return true;
+            if ((r.status === 403 || r.status === 429) && attempt < 4) {
+                const wait = 2000 * (attempt + 1);
+                try { prog && prog('GitHub 请求较频繁，' + (wait / 1000) + ' 秒后自动继续（配额未用完，稍等即可）…', pct); } catch (e) {}
+                await new Promise(function (res) { setTimeout(res, wait); });
+                continue;
+            }
+            let detail = '';
+            try { const j = await r.json(); detail = j.message || ''; } catch (e) {}
+            throw new Error('写入云端失败 HTTP ' + r.status + (detail ? '：' + detail : ''));
+        }
+        return false;
     }
     async function metaLoad() {
         try {
@@ -289,21 +307,32 @@
 
             // 🔴 每项目一个文件：单文件<1MB，API不截断，任何人任意数量都能用
             const manifest = { v: 2, ts: Date.now(), settings: snap, projects: [] };
+            // 🔴 批量 PATCH：一次请求传多个文件，102项目只需6次请求，避免触发GitHub次要限流
+            const BATCH = 20;
+            const pending = {};
+            let pendingCount = 0;
             for (var i = 0; i < total; i++) {
                 const pname = stem + '_p' + String(i).padStart(4, '0') + '.json';
                 const penc = await encrypt({ v: 1, project: projects[i] }, pwd);
                 const pcontent = JSON.stringify(penc);
-                await gistPut(pname, pcontent, prog, i, total);
+                pending[pname] = { content: pcontent };
+                pendingCount++;
                 bytes += pcontent.length;
                 manifest.projects.push({ i: i, file: pname, size: pcontent.length,
                     name: (projects[i] && projects[i].name) || '',
                     category: (projects[i] && projects[i].category) || '' });   // 轻量目录：首页秒出列表
-                prog('正在上传 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
+                if (pendingCount >= BATCH || i === total - 1) {
+                    prog('正在上传 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
+                    await gistPatchRetry(pending, prog, (i + 1) / total);
+                    Object.keys(pending).forEach(function (k) { delete pending[k]; });
+                    pendingCount = 0;
+                }
             }
             // manifest（小）：设置 + 项目清单，API 一次拿到不截断
             const menv = await encrypt(manifest, pwd);
             const mcontent = JSON.stringify(menv);
-            await gistPut(base, mcontent, prog, total, total);
+            const mf = {}; mf[base] = { content: mcontent };
+            await gistPatchRetry(mf, prog, 1);
             bytes += mcontent.length;
             await metaTouch(base, 'upload', bytes);
             snap.lineups = { projects: projects };
