@@ -4208,7 +4208,35 @@
         function closeDownloadModal() {
             const modal = document.getElementById('downloadModal');
             if (modal) modal.style.display = 'none';
+            const pop = document.getElementById('dlGroupQrPop');
+            if (pop) pop.style.display = 'none';
         }
+
+        // 🔴 下载弹窗：群二维码鼠标悬停显示（复用管理员设置的群二维码，全网同一张）
+        (function setupDownloadGroupQr() {
+            let loaded = false;
+            const wrap = document.getElementById('dlGroupQrWrap');
+            const btn = document.getElementById('dlGroupQrBtn');
+            const pop = document.getElementById('dlGroupQrPop');
+            const box = document.getElementById('dlGroupQrImg');
+            if (!wrap || !btn || !pop || !box) return;
+            async function load() {
+                if (loaded) return;
+                loaded = true;
+                try {
+                    const cfg = (typeof window.getFabQrConfig === 'function') ? await window.getFabQrConfig() : null;
+                    const src = cfg && cfg.fabQrcode;
+                    if (!src) { box.innerHTML = '<span style="color:#c33;font-size:.72rem;">群二维码暂未配置<br>可加微信 gyqsvip 进群</span>'; return; }
+                    box.innerHTML = '<img src="' + String(src).replace(/"/g, '&quot;') + '" style="width:160px;height:160px;object-fit:contain;background:#fff;border-radius:6px;display:block;">'
+                        + '<span style="display:block;color:#4fc3f7;font-size:.72rem;margin-top:6px;">' + String((cfg && cfg.fabQrcodeTip) || '扫码进群').replace(/</g, '&lt;') + '</span>'
+                        + '<span style="display:block;color:#999;font-size:.66rem;margin-top:4px;">扫码无效？加微信 gyqsvip</span>';
+                } catch (e) {
+                    box.innerHTML = '<span style="color:#c33;font-size:.72rem;">加载失败<br>可加微信 gyqsvip 进群</span>';
+                }
+            }
+            wrap.addEventListener('mouseenter', function () { pop.style.display = 'block'; load(); });
+            wrap.addEventListener('mouseleave', function () { pop.style.display = 'none'; });
+        })();
 
         // 获取最新版本信息（从 GitHub Pages 读取，国内可访问）
         async function fetchLatestRelease() {
