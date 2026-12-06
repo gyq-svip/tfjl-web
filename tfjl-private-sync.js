@@ -101,28 +101,9 @@
         return JSON.parse(dec.decode(plain));
     }
 
-    // 供弹窗预览：把会同步的 localStorage key 按用户能听懂的分类列出来
+    // 供弹窗预览：只同步主页项目本体，图库设置一律不打包
     function preview() {
-        const CATS = [
-            ['📚 图库绿点/皮肤/融合/笔记/战车/脚本', /^tfjl_lineup_local_v1$|^tfjl_chariot_last$/],
-            ['🎴 卡牌等级/魔化/皮肤/融合设置', /cardLevels|cardMoHua|cardSkins|fusion_|fusion_locked|fusion_skin_split|card_settings_mode|card_wash_extras|customCardSkins|customSkinAttributes|heroSkinSelections|spine_preload_skins/i],
-            ['🗂 主页本地分类/收藏/排序', /tfjl_categories|professionOrder|cardOrder|favoriteCards|favorite_open|customCards/i],
-            ['🛡️ 减伤表与计算器设置', /damageReduction|dr_tables|dr_favCards|specialDamageReduction/i],
-            ['📝 记事本与解析器草稿', /notepad|ParserDraft/i],
-            ['⚙️ 启动项目与个人档案', /startupProject|lastProject|tfjl_profile_/i]
-        ];
-        const map = {}; let total = 0;
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i) || '';
-            const v = localStorage.getItem(k) || '';
-            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k) || v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
-            total++;
-            const cat = CATS.find(function (c) { return c[1].test(k); });
-            if (!cat) continue;
-            const row = map[cat[0]] || (map[cat[0]] = { name: cat[0], count: 0, size: 0 });
-            row.count++; row.size += v.length;
-        }
-        return { total: total, rows: Object.keys(map).map(function (k) { return map[k]; }) };
+        return { total: 0, rows: [] };
     }
 
     // IndexedDB：只同步主页项目（TFJLProjectsDB）
@@ -174,16 +155,9 @@
     // 🔍 体积明细：找出到底是哪些字段把快照撑大（用户可自己核对）
     async function previewSizes() {
         const rows = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i) || '';
-            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k)) continue;
-            const v = localStorage.getItem(k) || '';
-            if (v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
-            rows.push({ name: k, size: v.length });
-        }
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
-            rows.push({ name: '主页项目(' + ps.length + '个,含脚本附件)', size: JSON.stringify(ps).length });
+            rows.push({ name: '主页本地项目(' + ps.length + '个)', size: JSON.stringify(ps).length });
             let txtBytes = 0, txtCount = 0, noteBytes = 0;
             ps.forEach(function (p) {
                 if (!p || typeof p !== 'object') return;
@@ -191,8 +165,8 @@
                 fs.forEach(function (f) { txtCount++; txtBytes += ((f && f.content) || '').length; });
                 noteBytes += ((p.notepad || '') + (p.myDeckInfo || '') + (p.teammateDeckInfo || '')).length;
             });
-            if (txtBytes) rows.push({ name: '脚本附件txt(' + txtCount + '个)', size: txtBytes });
-            if (noteBytes) rows.push({ name: '记事本/卡组文字', size: noteBytes });
+            if (txtBytes) rows.push({ name: '项目内脚本附件(' + txtCount + '个)', size: txtBytes });
+            if (noteBytes) rows.push({ name: '项目内记事本/卡组文字', size: noteBytes });
         } catch (e) {}
         rows.sort(function (a, b) { return b.size - a.size; });
         return rows.slice(0, 10);
@@ -212,16 +186,10 @@
         return m;
     }
 
+    // 🔴 2026-12-07 用户最终拍板：只同步「主页项目栏里的本地项目」本体。
+    //    项目对象已自带皮肤/融合/战车/记事本/脚本附件，不再打包任何图库 localStorage。
     function snapshot() {
-        const out = {}; let n = 0;
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k)) continue;
-            const v = localStorage.getItem(k) || '';
-            if (v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
-            out[k] = v; n++;
-        }
-        return { v: 1, ts: Date.now(), app: 'tfjl-web', keys: n, data: out };
+        return { v: 1, ts: Date.now(), app: 'tfjl-web', keys: 0, data: {} };
     }
 
     async function gistHeaders() {
@@ -377,9 +345,8 @@
         try {
             const pv = window.TFJL_SYNC.preview();
             const pvEl = document.getElementById('tfjlPrivPreview');
-            pvEl.innerHTML = '<b style="color:#7cfc9b;">共 ' + pv.total + ' 项</b>：'
-                + pv.rows.map(function (r) { return r.name + ' <b>' + r.count + '</b> 项'; }).join(' · ')
-                + '<div style="margin-top:5px;color:#ff8a80;">不上传图片/token/登录/缓存/诊断/聊天数据。</div>';
+            pvEl.innerHTML = '<b style="color:#7cfc9b;">范围：仅主页项目栏里的本地项目</b>（含项目内皮肤/融合/战车/记事本/脚本附件）。'
+                + '<div style="margin-top:5px;color:#ff8a80;">不上传图库设置、精选、图片、token、登录、缓存、诊断、聊天数据。</div>';
         } catch (e) {}
         // 异步补上「主页项目各分类数量」；只读本机 IndexedDB，不联网
         window.TFJL_SYNC.previewSizes().then(function (rows) {
@@ -413,7 +380,7 @@
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
                 const kb = Math.round(content.length / 1024);
-            msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 加密包 ' + kb + ' KB（gzip压缩）· 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>精选阵容是云端共享，不进个人同步。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
+            msg('✅ 上传完成：主页本地项目 ' + nPro + ' 个（含皮肤/融合/战车/记事本/脚本附件）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>图库设置与精选云端共享，均不进个人同步。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {
