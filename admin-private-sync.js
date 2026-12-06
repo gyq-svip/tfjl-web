@@ -99,6 +99,30 @@
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
 
+    window.privSyncAdminDeleteUnbound = async function () {
+        if (!confirm('确定删除全部「未绑定」的加密数据？\n这些人从没在手机上输入密码绑定过，基本是测试或废弃数据。\n删除不可恢复！')) return;
+        const st = document.getElementById('privSyncAdminStatus');
+        try {
+            const list = (await load()).filter(function (f) { return !f.bound; });
+            if (!list.length) { st.textContent = '没有未绑定的数据'; return; }
+            const files = {}; list.forEach(function (f) { files[f.name] = null; });
+            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
+            const meta = await api('/gists/' + GID);
+            let mi = {};
+            const f = meta.files && meta.files[META];
+            if (f) {
+                let c = f.content || '';
+                if (f.truncated && f.raw_url) c = await fetch(f.raw_url).then(function (x) { return x.text(); });
+                mi = JSON.parse(c);
+            }
+            list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
+            const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
+            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
+            st.textContent = '✅ 已删除 ' + list.length + ' 份未绑定数据';
+            await window.privSyncAdminRefresh();
+        } catch (e) { st.textContent = '❌ ' + (e.message || e); }
+    };
+
     window.privSyncAdminClean = async function () {
         if (!confirm('确定清理所有“未绑定超过 ' + STALE_UNBOUND_DAYS + ' 天 / 无活动超过 ' + STALE_INACTIVE_DAYS + ' 天”的加密数据？此操作不可恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');

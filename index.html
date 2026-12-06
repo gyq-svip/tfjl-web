@@ -1016,7 +1016,7 @@
         <!-- 🔐 个人加密同步（全量本机设置 → 私有 Gist，手机端同密码解密） -->
         <script defer src="tfjl-private-sync.js?v=ha2ac5339"></script>
         <!-- 🧹 管理员：个人同步 Gist 数据管理 -->
-        <script defer src="admin-private-sync.js?v=heba1b36b"></script>
+        <script defer src="admin-private-sync.js?v=hfb90ada0"></script>
 
         <script defer src="app-picker.js?v=h64067be1"></script>
 
@@ -2375,6 +2375,7 @@
                 </div>
                 <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
                     <button class="admin-btn admin-btn-secondary" onclick="privSyncAdminRefresh()" style="flex:1;min-width:120px;">📋 刷新列表</button>
+                    <button class="admin-btn admin-btn-primary" onclick="privSyncAdminDeleteUnbound()" style="flex:1;min-width:160px;background:#ff9800;">🗑 删除全部未绑定</button>
                     <button class="admin-btn admin-btn-primary" onclick="privSyncAdminClean()" style="flex:1;min-width:160px;background:#ff6b6b;">🧹 一键清理死数据</button>
                 </div>
                 <div id="privSyncAdminStatus" style="color:#ffb74d;font-size:.78rem;min-height:18px;margin-bottom:8px;"></div>
