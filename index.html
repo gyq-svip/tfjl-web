@@ -1014,7 +1014,9 @@
         <script defer src="lineup-data.js?v=h9e877141"></script>
         <script defer src="lineup-library.js?v=he6b0996b"></script>
         <!-- 🔐 个人加密同步（全量本机设置 → 私有 Gist，手机端同密码解密） -->
-        <script defer src="tfjl-private-sync.js?v=h0b153035"></script>
+        <script defer src="tfjl-private-sync.js?v=h7d0355d9"></script>
+        <!-- 🧹 管理员：个人同步 Gist 数据管理 -->
+        <script defer src="admin-private-sync.js?v=heba1b36b"></script>
 
         <script defer src="app-picker.js?v=h64067be1"></script>
 
@@ -1658,7 +1660,7 @@
     <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
     <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
-    <script defer src="app-core.js?v=h18dbe814"></script>
+    <script defer src="app-core.js?v=h747f027b"></script>
     <script defer src="app-feedback.js?v=hd272bcef"></script>
     <script defer src="admin-ctl.js?v=h258659e5"></script>
 
@@ -1776,6 +1778,10 @@
                     <div class="admin-menu-item" data-key="inviteManage" onclick="adminShowPage('inviteManage')">
                         <span class="mi-emoji">🎟️</span>
                         <div class="mi-text"><div class="mi-title">邀请码管理</div><div class="mi-sub">生成 / 查看 / 作废</div></div>
+                    </div>
+                    <div class="admin-menu-item" data-key="privateSyncManage" onclick="adminShowPage('privateSyncManage')">
+                        <span class="mi-emoji">🔐</span>
+                        <div class="mi-text"><div class="mi-title">个人同步Gist管理</div><div class="mi-sub">清理未绑定/长期不用数据</div></div>
                     </div>
                     <div class="admin-menu-item" data-key="cacheManage" onclick="adminShowPage('cacheManage')">
                         <span class="mi-emoji">🧹</span>
@@ -2355,6 +2361,24 @@
                     <div style="color:rgba(255,255,255,0.5);font-size:0.7rem;margin:7px 0 4px;line-height:1.6;">可上传多个脚本包（不同大佬各传一份）：填「作者/大佬名」后选 <b style="color:#4ecdc4;">.zip / .rar</b>（内含 7 天 .txt 脚本）点「☁ 上传新脚本包」即追加一份，<b style="color:#ff6b6b;">不会覆盖</b>已有包；点「🗑 删除」可单独移除。保存发布后所有人到「阵容图库 → 🏆 活动阵容」底部即可逐个下载。</div>
                     <div id="actPackArea" style="margin-top:6px;"></div>
                 </div>
+            </div>
+
+            <div id="adminPagePrivateSyncManage" style="display:none;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;">
+                    <button class="admin-btn admin-btn-secondary" onclick="adminShowMenu()" style="padding:6px 12px;font-size:0.85rem;">← 返回</button>
+                    <h3 style="color:#7cfc9b;margin:0;font-size:1rem;">🔐 个人同步 Gist 管理</h3>
+                </div>
+                <div style="background:rgba(255,183,77,.1);border-left:3px solid #ffb74d;border-radius:6px;padding:11px;margin-bottom:12px;color:#ffd8a8;font-size:.74rem;line-height:1.7;">
+                    这里只显示<b>哈希文件名</b>和活跃时间，<b>不存密码、不存昵称</b>，管理员也无法看到用户数据内容。<br>
+                    清理规则：<b>从未被手机绑定超过 30 天</b>，或<b>无任何活动超过 180 天</b>，视为死数据。<br>
+                    <span style="color:#ff8a80;">⚠️ 删除不可恢复，用户将永久丢失该密码下的云端数据。</span>
+                </div>
+                <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+                    <button class="admin-btn admin-btn-secondary" onclick="privSyncAdminRefresh()" style="flex:1;min-width:120px;">📋 刷新列表</button>
+                    <button class="admin-btn admin-btn-primary" onclick="privSyncAdminClean()" style="flex:1;min-width:160px;background:#ff6b6b;">🧹 一键清理死数据</button>
+                </div>
+                <div id="privSyncAdminStatus" style="color:#ffb74d;font-size:.78rem;min-height:18px;margin-bottom:8px;"></div>
+                <div id="privSyncAdminList" style="background:rgba(0,0,0,.28);border-radius:8px;padding:10px;"><div style="color:#8a96ac;font-size:.78rem;text-align:center;padding:20px;">点「刷新列表」加载</div></div>
             </div>
 
             <div id="adminPageCacheManage" style="display:none;">

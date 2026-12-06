@@ -18,6 +18,9 @@ class PrivateSync {
   static const cacheKey = 'tfjl_private_sync_cache';
   static const atKey = 'tfjl_private_sync_at';
   static const _pre = 'tfjl_priv_';
+  static const metaFile = 'sync_index.json';
+  static const staleUnboundDays = 30;
+  static const staleInactiveDays = 180;
 
   static Uint8List _u8(String s) => Uint8List.fromList(utf8.encode(s));
   static String _b64u(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
@@ -123,6 +126,31 @@ class PrivateSync {
     await p.remove(cacheKey);
   }
 
+  /// 更新明文活跃索引：只记哈希文件名 + 时间，不记密码/昵称
+  static Future<void> _touch(String name, String action, [int size = 0]) async {
+    try {
+      final raw = await GistClient.readFileApiFirst(gistId, metaFile) ??
+          await GistClient.readFile(gistId, metaFile);
+      Map<String, dynamic> meta;
+      if (raw == null || raw.isEmpty) {
+        meta = {'v': 1, 'items': <String, dynamic>{}};
+      } else {
+        meta = jsonDecode(raw) as Map<String, dynamic>;
+      }
+      final items = (meta['items'] as Map?) ?? {};
+      final entry = (items[name] as Map?) ?? {'first': DateTime.now().millisecondsSinceEpoch, 'bound': false};
+      final now = DateTime.now().millisecondsSinceEpoch;
+      entry['lastSeen'] = now;
+      if (action == 'pull') { entry['lastPull'] = now; entry['bound'] = true; }
+      if (action == 'upload') { entry['lastUpload'] = now; entry['size'] = size; }
+      items[name] = entry;
+      meta['items'] = items;
+      await GistClient.writeFile(gistId, metaFile, jsonEncode(meta));
+    } catch (e) {
+      debugPrint('[PrivateSync] touch failed: $e');
+    }
+  }
+
   /// 拉取云端快照（不落盘）
   static Future<Map<String, dynamic>> download(String pwd) async {
     final name = fileNameFor(pwd);
@@ -132,6 +160,7 @@ class PrivateSync {
     final env = jsonDecode(txt) as Map<String, dynamic>;
     final snap = decrypt(env, pwd);
     if (snap['v'] != 1 || snap['data'] is! Map) throw const FormatException('云端数据格式不正确');
+    await _touch(name, 'pull', txt.length);
     return snap;
   }
 

@@ -8,6 +8,10 @@
     'use strict';
     const SYNC_GIST = 'c2f94e81f3077b63f6fd386fd2040133';
     const PRE = 'tfjl_priv_';
+    const META_FILE = 'sync_index.json';
+    // 清理策略：30天没被手机绑定/拉取 = 死数据；180天无任何活动 = 长期不用
+    const STALE_UNBOUND_DAYS = 30;
+    const STALE_INACTIVE_DAYS = 180;
     const enc = new TextEncoder(), dec = new TextDecoder();
 
     // 不参与同步：凭证、缓存、图片、纯临时状态
@@ -99,6 +103,30 @@
         if (!r.ok) throw new Error('上传云端失败 HTTP ' + r.status);
         return true;
     }
+    async function gistPatch(files) {
+        const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: await gistHeaders(), body: JSON.stringify({ files: files }) });
+        if (!r.ok) throw new Error('写入云端索引失败 HTTP ' + r.status);
+        return await r.json();
+    }
+    async function metaLoad() {
+        try {
+            const t = await gistGet(META_FILE);
+            const j = t ? JSON.parse(t) : null;
+            return (j && typeof j === 'object') ? j : { v: 1, items: {} };
+        } catch (e) { return { v: 1, items: {} }; }
+    }
+    async function metaTouch(name, action, size) {
+        try {
+            const m = await metaLoad(); m.items = m.items || {};
+            const it = m.items[name] || { first: Date.now(), bound: false };
+            it.lastSeen = Date.now();
+            if (action === 'upload') { it.lastUpload = it.lastSeen; it.size = size || 0; }
+            if (action === 'pull') { it.lastPull = it.lastSeen; it.bound = true; }
+            m.items[name] = it;
+            const files = {}; files[META_FILE] = { content: JSON.stringify(m, null, 2) };
+            await gistPatch(files);
+        } catch (e) { console.warn('[TFJL_SYNC] metaTouch failed:', e); }
+    }
 
     window.TFJL_SYNC = {
         bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
@@ -113,15 +141,20 @@
             const snap = snapshot();
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
             const env = await encrypt(snap, pwd);
-            await gistPut(await fileName(pwd), JSON.stringify(env));
+            const name = await fileName(pwd);
+            const content = JSON.stringify(env);
+            await gistPut(name, content);
+            await metaTouch(name, 'upload', content.length);
             return snap;
         },
         async download(pwd) {
             if (!pwd || pwd.length < 6) throw new Error('同步密码至少 6 位');
-            const txt = await gistGet(await fileName(pwd));
+            const name = await fileName(pwd);
+            const txt = await gistGet(name);
             if (!txt) throw new Error('没有找到该密码对应的云端数据');
             const snap = await decrypt(JSON.parse(txt), pwd);
             if (!snap || snap.v !== 1 || !snap.data) throw new Error('云端数据格式不正确');
+            await metaTouch(name, 'pull', txt.length);
             return snap;
         },
         async apply(pwd, replace) {
@@ -143,7 +176,7 @@
         box.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(4,6,14,.92);display:flex;align-items:center;justify-content:center;padding:18px;';
         box.innerHTML = '<div style="background:#161a2c;border:1px solid rgba(124,252,155,.4);border-radius:14px;padding:18px;width:100%;max-width:460px;color:#e8eaf2;">'
             + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b style="color:#7cfc9b;">🔐 个人加密同步</b><span onclick="document.getElementById(\'tfjlPrivSyncBox\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.3rem;">×</span></div>'
-            + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;">全量本机设置（阵容/皮肤/战车/笔记/融合等）加密后保存到你自己的私有 Gist。图片、凭证、缓存不会上传。手机端输入同一密码即可读取；昵称不同不影响。</div>'
+            + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;"><b style="color:#ffd54f;">上传=当前浏览器/PC 上的全部本机设置</b>（所有图库阵容的绿点/皮肤/战车/笔记/融合/减伤表/脚本等），<b>不是只传你选中的某一套阵容</b>，本弹窗也不能挑选阵容。图片、凭证、缓存不会上传。手机端输入同一密码即可读取；昵称不同不影响。</div>'
             + '<div style="background:rgba(255,138,128,.14);border:2px solid #ff5252;border-radius:10px;padding:11px 12px;margin:8px 0 12px;color:#ffd6d6;font-size:.82rem;line-height:1.7;">'
             + '<b style="color:#ff5252;font-size:.92rem;">🚨 密码即唯一钥匙 · 端到端加密 · 无法找回</b><br>'
             + '密码不会被上传，连开发者也无法找回。<br>'
