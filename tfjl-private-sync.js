@@ -157,11 +157,31 @@
         }
         return obj;
     }
+    // 🔴 体积防护：单个脚本(txtFiles[].content)上限，超限跳过该脚本（不截断，避免破坏正常数据）
+    const MAX_SCRIPT_CHARS = 200 * 1024;   // 200KB 字符，正常脚本几KB，足够
+    const oversizedScripts = [];           // 被跳过的脚本，上传完提示用户
+    function clampProjectSize(p) {
+        if (!p || !Array.isArray(p.txtFiles)) return p;
+        p.txtFiles = p.txtFiles.filter(function (f) {
+            if (!f || typeof f.content !== 'string') return true;
+            // 二次兜底：任何残留的 data:image base64 全部清掉（清完可能就正常了）
+            if (f.content.indexOf('data:') >= 0) {
+                f.content = f.content.replace(/data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/gi, '');
+            }
+            if (f.content.length > MAX_SCRIPT_CHARS) {
+                oversizedScripts.push((p.name || '未命名项目') + ' / ' + (f.name || '脚本'));
+                return false;   // 整个脚本跳过：宁可不传，也不传坏数据
+            }
+            return true;
+        });
+        return p;
+    }
     async function lineupSnapshot() {
         const out = { projects: [] };
+        oversizedScripts.length = 0;
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
-            out.projects = ps.map(stripImages);   // 🔴 参考图/图片字段剔除，只传文字与设置
+            out.projects = ps.map(function (p) { return clampProjectSize(stripImages(p)); });   // 🔴 剔图+体积钳制
         } catch (e) {}
         return out;
     }
@@ -351,7 +371,10 @@
             await metaTouch(base, 'upload', bytes);
             snap.lineups = { projects: projects };
             snap.bytes = bytes;
-            prog('上传完成：' + total + ' 个项目', 1);
+            snap.skippedScripts = oversizedScripts.slice();   // 🔴 超额跳过的脚本，供界面提示
+            prog(oversizedScripts.length
+                ? '上传完成：' + total + ' 个项目（跳过 ' + oversizedScripts.length + ' 个超大脚本）'
+                : '上传完成：' + total + ' 个项目', 1);
             return snap;
         },
         async download(pwd, onProgress) {
