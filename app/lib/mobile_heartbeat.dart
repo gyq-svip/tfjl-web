@@ -15,7 +15,7 @@ class MobileHeartbeat {
   static const _deviceKey = 'mobile_device_anonid';
   static const _nickKey = 'mobile_heartbeat_nick';
   static const _lastKey = 'mobile_heartbeat_last';
-  static const appVersion = '1.9.6';
+  static const appVersion = '1.9.7';
 
   Timer? _timer;
   bool _writing = false;

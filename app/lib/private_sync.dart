@@ -234,6 +234,14 @@ class PrivateSync {
 
   // ===== 🔴 后台批量拉取：进度持久化，退到后台/杀进程后可续传 =====
 
+  /// 清掉旧的后台拉取进度（目录变化时作废，避免显示假的"已缓存102/102"）
+  static Future<void> clearBatchProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('cloud_batch_progress');
+    } catch (_) {}
+  }
+
   /// 改后台拉取状态（running/paused/done）
   static Future<void> setBatchStatus(String status) async {
     try {

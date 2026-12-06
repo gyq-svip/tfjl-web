@@ -889,6 +889,12 @@ class _HomePageState extends State<HomePage>
           if (pwd == null || pwd.isEmpty) return;
           if (v == 'refresh') {
             final list = await PrivateSync.refreshIndex(pwd);
+            // 🔴 目录数量变了 → 旧的批量拉取进度作废，避免菜单一直显示"已缓存102/102"
+            final bp = await PrivateSync.getBatchProgress();
+            if (bp != null && bp['total'] != list.length) {
+              await PrivateSync.clearBatchProgress();
+              if (mounted) setState(() { _batchProgress = null; _batchRunning = false; });
+            }
             if (mounted) setState(() => _cloudIndexCache = list);
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text('云端索引已刷新（${list.length} 个项目）'), duration: const Duration(seconds: 2)));
@@ -911,10 +917,14 @@ class _HomePageState extends State<HomePage>
           final bp = _batchProgress;
           final done = bp?['done'] ?? 0;
           final total = bp?['total'] ?? 0;
-          final isDone = bp?['status'] == 'done' && total > 0 && done >= total;
-          final allLabel = _batchRunning
+          // 🔴 进度必须对齐当前云端目录数量，否则旧的102/102会误导（目录已变101）
+          final dirCount = _cloudIndexCache.length;
+          final aligned = total == dirCount;
+          final isDone = aligned && bp?['status'] == 'done' && total > 0 && done >= total;
+          final allLabel = (_batchRunning && aligned)
               ? '⬇ 后台拉取中 $done/$total（点继续）'
-              : (isDone ? '✅ 已全部缓存 $total/$total' : (total > 0 ? '⬇ 继续后台拉取 $done/$total' : '⬇ 后台拉取全部项目'));
+              : (isDone ? '✅ 已全部缓存 $total/$total'
+                  : (aligned && total > 0 ? '⬇ 继续后台拉取 $done/$total' : '⬇ 后台拉取全部项目'));
           return [
             const PopupMenuItem(value: 'refresh', child: Text('🔄 刷新云端列表（拿最新）', style: TextStyle(fontSize: 12))),
             PopupMenuItem(value: 'all', child: Text(allLabel, style: const TextStyle(fontSize: 12))),
