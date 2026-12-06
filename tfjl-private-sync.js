@@ -51,10 +51,26 @@
         return PRE + Array.from(new Uint8Array(d)).slice(0, 12).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('') + '.json';
     }
 
+    async function gzipBytes(bytes) {
+        if (typeof CompressionStream === 'undefined') return null;
+        try {
+            const cs = new CompressionStream('gzip');
+            const stream = new Blob([bytes]).stream().pipeThrough(cs);
+            return new Uint8Array(await new Response(stream).arrayBuffer());
+        } catch (e) { return null; }
+    }
+    async function gunzipBytes(bytes) {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
     async function encrypt(plainObj, pwd) {
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const keys = await derive(pwd, salt);
-        const data = enc.encode(JSON.stringify(plainObj));
+        let data = enc.encode(JSON.stringify(plainObj));
+        let zipped = false;
+        const gz = await gzipBytes(data);
+        if (gz && gz.length < data.length) { data = gz; zipped = true; }
         const blocks = Math.ceil(data.length / 32);
         const out = new Uint8Array(data.length);
         for (let b = 0; b < blocks; b++) {
@@ -65,7 +81,7 @@
             out.set(part, from);
         }
         const tag = (await hmac(keys.mac, new Uint8Array([...salt, ...out]))).slice(0, 16);
-        return { v: 1, alg: 'hmac-stream-v1', salt: b64u(salt), ct: b64u(out), tag: b64u(tag) };
+        return { v: 1, alg: 'hmac-stream-v1', zip: zipped ? 1 : 0, salt: b64u(salt), ct: b64u(out), tag: b64u(tag) };
     }
 
     async function decrypt(env, pwd) {
@@ -81,7 +97,8 @@
             const from = b * 32, to = Math.min(from + 32, ct.length);
             out.set(xor(ct.slice(from, to), ks.slice(0, to - from)), from);
         }
-        return JSON.parse(dec.decode(out));
+        const plain = env.zip === 1 ? await gunzipBytes(out) : out;
+        return JSON.parse(dec.decode(plain));
     }
 
     // 供弹窗预览：把会同步的 localStorage key 按用户能听懂的分类列出来
@@ -358,7 +375,8 @@
                 const s = await window.TFJL_SYNC.upload(pwd());
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
-                msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>精选阵容是云端共享，不进个人同步。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
+                const kb = Math.round(content.length / 1024);
+            msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 加密包 ' + kb + ' KB（gzip压缩）· 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>精选阵容是云端共享，不进个人同步。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {

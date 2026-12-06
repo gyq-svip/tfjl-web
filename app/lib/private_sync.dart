@@ -5,6 +5,7 @@
 //   密码只绑定一次（SharedPreferences），之后打开图库自动拉取
 // ============================================================
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -77,7 +78,10 @@ class PrivateSync {
     final salt = DateTime.now().microsecondsSinceEpoch.toString() +
         DateTime.now().microsecond.toString().padLeft(3, '0');
     final saltBytes = _u8(salt.substring(salt.length - 16).padLeft(16, '0'));
-    final data = _u8(jsonEncode(plain));
+    List<int> data = _u8(jsonEncode(plain));
+    var zipped = false;
+    final gz = gzip.encode(data);
+    if (gz.length < data.length) { data = gz; zipped = true; }   // 🔴 压缩后加密：3MB → 约 300KB
     final encKey = _derive(pwd, saltBytes, 'tfjl-enc-v1');
     final macKey = _derive(pwd, saltBytes, 'tfjl-mac-v1');
     final out = <int>[];
@@ -92,6 +96,7 @@ class PrivateSync {
     return {
       'v': 1,
       'alg': 'hmac-stream-v1',
+      'zip': zipped ? 1 : 0,
       'salt': _b64u(saltBytes),
       'ct': _b64u(out),
       'tag': _b64u(tag),
@@ -118,7 +123,8 @@ class PrivateSync {
       final from = b * 32, to = (from + 32).clamp(0, ct.length).toInt();
       out.addAll(_xor(ct.sublist(from, to), ks));
     }
-    return jsonDecode(utf8.decode(out)) as Map<String, dynamic>;
+    final plain = env['zip'] == 1 ? gzip.decode(out) : out;   // 兼容旧版未压缩数据
+    return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
   }
 
   /// 绑定一次密码（之后自动同步用）
