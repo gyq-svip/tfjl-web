@@ -371,7 +371,7 @@
                 const fmt = function (n) { return n > 1048576 ? (n / 1048576).toFixed(2) + 'MB' : Math.round(n / 1024) + 'KB'; };
                 el.innerHTML += '<div style="margin-top:6px;border-top:1px solid rgba(255,255,255,.1);padding-top:5px;color:#4fc3f7;">📊 体积明细（已排除参考图，与实际上传一致）：'
                     + rows.map(function (r) { return r.name + ' ' + fmt(r.size); }).join(' · ')
-                    + '<div style="color:#8a96ac;margin-top:3px;">脚本附件只统计项目内自带的 txtFiles；电脑上老马脚本文件夹的独立脚本不上传。</div></div>';
+                    + '<div style="color:#8a96ac;margin-top:3px;">脚本附件只统计项目内自带的 txtFiles（你主动导入到项目里的）；脚本管理里「可导入文件」是老马文件夹扫描结果，不进项目、不上传。</div></div>';
             } catch (e) {}
         }).catch(function () {});
         window.TFJL_SYNC.previewProjects().then(function (m) {
