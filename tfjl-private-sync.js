@@ -529,10 +529,17 @@
                     + '</div>';
             } catch (e) {}
         }).catch(function () {});
-        try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
+        // 🔴 浏览器会自动填充密码(type=password)，延迟覆盖回我们记住的密码，避免用到错的hash
+        const pwEl = document.getElementById('tfjlPrivPwd');
+        try { pwEl.setAttribute('autocomplete', 'off'); } catch (e) {}
+        const remembered = window.TFJL_SYNC.boundPwd();
+        try { pwEl.value = remembered; } catch (e) {}
+        // 只在前300ms内防自动填充，之后不再动输入框（避免打断用户手动输入）
+        setTimeout(function () { try { if (pwEl.value !== remembered) pwEl.value = remembered; } catch (e) {} }, 300);
         document.getElementById('tfjlPrivUp').onclick = async function () {
             const chk = window.TFJL_SYNC.checkPwd(pwd());
             if (!chk.ok) { msg('❌ ' + chk.msg); return; }
+            window.TFJL_SYNC.bind(pwd());   // 🔴 记住本次密码（之前漏调用，导致浏览器自动填充乱入）
             setBusy(true, '⏳ 读取中…');
             msg('⏳ 正在读取本机设置 + 主页本地项目并加密，请稍候（约 5~30 秒）…');
             try {
