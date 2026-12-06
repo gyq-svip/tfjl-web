@@ -191,6 +191,47 @@ class PrivateSync {
     }
   }
 
+  /// 🔴 只拉目录绑定（DNS式）：读 manifest（几KB）+ 写设置/目录缓存，不拉项目文件。
+  /// 项目文件内容等首页点选时才 raw 拉 + 缓存。返回项目数。
+  static Future<int> bindOnly(String pwd, {void Function(String)? onProgress}) async {
+    final name = fileNameFor(pwd);
+    onProgress?.call('正在读取云端目录（几KB，很快）…');
+    final txt = await GistClient.readFileApiFirst(gistId, name);
+    if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
+    final trimmed = txt.trimRight();
+    if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
+      throw const FormatException('云端目录读取不完整，请重试');
+    }
+    onProgress?.call('正在解密目录…');
+    final env = jsonDecode(txt) as Map<String, dynamic>;
+    final m = decrypt(env, pwd);
+    if (m['v'] != 2 || m['projects'] is! List) {
+      throw const FormatException('云端是旧格式，请用「一次拉取全部」兼容模式');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    // 写目录缓存（带 file 地址）
+    final projects = (m['projects'] as List).whereType<Map<String, dynamic>>().toList();
+    final idx = projects.map((pr) => {
+      'name': (pr['name'] ?? '').toString(),
+      'category': (pr['category'] ?? '').toString(),
+      'file': (pr['file'] ?? '').toString(),
+    }).toList();
+    await prefs.setString('cloud_index_cache', jsonEncode({'projects': idx, 'ts': DateTime.now().millisecondsSinceEpoch}));
+    await prefs.setInt('cloud_index_refresh_at', DateTime.now().millisecondsSinceEpoch);
+    // 写设置（manifest.settings.data）
+    final settings = (m['settings'] as Map?) ?? {};
+    final data = (settings['data'] as Map?) ?? {};
+    data.forEach((k, v) {
+      final key = k.toString();
+      if (key.contains('token') || key.startsWith('_')) return;
+      final val = v.toString();
+      if (val.startsWith('data:image')) return;
+      prefs.setString(key, val);
+    });
+    await bind(pwd);
+    return idx.length;
+  }
+
   /// 拉取云端快照（不落盘）
   static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
@@ -230,7 +271,11 @@ class PrivateSync {
             // 🔴 续传：缓存存在 → 跳过网络
             final cachedStr = prefs.getString(cachedKey);
             if (cachedStr != null && cachedStr.isNotEmpty) {
-              try { results[i] = Map<String, dynamic>.from(jsonDecode(cachedStr) as Map); return; } catch (_) {}
+              try {
+                final cm = Map<String, dynamic>.from(jsonDecode(cachedStr) as Map);
+                cm['_file'] = pname;
+                results[i] = cm; return;
+              } catch (_) {}
             }
             final ptxt = await _rawRead(pname, silent: true);
             if (ptxt != null && ptxt.isNotEmpty) {
@@ -238,8 +283,10 @@ class PrivateSync {
               final pobj = decrypt(penv, pwd);
               final p = pobj['project'];
               if (p is Map) {
-                results[i] = Map<String, dynamic>.from(p);
-                await prefs.setString(cachedKey, jsonEncode(p));   // 下好的写缓存，供续传
+                final pm = Map<String, dynamic>.from(p);
+                pm['_file'] = pname;   // 🔴 内部字段：记下项目文件名，供首页点选精确加载
+                results[i] = pm;
+                await prefs.setString(cachedKey, jsonEncode(pm));   // 下好的写缓存，供续传
               }
             }
           } catch (_) {}
@@ -415,13 +462,25 @@ class PrivateSync {
         try { await p.setString('cloud_proj_by_name_$name', jsonEncode(pr)); } catch (_) {}
       }
     }
-    // 🔴 同步时写一份轻量目录缓存，首页云端切换时读它秒开
+    // 🔴 同步时写一份轻量目录缓存（带 file），首页云端切换时读它秒开
     if (lineups != null) {
       final ps = ((lineups['projects'] as List?) ?? []).whereType<Map>();
-      final idx = ps.map((pr) => {
-        'name': pr['name']?.toString() ?? '',
-        'category': pr['category']?.toString() ?? '',
+      final idx = ps.map((pr) {
+        final nm = (pr['name'] ?? '').toString();
+        final fl = (pr['_file'] ?? '').toString();
+        return {
+          'name': nm,
+          'category': (pr['category'] ?? '').toString(),
+          'file': fl,
+        };
       }).toList();
+      // by_name 缓存用 _file 精确覆盖，避免名字对不上查不到
+      for (final pr in ps) {
+        final fl = (pr['_file'] ?? '').toString();
+        if (fl.isNotEmpty) {
+          try { await p.setString('cloud_proj_$fl', jsonEncode(pr)); } catch (_) {}
+        }
+      }
       await p.setString('cloud_index_cache', jsonEncode({'projects': idx, 'ts': DateTime.now().millisecondsSinceEpoch}));
       await p.setInt('cloud_index_refresh_at', DateTime.now().millisecondsSinceEpoch);
     }
@@ -443,17 +502,27 @@ class PrivateSync {
           final p = ctrl.text.trim();
           final err = checkPwd(p);
           if (err != null) { setD(() => msg = '❌ $err'); return; }
-          setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（逐项目拉取，有进度提示）…' : '⏳ 正在绑定并从云端拉取…'; });
+          setD(() { busy = true; msg = force ? '⏳ 强制刷新云端目录中…' : '⏳ 正在绑定并读取云端目录…'; });
           try {
-            final snap = await download(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
-                .timeout(const Duration(seconds: 360));
-            await bind(p);
-            final n = await apply(snap);
-            final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;
-            setD(() { busy = false; msg = '✅ 同步成功：$n 项设置 · 主页项目 $projects 个。\n回主页 → 来源选「🔐云端」查看。'; });
+            // 🔴 DNS式：绑定只拉目录(几KB秒完)，项目内容等首页点选时再拉
+            final count = await bindOnly(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
+                .timeout(const Duration(seconds: 90));
+            setD(() { busy = false; msg = '✅ 已绑定：云端目录 $count 个项目（秒开）。\n回主页 → 来源选「🔐云端」→ 点项目即加载。\n想先把全部项目存本地：主页云端旁 ⋮ → 一次拉取全部。'; });
             onApplied?.call();
           } catch (e) {
-            setD(() { busy = false; msg = '❌ ${e.toString().replaceAll('Exception: ', '')}\n检查网络 / 密码是否与 PC 一致'; });
+            // 🔴 旧格式(v1单文件)兜底：走原来的全量下载
+            try {
+              setD(() => msg = '⏳ 旧格式兼容模式：正在拉取全部…');
+              final snap = await download(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
+                  .timeout(const Duration(seconds: 360));
+              await bind(p);
+              await apply(snap);
+              final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;
+              setD(() { busy = false; msg = '✅ 同步成功（旧格式）：$projects 个项目。'; });
+              onApplied?.call();
+            } catch (e2) {
+              setD(() { busy = false; msg = '❌ ${e2.toString().replaceAll('Exception: ', '')}\n检查网络 / 密码是否与 PC 一致'; });
+            }
           }
         }
         return AlertDialog(

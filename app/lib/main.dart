@@ -755,17 +755,17 @@ class _HomePageState extends State<HomePage>
     final file = item['file']?.toString() ?? '';
     if (file.isEmpty) return;
     onPicked?.call();
-    // 只读缓存，秒开，不联网（同步时 apply 已按名字写好缓存）
-    Map<String, dynamic>? cached = await PrivateSync.readProjectCached(file);
+    // ① 缓存秒开：优先用 file 精确读（同步时 apply 已写 cloud_proj_<file>）
+    Map<String, dynamic>? cached = (file.isNotEmpty) ? await PrivateSync.readProjectCached(file) : null;
     if (cached == null) {
       final wantName = item['name']?.toString() ?? '';
       if (wantName.isNotEmpty) cached = await PrivateSync.readProjectCachedByName(wantName);
     }
     if (cached != null && mounted) setState(() { proj = cached; gistId = ''; });
-    // 仅显式要求时后台拉新（默认关）
-    if (backgroundRefresh) {
+    // ② 缓存没命中 → 必须联网兜底（否则点选永远加载不出来）；或显式要求拉新
+    if (cached == null || backgroundRefresh) {
       final pwd = await PrivateSync.boundPwd();
-      if (pwd != null && pwd.isNotEmpty) {
+      if (pwd != null && pwd.isNotEmpty && file.isNotEmpty) {
         final fresh = await PrivateSync.readProject(pwd, file);
         if (fresh != null && mounted) setState(() { proj = fresh; gistId = ''; });
       }
