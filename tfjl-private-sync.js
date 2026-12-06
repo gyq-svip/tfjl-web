@@ -18,6 +18,19 @@
     const SKIP_RE = /^(gistToken|tfjl_admin|TFJL_Admin_SavedPwd|TFJL_LoggedIn|TFJL_Device_ID|tfjl_device_id|TFJL_HasSetNick|tfjl_gist_backup_last_ts|tfjl_copy_log|TFJL_Sync|TFJL_Pending_Sync|TDJL_.*cache|.*_cache|.*Cache|TFJL_LoginLog|TFJL_ApiUsageHistory|DIAG_HEARTBEAT_KEY|tdjl_diag_log|TFJL_ShareBgData|TFJL_ShareHomeQr)$/i;
     const SKIP_IMAGE = /^(data:image|\.png|\.jpg|\.jpeg|\.webp|\.gif|\.svg|blob:|file:)/i;
 
+    // 密码强度校验（Web/App 两端必须一致）
+    const WEAK_PWDS = /^(12345678|123456789|password|qwerty|abc12345|11111111|00000000|admin123|iloveyou|66666666|88888888)$/i;
+    function checkPwd(p) {
+        if (!p || p.length < 8) return { ok: false, msg: '密码至少 8 位' };
+        if (!/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) return { ok: false, msg: '必须同时包含字母和数字' };
+        if (WEAK_PWDS.test(p)) return { ok: false, msg: '这个密码太常见，换一个' };
+        let score = 0;
+        if (p.length >= 12) score += 1;
+        if (/[^a-zA-Z0-9]/.test(p)) score += 1;
+        if (/[a-z]/.test(p) && /[A-Z]/.test(p)) score += 1;
+        if (/(.)\1{2,}/.test(p)) score -= 1;   // 连续重复字符
+        return { ok: true, score: Math.max(0, Math.min(3, score)), label: ['合格', '较好', '很强'][Math.max(0, Math.min(2, score))] };
+    }
     function b64u(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
     function unb64u(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
     function xor(a, b) { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = a[i] ^ b[i]; return o; }
@@ -81,7 +94,7 @@
             ['📝 记事本与解析器草稿', /notepad|ParserDraft/i],
             ['⚙️ 启动项目与个人档案', /startupProject|lastProject|tfjl_profile_/i]
         ];
-        const rows = []; let total = 0;
+        const map = {}; let total = 0;
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i) || '';
             const v = localStorage.getItem(k) || '';
@@ -89,10 +102,10 @@
             total++;
             const cat = CATS.find(function (c) { return c[1].test(k); });
             if (!cat) continue;
-            const row = rows.find(function (r) { return r.name === cat[0]; }) || { name: cat[0], keys: [], size: 0 };
-            row.keys.push(k); row.size += v.length; rows.push(row);
+            const row = map[cat[0]] || (map[cat[0]] = { name: cat[0], count: 0, size: 0 });
+            row.count++; row.size += v.length;
         }
-        return { total: total, rows: rows };
+        return { total: total, rows: Object.keys(map).map(function (k) { return map[k]; }) };
     }
 
     function snapshot() {
@@ -154,6 +167,7 @@
 
     window.TFJL_SYNC = {
         preview: preview,
+        checkPwd: checkPwd,
         bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
         boundPwd() { try { return localStorage.getItem('TFJL_Sync_Pwd') || ''; } catch (e) { return ''; } },
         async autoPull() {
@@ -162,7 +176,7 @@
             try { return await this.apply(pwd, true); } catch (e) { console.warn('[TFJL_SYNC] autoPull failed:', e); return null; }
         },
         async upload(pwd, opts) {
-            if (!pwd || pwd.length < 6) throw new Error('同步密码至少 6 位');
+            const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
             const snap = snapshot();
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
             const env = await encrypt(snap, pwd);
@@ -173,7 +187,7 @@
             return snap;
         },
         async download(pwd) {
-            if (!pwd || pwd.length < 6) throw new Error('同步密码至少 6 位');
+            const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
             const name = await fileName(pwd);
             const txt = await gistGet(name);
             if (!txt) throw new Error('没有找到该密码对应的云端数据');
@@ -208,10 +222,14 @@
             + '<b style="color:#fff;">忘记密码 = 云端数据永久无法解密，任何人（包括我们自己）都救不回来！</b><br>'
             + '请先把密码记在安全的地方（密码管理器/纸质备份），再点上传。'
             + '</div>'
-            + '<details style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 10px;margin-bottom:10px;">'
-            + '<summary style="cursor:pointer;color:#ffd54f;font-size:.78rem;font-weight:700;">📋 查看本次会上传哪些本机设置</summary>'
-            + '<div id="tfjlPrivPreview" style="font-size:.72rem;color:#cfd6e6;line-height:1.7;margin-top:7px;"></div></details>'
-            + '<input id="tfjlPrivPwd" type="password" placeholder="设置同步密码（至少6位）" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:.9rem;">'
+            + '<details id="tfjlPrivPreviewBox" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 10px;margin-bottom:10px;">'
+            + '<summary style="cursor:pointer;color:#ffd54f;font-size:.78rem;font-weight:700;">📋 本次上传的分类（点击展开/收起）</summary>'
+            + '<div id="tfjlPrivPreview" style="font-size:.72rem;color:#cfd6e6;line-height:1.7;margin-top:7px;"></div>'
+            + '<button onclick="document.getElementById(\'tfjlPrivPreviewBox\').open=false" style="margin-top:6px;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#8a96ac;cursor:pointer;font-size:.7rem;">收起</button>'
+            + '</details>'
+            + '<input id="tfjlPrivPwd" type="password" placeholder="设置同步密码（至少8位，字母+数字）" oninput="tfjlPrivPwdCheck()" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:.9rem;">'
+            + '<div id="tfjlPrivStrength" style="font-size:.72rem;margin:5px 0 2px;min-height:16px;"></div>'
+            + '<div style="font-size:.7rem;color:#8a96ac;">要求：至少 8 位 · 同时含字母和数字 · 不要用 12345678 之类常见密码。建议 12 位以上 + 大小写 + 符号。</div>'
             + '<div id="tfjlPrivMsg" style="font-size:.78rem;color:#ffb74d;margin:9px 0;min-height:20px;"></div>'
             + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
             + '<button id="tfjlPrivDown" style="flex:1;padding:10px;border:none;border-radius:8px;border:1px solid rgba(79,195,247,.5);background:rgba(79,195,247,.12);color:#4fc3f7;font-weight:700;cursor:pointer;">下载并覆盖</button></div>'
@@ -220,13 +238,22 @@
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
         const msg = function (s) { document.getElementById('tfjlPrivMsg').textContent = s; };
+        window.tfjlPrivPwdCheck = function () {
+            const el = document.getElementById('tfjlPrivStrength');
+            if (!el) return null;
+            const r = window.TFJL_SYNC.checkPwd(document.getElementById('tfjlPrivPwd').value.trim());
+            el.innerHTML = !r.ok ? '<span style="color:#ff8a80;">✗ ' + escHtml(r.msg) + '</span>'
+                : '<span style="color:' + ['#ffb74d','#7cfc9b','#4fc3f7'][r.score] + ';">强度：' + r.label + ' ' + '●'.repeat(r.score + 1) + '○'.repeat(2 - r.score) + '</span>';
+            return r;
+        };
+        function escHtml(s) { return String(s).replace(/[&<>]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]; }); }
         const pwd = function () { return document.getElementById('tfjlPrivPwd').value.trim(); };
         try {
             const pv = window.TFJL_SYNC.preview();
             const pvEl = document.getElementById('tfjlPrivPreview');
-            pvEl.innerHTML = '共 <b style="color:#7cfc9b;">' + pv.total + '</b> 项本机设置会上传。'
-                + pv.rows.map(function (r) { return '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:4px;margin-top:4px;"><b>' + r.name + '</b>（' + r.keys.length + ' 项 · ' + Math.round(r.size / 1024) + ' KB）<br><span style="color:#8a96ac;">' + r.keys.join('、') + '</span></div>'; }).join('')
-                + '<div style="margin-top:7px;color:#ff8a80;">不上传：图片、Gist token、登录状态、缓存、诊断日志、聊天/分享数据。</div>';
+            pvEl.innerHTML = '共 <b style="color:#7cfc9b;">' + pv.total + '</b> 项本机设置会上传（只显示分类，不列明细）。'
+                + pv.rows.map(function (r) { return '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:4px;margin-top:4px;">' + r.name + ' · <b>' + r.count + '</b> 项 · ' + Math.round(r.size / 1024) + ' KB</div>'; }).join('')
+                + '<div style="margin-top:7px;color:#ff8a80;">不上传：图片、token、登录、缓存、诊断、聊天/分享。</div>';
         } catch (e) {}
         try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
         document.getElementById('tfjlPrivUp').onclick = async function () {
