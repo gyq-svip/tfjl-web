@@ -14,11 +14,19 @@
     async function api(path, opts) {
         const t = tok();
         if (!t) throw new Error('请先在设置里配置管理员 Gist Token');
-        const r = await fetch('https://api.github.com' + path, Object.assign({
-            headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + t, 'Content-Type': 'application/json' }
-        }, opts || {}));
-        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120));
-        return r.status === 204 ? null : await r.json();
+        // 🔴 403/429 是 GitHub 次要限流（请求太频繁），退避重试，不中断删除
+        for (var attempt = 0; attempt < 5; attempt++) {
+            const r = await fetch('https://api.github.com' + path, Object.assign({
+                headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + t, 'Content-Type': 'application/json' }
+            }, opts || {}));
+            if (r.ok) return r.status === 204 ? null : await r.json();
+            if ((r.status === 403 || r.status === 429) && attempt < 4) {
+                const wait = 2000 * (attempt + 1);
+                await new Promise(function (res) { setTimeout(res, wait); });
+                continue;
+            }
+            throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120));
+        }
     }
     function days(ms) { return ms ? Math.floor((Date.now() - ms) / 86400000) : null; }
     function fmt(ms) { return ms ? new Date(ms).toLocaleString('zh-CN') : '—'; }
@@ -117,19 +125,12 @@
         try {
             // ① 用 API 列出该用户的所有真实文件（manifest + _p项目文件）
             const g = await api('/gists/' + GID);
-            const names = Object.keys(g.files || {}).filter(function (n) {
-                return n.indexOf(PRE + key) === 0 && /\.json$/i.test(n);
-            });
-            // ② 逐个删除（一次性删太多会触发 GitHub 409，分批每个单独 PATCH）
-            let done = 0;
-            for (const n of names) {
-                const files = {}; files[n] = null;
-                try {
-                    await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
-                    done++;
-                } catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
-                st.textContent = '⏳ 已删除 ' + done + '/' + names.length + ' 个文件…';
-            }
+            // ② 先删项目文件(_p)，最后删 manifest：中途失败也不会留下"有索引但项目缺失"的坏状态
+            //    🔴 403 限流已在 api() 内退避重试；单个失败不中断整组删除
+            const all = Object.keys(g.files || {});
+            const r = await deleteGroupFiles(key, all, st);
+            const done = r.done;
+            if (r.failed) { st.textContent = '⚠️ 有 ' + r.failed + ' 个文件删除失败（限流），请稍后重试本操作'; return; }
             // ③ 清掉 meta 里的记录
             let mi = {};
             try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
@@ -143,6 +144,23 @@
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
 
+    // 🔴 公共删除一组：先删项目文件(_p)最后删manifest，单个失败不中断（403已退避），返回 {done,failed}
+    async function deleteGroupFiles(key, all, st) {
+        const manifestName = PRE + key + '.json';
+        const names = all.filter(function (n) { return n.indexOf(PRE + key) === 0; });
+        const ordered = names.filter(function (n) { return n !== manifestName; }).concat(
+            names.indexOf(manifestName) >= 0 ? [manifestName] : []
+        );
+        let done = 0, failed = 0;
+        for (const n of ordered) {
+            const files = {}; files[n] = null;
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
+            catch (e) { if (!/404|409|422/.test(e.message || '')) failed++; }
+            if (st) st.textContent = '⏳ 已删除 ' + done + '/' + ordered.length + ' 个文件…';
+        }
+        return { done: done, failed: failed };
+    }
+
     window.privSyncAdminDeleteUnbound = async function () {
         if (!confirm('确定删除全部「未绑定」的加密数据？\n这些人从没在手机上输入密码绑定过，基本是测试或废弃数据。\n（上传超过 15 分钟未绑定同样算死数据）\n删除不可恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');
@@ -151,16 +169,12 @@
             if (!list.length) { st.textContent = '没有未绑定的数据'; return; }
             const g = await api('/gists/' + GID);
             const all = Object.keys(g.files || {});
-            let done = 0;
+            let done = 0, failed = 0;
             for (const f of list) {
-                const names = all.filter(function (n) { return n.indexOf(PRE + f.key) === 0; });
-                for (const n of names) {
-                    const files = {}; files[n] = null;
-                    try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
-                    catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
-                }
+                const r = await deleteGroupFiles(f.key, all, st);
+                done += r.done; failed += r.failed;
             }
-            st.textContent = '✅ 已删除 ' + list.length + ' 份数据（' + done + ' 个文件）';
+            st.textContent = (failed ? '⚠️ ' + failed + ' 个失败（限流），请稍后重试：' : '✅ ') + '已删除 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
@@ -173,16 +187,12 @@
             if (!list.length) { st.textContent = '没有需要清理的数据'; return; }
             const g = await api('/gists/' + GID);
             const all = Object.keys(g.files || {});
-            let done = 0;
+            let done = 0, failed = 0;
             for (const f of list) {
-                const names = all.filter(function (n) { return n.indexOf(PRE + f.key) === 0; });
-                for (const n of names) {
-                    const files = {}; files[n] = null;
-                    try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
-                    catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
-                }
+                const r = await deleteGroupFiles(f.key, all, st);
+                done += r.done; failed += r.failed;
             }
-            st.textContent = '✅ 已清理 ' + list.length + ' 份数据（' + done + ' 个文件）';
+            st.textContent = (failed ? '⚠️ ' + failed + ' 个失败（限流），请稍后重试：' : '✅ ') + '已清理 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
