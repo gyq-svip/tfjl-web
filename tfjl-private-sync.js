@@ -171,6 +171,24 @@
         return out;
     }
 
+    // 🔍 体积明细：找出到底是哪些字段把快照撑大（用户可自己核对）
+    async function previewSizes() {
+        const rows = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || '';
+            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k)) continue;
+            const v = localStorage.getItem(k) || '';
+            if (v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
+            rows.push({ name: k, size: v.length });
+        }
+        try {
+            const ps = await idbAll('TFJLProjectsDB', 'projects');
+            rows.push({ name: '主页项目(' + ps.length + '个)', size: JSON.stringify(ps).length });
+        } catch (e) {}
+        rows.sort(function (a, b) { return b.size - a.size; });
+        return rows.slice(0, 10);
+    }
+
     // 主页本地项目按分类统计（精选不进个人同步）
     async function projectCategories() {
         const m = {};
@@ -250,6 +268,7 @@
 
     window.TFJL_SYNC = {
         preview: preview,
+        previewSizes: previewSizes,
         previewProjects: projectCategories,
         checkPwd: checkPwd,
         bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
@@ -354,6 +373,15 @@
                 + '<div style="margin-top:5px;color:#ff8a80;">不上传图片/token/登录/缓存/诊断/聊天数据。</div>';
         } catch (e) {}
         // 异步补上「主页项目各分类数量」；只读本机 IndexedDB，不联网
+        window.TFJL_SYNC.previewSizes().then(function (rows) {
+            try {
+                const el = document.getElementById('tfjlPrivPreview');
+                if (!el || !rows.length) return;
+                const fmt = function (n) { return n > 1048576 ? (n / 1048576).toFixed(2) + 'MB' : Math.round(n / 1024) + 'KB'; };
+                el.innerHTML += '<div style="margin-top:6px;border-top:1px solid rgba(255,255,255,.1);padding-top:5px;color:#4fc3f7;">📊 体积最大的字段（前10）：'
+                    + rows.map(function (r) { return r.name + ' ' + fmt(r.size); }).join(' · ') + '</div>';
+            } catch (e) {}
+        }).catch(function () {});
         window.TFJL_SYNC.previewProjects().then(function (m) {
             try {
                 const el = document.getElementById('tfjlPrivPreview');
