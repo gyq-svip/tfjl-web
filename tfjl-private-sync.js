@@ -136,11 +136,25 @@
             const o = {};
             Object.keys(obj).forEach(function (k) {
                 if (/referenceImages|img|image|base64|dataUrl/i.test(k)) return;
+                // 🔴 txtFiles[].content 是一段JSON文本：项目导出会把参考图base64塞进去，必须先解析清洗再写回
+                if (k === 'content' && typeof obj[k] === 'string' && obj[k].trim().startsWith('{')) {
+                    try {
+                        const inner = JSON.parse(obj[k]);
+                        o[k] = JSON.stringify(stripImages(inner));
+                        return;
+                    } catch (e) { /* 非合法JSON，走下面的字符串兜底 */ }
+                }
                 o[k] = stripImages(obj[k]);
             });
             return o;
         }
-        if (typeof obj === 'string' && /^data:image|^blob:|^file:/i.test(obj.slice(0, 40))) return '';
+        if (typeof obj === 'string') {
+            // 兜底：字符串里嵌的 data:image base64（哪怕整体是文本也剔除）
+            if (/^data:image|^blob:|^file:/i.test(obj.slice(0, 40))) return '';
+            if (obj.indexOf('data:image') >= 0) {
+                return obj.replace(/data:(?:image|application)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/gi, '');
+            }
+        }
         return obj;
     }
     async function lineupSnapshot() {
