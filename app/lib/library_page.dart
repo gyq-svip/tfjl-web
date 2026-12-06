@@ -59,6 +59,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void _showPrivateSync() {
     final ctrl = TextEditingController();
     String msg = '';
+    bool busy = false;
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx2, setD) {
@@ -85,13 +86,18 @@ class _LibraryPageState extends State<LibraryPage> {
                     style: TextStyle(fontSize: 11, color: Color(0xFFFFD6D6), height: 1.6),
                   ),
                 ),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 6),
+                  child: Text('密码要求：至少 8 位 · 同时含字母和数字 · 不要用 12345678 之类常见密码。建议 12 位以上 + 大小写 + 符号。',
+                      style: TextStyle(fontSize: 10.5, color: Color(0xFF8A96AC))),
+                ),
                 const SizedBox(height: 10),
                 const Text('输入一次密码即可绑定；以后打开图库自动同步 PC/Web 端设置。昵称不同不影响。',
                     style: TextStyle(fontSize: 11, color: Color(0xFF8A96AC))),
                 const SizedBox(height: 8),
                 TextField(controller: ctrl, obscureText: true,
                   style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: const InputDecoration(hintText: '同步密码（至少6位）', hintStyle: TextStyle(color: Colors.white30),
+                  decoration: const InputDecoration(hintText: '同步密码（至少8位，字母+数字）', hintStyle: TextStyle(color: Colors.white30),
                     border: OutlineInputBorder())),
                 if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
                   child: Text(msg, style: const TextStyle(fontSize: 11, color: Color(0xFFFFB74D)))),
@@ -99,25 +105,31 @@ class _LibraryPageState extends State<LibraryPage> {
                 Row(children: [
                   Expanded(child: ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2BB3A3)),
-                    onPressed: () async {
+                    onPressed: busy ? null : () async {
                       final p = ctrl.text.trim();
-                      if (p.length < 6) { setD(() => msg = '密码至少6位'); return; }
+                      final err = PrivateSync.checkPwd(p);
+                      if (err != null) { setD(() => msg = '❌ $err'); return; }
+                      setD(() { busy = true; msg = '⏳ 正在从云端拉取，请稍候（最长约 60 秒）…'; });
                       try {
-                        final snap = await PrivateSync.download(p);
+                        final snap = await PrivateSync.download(p).timeout(const Duration(seconds: 90));
                         await PrivateSync.bind(p);
                         await SharedPreferences.getInstance().then((x) => x.setString(PrivateSync.cacheKey, jsonEncode(snap)));
-                        setD(() => msg = '✅ 已绑定并同步 ${(snap['data'] as Map).length} 项设置');
+                        setD(() { busy = false; msg = '✅ 已绑定并同步 ${(snap['data'] as Map).length} 项设置'; });
                         _autoSync();
-                      } catch (e) { setD(() => msg = '❌ $e'); }
+                      } catch (e) {
+                        setD(() { busy = false; msg = '❌ ${e.toString().replaceAll('Exception: ', '')}\n请检查：网络 / 密码是否与 PC 端完全一致'; });
+                      }
                     },
-                    child: const Text('绑定并同步', style: TextStyle(fontSize: 11)))),
+                    child: busy
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('绑定并同步', style: TextStyle(fontSize: 11)))),
                   const SizedBox(width: 6),
                   TextButton(onPressed: () async {
                     final snap = await PrivateSync.cached() ?? await PrivateSync.autoPull();
-                    if (snap == null || !mounted) { setD(() => msg = '暂无云端缓存'); return; }
+                    if (snap == null || !mounted) { setD(() => msg = '还没有本地缓存，请先点「绑定并同步」从云端拉取'); return; }
                     Navigator.pop(ctx);
                     _showCloudSnapshot(snap);
-                  }, child: const Text('查看云端', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
+                  }, child: const Text('查看本地缓存', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
                   TextButton(onPressed: () async {
                     await PrivateSync.unbind();
                     if (mounted) setState(() {});
