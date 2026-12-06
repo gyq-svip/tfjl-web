@@ -144,11 +144,17 @@
         box.innerHTML = '<div style="background:#161a2c;border:1px solid rgba(124,252,155,.4);border-radius:14px;padding:18px;width:100%;max-width:460px;color:#e8eaf2;">'
             + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b style="color:#7cfc9b;">🔐 个人加密同步</b><span onclick="document.getElementById(\'tfjlPrivSyncBox\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.3rem;">×</span></div>'
             + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;">全量本机设置（阵容/皮肤/战车/笔记/融合等）加密后保存到你自己的私有 Gist。图片、凭证、缓存不会上传。手机端输入同一密码即可读取；昵称不同不影响。</div>'
+            + '<div style="background:rgba(255,138,128,.14);border:2px solid #ff5252;border-radius:10px;padding:11px 12px;margin:8px 0 12px;color:#ffd6d6;font-size:.82rem;line-height:1.7;">'
+            + '<b style="color:#ff5252;font-size:.92rem;">🚨 密码即唯一钥匙 · 端到端加密 · 无法找回</b><br>'
+            + '密码不会被上传，连开发者也无法找回。<br>'
+            + '<b style="color:#fff;">忘记密码 = 云端数据永久无法解密，任何人（包括我们自己）都救不回来！</b><br>'
+            + '请先把密码记在安全的地方（密码管理器/纸质备份），再点上传。'
+            + '</div>'
             + '<input id="tfjlPrivPwd" type="password" placeholder="设置同步密码（至少6位）" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:.9rem;">'
             + '<div id="tfjlPrivMsg" style="font-size:.78rem;color:#ffb74d;margin:9px 0;min-height:20px;"></div>'
             + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
             + '<button id="tfjlPrivDown" style="flex:1;padding:10px;border:none;border-radius:8px;border:1px solid rgba(79,195,247,.5);background:rgba(79,195,247,.12);color:#4fc3f7;font-weight:700;cursor:pointer;">下载并覆盖</button></div>'
-            + '<div style="font-size:.7rem;color:#8a96ac;margin-top:10px;">⚠️ 密码丢失无法找回（端到端加密）；下载会覆盖本机同名字段，建议先备份。</div>'
+            + '<div style="font-size:.72rem;color:#ffb74d;margin-top:10px;">⚠️ 下载会覆盖本机同名字段，建议先备份。</div>'
             + '</div>';
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });

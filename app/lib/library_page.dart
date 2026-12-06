@@ -69,6 +69,23 @@ class _LibraryPageState extends State<LibraryPage> {
             width: 360,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0x33FF5252),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0xFFFF5252), width: 2),
+                  ),
+                  child: const Text(
+                    '🚨 密码即唯一钥匙 · 端到端加密 · 无法找回\n'
+                    '密码不会上传，连开发者也无法找回。\n'
+                    '忘记密码 = 云端数据永久无法解密，任何人（包括我们自己）都救不回来！\n'
+                    '请务必先记在安全的地方，再绑定。',
+                    style: TextStyle(fontSize: 11, color: Color(0xFFFFD6D6), height: 1.6),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 const Text('输入一次密码即可绑定；以后打开图库自动同步 PC/Web 端设置。昵称不同不影响。',
                     style: TextStyle(fontSize: 11, color: Color(0xFF8A96AC))),
                 const SizedBox(height: 8),
