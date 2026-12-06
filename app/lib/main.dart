@@ -13,6 +13,7 @@ import 'layout_config.dart';
 import 'floating_panel.dart';
 import 'notepad_sheet.dart';
 import 'script_sheet.dart';
+import 'script_files_page.dart';
 import 'activity_calc.dart';
 import 'calc_sheet.dart';
 import 'codex_page.dart';
@@ -1682,6 +1683,27 @@ class _HomePageState extends State<HomePage>
                         scriptOverlayOpen = true;
                       }),
                   accent: const Color(0xFFFF9800)),
+              tool(
+                  '📄',
+                  '项目脚本',
+                  '当前项目挂载的脚本，查看/编辑 · 与 PC 端同步',
+                  () async {
+                    if (proj == null) return;
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ScriptFilesPage(
+                          proj: proj!,
+                          readOnly: gistId.isNotEmpty || sourceMode == 2,
+                          onSaved: () async {
+                            await persistProject();
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                  accent: const Color(0xFF29B6F6)),
               tool(
                   '🧮',
                   '活动计算器',
