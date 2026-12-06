@@ -234,6 +234,19 @@ class PrivateSync {
 
   // ===== 🔴 后台批量拉取：进度持久化，退到后台/杀进程后可续传 =====
 
+  /// 改后台拉取状态（running/paused/done）
+  static Future<void> setBatchStatus(String status) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final s = prefs.getString('cloud_batch_progress');
+      if (s == null || s.isEmpty) return;
+      final m = jsonDecode(s) as Map<String, dynamic>;
+      m['status'] = status;
+      m['ts'] = DateTime.now().millisecondsSinceEpoch;
+      await prefs.setString('cloud_batch_progress', jsonEncode(m));
+    } catch (_) {}
+  }
+
   /// 读后台批量拉取进度 {done,total,status,ts}；无记录返回 null
   static Future<Map<String, dynamic>?> getBatchProgress() async {
     try {

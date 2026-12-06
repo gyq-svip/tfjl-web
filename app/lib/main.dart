@@ -124,6 +124,13 @@ class _HomePageState extends State<HomePage>
       if (!mounted) return;
       final bp = await PrivateSync.getBatchProgress();
       if (!mounted) return;
+      // 大文件(如900KB)可能几十秒不动，给90秒宽限；超时判定中断
+      final ts = bp?['ts'] is int ? bp!['ts'] as int : 0;
+      final stale = DateTime.now().millisecondsSinceEpoch - ts > 90 * 1000;
+      if (stale && bp?['status'] == 'running') {
+        await PrivateSync.setBatchStatus('paused');
+        bp?['status'] = 'paused';
+      }
       setState(() {
         _batchProgress = bp;
         _batchRunning = bp?['status'] == 'running';
@@ -168,11 +175,19 @@ class _HomePageState extends State<HomePage>
     try {
       final bp = await PrivateSync.getBatchProgress();
       if (mounted && bp != null) {
+        // 🔴 中断检测：running 但时间戳超25秒没更新 = 进程被杀/退后台中断，标记暂停不显示"拉取中"
+        final ts = bp['ts'] is int ? bp['ts'] as int : 0;
+        final stale = DateTime.now().millisecondsSinceEpoch - ts > 25 * 1000;
+        final wasRunning = bp['status'] == 'running' && !stale;
+        if (bp['status'] == 'running' && stale) {
+          await PrivateSync.setBatchStatus('paused');
+          bp['status'] = 'paused';
+        }
         setState(() {
           _batchProgress = bp;
-          _batchRunning = bp['status'] == 'running';
+          _batchRunning = wasRunning;
         });
-        if (_batchRunning) _startBatchPoll();   // 重开App时若还在拉，继续轮询
+        if (wasRunning) _startBatchPoll();
       }
     } catch (_) {}
     _activityCalc.load(); // 活动配置后台加载（缓存秒开）
@@ -1316,7 +1331,7 @@ class _HomePageState extends State<HomePage>
                       '· 解析上卡：粘贴老马脚本 → 选「我的/队友」→ 解析上卡，按波次模拟最终站位直接上阵\n\n'
                       '【个人】\n'
                       '· 注册昵称（与网页一致，注册后改名找管理员）\n'
-                      '· 生成邀请码：6位一次性，30分钟有效，每天5个\n\n'
+                      '· 生成邀请码：6位一次性，30分钟有效，每天3个\n\n'
                       '【更新】\n'
                       '· 设置 → 检查更新：安卓应用内下载自动安装；iPhone 复制直链到全能签安装',
                       style: TextStyle(fontSize: 12, height: 1.5))),
@@ -1935,7 +1950,7 @@ class _HomePageState extends State<HomePage>
               ),
             ),
             _settingsRow(
-                '🎁', '生成邀请码', '6位一次性邀请码（每天5个，30分钟有效）', _generateInvite),
+                '🎁', '生成邀请码', '6位一次性邀请码（每天3个，30分钟有效）', _generateInvite),
             // 界面
             _settingsSection('界面'),
             _settingsRow(
@@ -2397,7 +2412,7 @@ class _HomePageState extends State<HomePage>
         ),
       );
 
-  /// 🎁 生成邀请码（照搬网页个人中心 generate：30分钟有效/一次性/每天5个）
+  /// 🎁 生成邀请码（照搬网页个人中心 generate：30分钟有效/一次性/每天3个）
   Future<void> _generateInvite() async {
     final nick = _userNick.trim();
     if (nick.isEmpty) {
