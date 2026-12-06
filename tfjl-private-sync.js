@@ -304,7 +304,7 @@
         box.style.cssText = 'position:fixed;inset:0;z-index:100060;background:rgba(4,6,14,.92);display:flex;align-items:center;justify-content:center;padding:18px;';
         box.innerHTML = '<div style="background:#161a2c;border:1px solid rgba(124,252,155,.4);border-radius:14px;padding:18px;width:100%;max-width:460px;color:#e8eaf2;">'
             + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b style="color:#7cfc9b;">🔐 个人加密同步</b><span onclick="document.getElementById(\'tfjlPrivSyncBox\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.3rem;">×</span></div>'
-            + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;"><b style="color:#ffd54f;">上传=当前浏览器/PC 上的全部本机设置</b>（所有图库阵容的绿点/皮肤/战车/笔记/融合/减伤表/脚本等），<b>不是只传你选中的某一套阵容</b>，本弹窗也不能挑选阵容。图片、凭证、缓存不会上传。手机端输入同一密码即可读取；昵称不同不影响。</div>'
+            + '<div style="font-size:.76rem;color:#8a96ac;line-height:1.7;margin-bottom:10px;"><b style="color:#ffd54f;">上传=主页「本地项目栏」全部项目 1:1 备份</b>（卡组/皮肤/融合/战车/记事本/脚本附件 + 主页本地设置）。<b>不含参考图</b>（太大拉不动）、图库设置、精选（云端共享）。手机端工具页输同一密码同步后，主页选「🔐云端」查看；昵称不同不影响。</div>'
             + '<div style="background:rgba(255,138,128,.14);border:2px solid #ff5252;border-radius:10px;padding:11px 12px;margin:8px 0 12px;color:#ffd6d6;font-size:.82rem;line-height:1.7;">'
             + '<b style="color:#ff5252;font-size:.92rem;">🚨 密码即唯一钥匙 · 端到端加密 · 无法找回</b><br>'
             + '密码不会被上传，连开发者也无法找回。<br>'
@@ -327,7 +327,12 @@
             + '</div>';
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
-        const msg = function (s) { document.getElementById('tfjlPrivMsg').textContent = s; };
+        // 支持 <br> 换行，但对纯文本做转义，避免密码/错误内容注入 HTML
+        const msg = function (s) {
+            const el = document.getElementById('tfjlPrivMsg');
+            if (!el) return;
+            el.innerHTML = String(s).replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+        };
         const setBusy = function (b, label) {
             ['tfjlPrivUp', 'tfjlPrivDown'].forEach(function (id) {
                 const el = document.getElementById(id);
