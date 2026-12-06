@@ -94,7 +94,41 @@
         //    才给 #mainContent 加 .visible。旧逻辑在 load 事件（脚本下载完，但 async 初始化未完成）就撤遮罩，
         //    导致用户看到一片空白直到初始化结束。现在 load 只记状态，真正收起交给下方轮询：
         //    看到 mainContent.visible 或 passwordOverlay 可见才收；超时 12 秒显示慢网提示+重试。
-        window.addEventListener('load', function () { try { window._pageLoaded = true; } catch (e) {} });
+        window.addEventListener('load', function () {
+            try { window._pageLoaded = true; } catch (e) {}
+            // 🔴 2026-12-06「界面优先」兜底：脚本已下载完，最多再等 3 秒就主动显示界面，
+            //    app-core 的 async 初始化（IndexedDB/默认项目/网络统计）继续在后台跑，不让人盯黑屏。
+            setTimeout(function () {
+                if (hidden) return;
+                try {
+                    var _po = document.getElementById('passwordOverlay'), _mc = document.getElementById('mainContent');
+                    var logged = localStorage.getItem('TFJL_LoggedIn') === 'true';
+                    if (logged && _mc) {
+                        _mc.classList.add('visible');
+                        _showBgLoadBanner('界面已就绪，卡组/公告正在后台加载…');
+                    } else if (_po) {
+                        _po.style.display = 'flex';
+                    }
+                    hide('界面优先兜底（3秒）');
+                } catch (e) {}
+            }, 3000);
+        });
+        function _showBgLoadBanner(text) {
+            try {
+                var mc = document.getElementById('mainContent'); if (!mc) return;
+                var b = document.getElementById('tfjlBgLoadBanner');
+                if (!b) {
+                    b = document.createElement('div'); b.id = 'tfjlBgLoadBanner';
+                    b.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:99999;max-width:80%;padding:7px 14px;border-radius:20px;background:rgba(255,152,0,.92);color:#1a1a2e;font-size:.78rem;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;';
+                    document.body.appendChild(b);
+                }
+                b.textContent = '⏳ ' + text;
+                b.style.display = 'block';
+            } catch (e) {}
+        }
+        window._hideBgLoadBanner = function () {
+            try { var b = document.getElementById('tfjlBgLoadBanner'); if (b) b.style.display = 'none'; } catch (e) {}
+        };
         // ② 实时进度 + 慢网提示 + 硬兜底
         //    🔴 进度用「元素事件计数」（script/link 的 load/error 各 +1）：
         //    不能用 performance.getEntriesByType('resource') —— app-core 启动后会定时 clearResourceTimings() 清空缓冲，
@@ -114,6 +148,18 @@
                 try { document.querySelectorAll('script[src],link[rel="stylesheet"]').forEach(_watch); } catch (e) {}
             }).observe(document.documentElement || document, { childList: true, subtree: true });
         } catch (e) {}
+        // 卡组/主界面真正渲染后收起“后台加载”横条（只读 DOM，不改 app-core.js）
+        var _bgCheck = setInterval(function () {
+            try {
+                var b = document.getElementById('tfjlBgLoadBanner');
+                if (!b || b.style.display === 'none') { clearInterval(_bgCheck); return; }
+                var mc = document.getElementById('mainContent');
+                var readyCards = document.querySelectorAll('#myHandCards .card, #teammateHandCards .card, [data-slot]').length;
+                if (mc && mc.classList.contains('visible') && readyCards > 0) {
+                    b.style.display = 'none'; clearInterval(_bgCheck);
+                }
+            } catch (e) {}
+        }, 800);
         var SLOW_MS = 12000, HARD_MS = 120000;
         var _progTimer = setInterval(function () {
             if (hidden) { try { clearInterval(_progTimer); } catch (e) {} return; }
