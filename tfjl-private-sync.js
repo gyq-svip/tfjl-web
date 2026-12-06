@@ -157,15 +157,16 @@
         const rows = [];
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
-            rows.push({ name: '主页本地项目(' + ps.length + '个)', size: JSON.stringify(ps).length });
+            const clean = ps.map(stripImages);   // 与上传一致：先剔除参考图再统计
+            rows.push({ name: '主页本地项目(' + ps.length + '个,已排除参考图)', size: JSON.stringify(clean).length });
             let txtBytes = 0, txtCount = 0, noteBytes = 0;
-            ps.forEach(function (p) {
+            clean.forEach(function (p) {
                 if (!p || typeof p !== 'object') return;
                 const fs = p.txtFiles || [];
                 fs.forEach(function (f) { txtCount++; txtBytes += ((f && f.content) || '').length; });
                 noteBytes += ((p.notepad || '') + (p.myDeckInfo || '') + (p.teammateDeckInfo || '')).length;
             });
-            if (txtBytes) rows.push({ name: '项目内脚本附件(' + txtCount + '个)', size: txtBytes });
+            if (txtBytes) rows.push({ name: '项目内脚本附件(' + txtCount + '个,仅项目自带)', size: txtBytes });
             if (noteBytes) rows.push({ name: '项目内记事本/卡组文字', size: noteBytes });
         } catch (e) {}
         rows.sort(function (a, b) { return b.size - a.size; });
@@ -368,8 +369,9 @@
                 const el = document.getElementById('tfjlPrivPreview');
                 if (!el || !rows.length) return;
                 const fmt = function (n) { return n > 1048576 ? (n / 1048576).toFixed(2) + 'MB' : Math.round(n / 1024) + 'KB'; };
-                el.innerHTML += '<div style="margin-top:6px;border-top:1px solid rgba(255,255,255,.1);padding-top:5px;color:#4fc3f7;">📊 体积最大的字段（前10）：'
-                    + rows.map(function (r) { return r.name + ' ' + fmt(r.size); }).join(' · ') + '</div>';
+                el.innerHTML += '<div style="margin-top:6px;border-top:1px solid rgba(255,255,255,.1);padding-top:5px;color:#4fc3f7;">📊 体积明细（已排除参考图，与实际上传一致）：'
+                    + rows.map(function (r) { return r.name + ' ' + fmt(r.size); }).join(' · ')
+                    + '<div style="color:#8a96ac;margin-top:3px;">脚本附件只统计项目内自带的 txtFiles；电脑上老马脚本文件夹的独立脚本不上传。</div></div>';
             } catch (e) {}
         }).catch(function () {});
         window.TFJL_SYNC.previewProjects().then(function (m) {
