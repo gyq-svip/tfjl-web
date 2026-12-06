@@ -232,6 +232,61 @@ class PrivateSync {
     return idx.length;
   }
 
+  // ===== 🔴 后台批量拉取：进度持久化，退到后台/杀进程后可续传 =====
+
+  /// 读后台批量拉取进度 {done,total,status,ts}；无记录返回 null
+  static Future<Map<String, dynamic>?> getBatchProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final s = prefs.getString('cloud_batch_progress');
+      if (s == null || s.isEmpty) return null;
+      return jsonDecode(s) as Map<String, dynamic>;
+    } catch (_) { return null; }
+  }
+
+  /// 启动后台批量拉取（不阻塞UI）：读目录→逐项目拉+写缓存→每一步更新进度。
+  /// 已缓存项目自动跳过（续传）。App退到后台会中断，下次点「继续后台拉取」从断点接着拉。
+  static Future<void> startBatchDownload(String pwd) async {
+    final prefs = await SharedPreferences.getInstance();
+    // 读目录（含每个项目的 file）
+    final idxRaw = prefs.getString('cloud_index_cache');
+    if (idxRaw == null || idxRaw.isEmpty) throw const FormatException('还没有云端目录，请先绑定');
+    final idx = jsonDecode(idxRaw) as Map<String, dynamic>;
+    final projects = ((idx['projects'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+    final total = projects.length;
+    if (total == 0) return;
+    // 进度：标记 running
+    await prefs.setString('cloud_batch_progress', jsonEncode({'done': 0, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
+    var done = 0;
+    for (final pr in projects) {
+      final file = (pr['file'] ?? '').toString();
+      if (file.isEmpty) { done++; continue; }
+      final cachedKey = 'cloud_proj_$file';
+      // 已缓存 → 跳过（续传）
+      if ((prefs.getString(cachedKey) ?? '').isNotEmpty) {
+        done++;
+        await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
+        continue;
+      }
+      try {
+        final ptxt = await _rawRead(file, silent: true);
+        if (ptxt != null && ptxt.isNotEmpty) {
+          final penv = jsonDecode(ptxt) as Map<String, dynamic>;
+          final pobj = decrypt(penv, pwd);
+          final p = pobj['project'];
+          if (p is Map) {
+            final pm = Map<String, dynamic>.from(p);
+            pm['_file'] = file;
+            await prefs.setString(cachedKey, jsonEncode(pm));
+          }
+        }
+      } catch (_) {}
+      done++;
+      await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
+    }
+    await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'done', 'ts': DateTime.now().millisecondsSinceEpoch}));
+  }
+
   /// 拉取云端快照（不落盘）
   static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
@@ -398,9 +453,11 @@ class PrivateSync {
   }
 
   /// 按文件名拉单个项目完整内容 + 写缓存（对齐 GistClient.readProject）
-  static Future<Map<String, dynamic>?> readProject(String pwd, String file) async {
+  static Future<Map<String, dynamic>?> readProject(String pwd, String file, {void Function(String)? onProgress}) async {
+    onProgress?.call('连接云端…');
     final ptxt = await _rawRead(file, silent: true);
     if (ptxt == null || ptxt.isEmpty) return null;
+    onProgress?.call('解密中…');
     try {
       final penv = jsonDecode(ptxt) as Map<String, dynamic>;
       final pobj = decrypt(penv, pwd);

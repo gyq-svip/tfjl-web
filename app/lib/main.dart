@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -111,6 +112,25 @@ class _HomePageState extends State<HomePage>
   Map<String, dynamic>? shareIndex; // {key:{id,n,cat,ts}}
   String shareCat = '';
   List<Map<String, dynamic>> _cloudIndexCache = []; // 🔐 云端目录（内存缓存，切换来源时读一次，秒开不卡顿）
+  String? _cloudProjLoading; // 云端项目联网加载中的提示（null=不显示；缓存命中时不显示）
+  Map<String, dynamic>? _batchProgress; // 后台批量拉取进度（重开App能显示）
+  bool _batchRunning = false;
+  Timer? _batchPollTimer; // 轮询后台拉取进度刷新UI
+
+  /// 启动后台拉取进度轮询
+  void _startBatchPoll() {
+    _batchPollTimer?.cancel();
+    _batchPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (!mounted) return;
+      final bp = await PrivateSync.getBatchProgress();
+      if (!mounted) return;
+      setState(() {
+        _batchProgress = bp;
+        _batchRunning = bp?['status'] == 'running';
+      });
+      if (!_batchRunning) _batchPollTimer?.cancel();
+    });
+  }
   bool loading = true;
   double packPct = -1; // 皮肤包下载进度
   String loadStage = '';
@@ -129,6 +149,7 @@ class _HomePageState extends State<HomePage>
   @override
   void dispose() {
     _wiggleCtrl.dispose();
+    _batchPollTimer?.cancel();
     super.dispose();
   }
 
@@ -143,6 +164,17 @@ class _HomePageState extends State<HomePage>
     _verifyNickOnStart();
     await AppData.I.load();
     await LayoutConfig.I.load();
+    // 🔴 读后台批量拉取进度（重开App能看到上次拉到哪）
+    try {
+      final bp = await PrivateSync.getBatchProgress();
+      if (mounted && bp != null) {
+        setState(() {
+          _batchProgress = bp;
+          _batchRunning = bp['status'] == 'running';
+        });
+        if (_batchRunning) _startBatchPoll();   // 重开App时若还在拉，继续轮询
+      }
+    } catch (_) {}
     _activityCalc.load(); // 活动配置后台加载（缓存秒开）
     // ☁️ 云端同步英雄/融合/魔化数据（管理员后加的新英雄直接进卡池，免打包）
     AppData.onCloudSynced = () {
@@ -766,8 +798,22 @@ class _HomePageState extends State<HomePage>
     if (cached == null || backgroundRefresh) {
       final pwd = await PrivateSync.boundPwd();
       if (pwd != null && pwd.isNotEmpty && file.isNotEmpty) {
-        final fresh = await PrivateSync.readProject(pwd, file);
-        if (fresh != null && mounted) setState(() { proj = fresh; gistId = ''; });
+        // 🔴 只有真要联网时才显示加载反馈（缓存命中秒开不打扰）
+        final label = item['name']?.toString() ?? '项目';
+        if (mounted) setState(() => _cloudProjLoading = '⏳ 正在加载「$label」…');
+        try {
+          final fresh = await PrivateSync.readProject(pwd, file, onProgress: (s) {
+            if (mounted) setState(() => _cloudProjLoading = '⏳ 正在加载「$label」· $s');
+          });
+          if (fresh != null && mounted) {
+            setState(() { proj = fresh; gistId = ''; });
+            // 🔴 加载完短暂显示"已加载"，让用户明确知道点成功了（loading太快一闪而过）
+            setState(() => _cloudProjLoading = '✅ 已加载「$label」');
+            await Future.delayed(const Duration(milliseconds: 1400));
+          }
+        } finally {
+          if (mounted) setState(() => _cloudProjLoading = null);
+        }
       }
     }
   }
@@ -832,21 +878,33 @@ class _HomePageState extends State<HomePage>
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text('云端索引已刷新（${list.length} 个项目）'), duration: const Duration(seconds: 2)));
           } else if (v == 'all') {
+            // 🔴 后台慢慢拉，不阻塞界面；进度持久化，重开App能看到
+            setState(() => _batchRunning = true);
+            _startBatchPoll();
+            PrivateSync.startBatchDownload(pwd).then((_) async {
+              _batchPollTimer?.cancel();
+              final bp = await PrivateSync.getBatchProgress();
+              if (mounted) setState(() { _batchProgress = bp; _batchRunning = false; });
+            }).catchError((_) {
+              if (mounted) setState(() => _batchRunning = false);
+            });
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('正在拉取全部云端项目，请稍候…'), duration: Duration(seconds: 2)));
-            final snap = await PrivateSync.download(pwd);
-            await PrivateSync.apply(snap);
-            final idx = await PrivateSync.loadIndexCached();
-            final list = (snap['lineups']?['projects'] as List?)?.length ?? 0;
-            if (mounted) setState(() => _cloudIndexCache = idx);
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('已拉取全部 $list 个项目到本地'), duration: const Duration(seconds: 2)));
+                content: Text('已开始后台拉取，可在⋮菜单看进度，不影响使用'), duration: Duration(seconds: 2)));
           }
         },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'refresh', child: Text('🔄 刷新云端列表（拿最新）', style: TextStyle(fontSize: 12))),
-          PopupMenuItem(value: 'all', child: Text('⬇ 一次拉取全部项目', style: TextStyle(fontSize: 12))),
-        ],
+        itemBuilder: (ctx) {
+          final bp = _batchProgress;
+          final done = bp?['done'] ?? 0;
+          final total = bp?['total'] ?? 0;
+          final isDone = bp?['status'] == 'done' && total > 0 && done >= total;
+          final allLabel = _batchRunning
+              ? '⬇ 后台拉取中 $done/$total（点继续）'
+              : (isDone ? '✅ 已全部缓存 $total/$total' : (total > 0 ? '⬇ 继续后台拉取 $done/$total' : '⬇ 后台拉取全部项目'));
+          return [
+            const PopupMenuItem(value: 'refresh', child: Text('🔄 刷新云端列表（拿最新）', style: TextStyle(fontSize: 12))),
+            PopupMenuItem(value: 'all', child: Text(allLabel, style: const TextStyle(fontSize: 12))),
+          ];
+        },
       ),
     ];
   }
@@ -1344,6 +1402,54 @@ class _HomePageState extends State<HomePage>
               _toolsPage(), // 2 工具
               _settingsPage(), // 3 设置
             ]),
+          // 🔴 云端项目联网加载反馈（缓存命中不显示，只有真下载时才出现）
+          if (_cloudProjLoading != null)
+            Positioned(
+              left: 0, right: 0, top: 105,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E1E36).withAlpha(235),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFF4fc3f7).withAlpha(120)),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const SizedBox(
+                        width: 14, height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF4fc3f7)),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(_cloudProjLoading ?? '',
+                          style: const TextStyle(color: Colors.white, fontSize: 12)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          // 🔴 后台批量拉取进度（重开App也能看到上次拉到哪）
+          if (_batchRunning && _cloudProjLoading == null && _batchProgress != null)
+            Positioned(
+              left: 0, right: 0, top: 105,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E1E36).withAlpha(230),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFF7cfc9b).withAlpha(120)),
+                    ),
+                    child: Text(
+                      '⬇ 后台拉取中 ${_batchProgress?['done'] ?? 0}/${_batchProgress?['total'] ?? 0}'
+                      '（${_batchProgress?['total'] > 0 ? (((_batchProgress?['done'] ?? 0) as num) * 100 / (_batchProgress?['total'] as num)).round() : 0}%）· 可继续使用',
+                      style: const TextStyle(color: Color(0xFF7cfc9b), fontSize: 11),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ]),
         bottomNavigationBar: loading ? null : _bottomNav(),
       ),
