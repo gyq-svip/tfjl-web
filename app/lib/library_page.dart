@@ -131,6 +131,12 @@ class _LibraryPageState extends State<LibraryPage> {
                     _showCloudSnapshot(snap);
                   }, child: const Text('查看本地缓存', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
                   TextButton(onPressed: () async {
+                    final snap = await PrivateSync.cached() ?? await PrivateSync.autoPull();
+                    if (snap == null || snap['lineups'] == null || !mounted) { setD(() => msg = '云端快照里没有阵容，请先在 PC/Web 重新上传'); return; }
+                    Navigator.pop(ctx);
+                    _showCloudLineups(snap['lineups'] as Map<String, dynamic>);
+                  }, child: const Text('☁️ 我的阵容', style: TextStyle(fontSize: 11, color: Color(0xFFFFD54F)))),
+                  TextButton(onPressed: () async {
                     await PrivateSync.unbind();
                     if (mounted) setState(() {});
                     setD(() => msg = '已解除绑定');
@@ -187,6 +193,78 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  /// ☁️ 显示同步过来的阵容本体：主页项目 + 精选本地阵容（卡片名 + 笔记）
+  void _showCloudLineups(Map<String, dynamic> lineups) {
+    final projects = (lineups['projects'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final feat = (lineups['featuredLocal'] as Map?) ?? {};
+    final featItems = (feat['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final featProjs = (feat['projs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF161A2C),
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.86,
+          child: Column(children: [
+            Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+              const Text('☁️ 我的阵容', style: TextStyle(color: Color(0xFFFFD54F), fontSize: 14, fontWeight: FontWeight.bold)),
+              const Spacer(),
+              Text('主页 ${projects.length} · 精选本地 ${featItems.length}', style: const TextStyle(color: Color(0xFF8A96AC), fontSize: 10.5)),
+            ])),
+            Expanded(child: ListView(children: [
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Text('🏠 主页项目', style: TextStyle(color: Color(0xFF4ECDC4), fontSize: 12, fontWeight: FontWeight.bold))),
+              if (projects.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('（无）', style: TextStyle(color: Color(0xFF8A96AC), fontSize: 11))),
+              for (final p in projects) _lineupCard(p),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Text('⭐ 精选本地阵容', style: TextStyle(color: Color(0xFFFFD54F), fontSize: 12, fontWeight: FontWeight.bold))),
+              if (featItems.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('（无）', style: TextStyle(color: Color(0xFF8A96AC), fontSize: 11))),
+              for (var i = 0; i < featItems.length; i++)
+                _lineupCard(<String, dynamic>{
+                  'name': featItems[i]['name'] ?? '未命名',
+                  'category': featItems[i]['category'] ?? '精选本地',
+                  'myHandCards': i < featProjs.length ? featProjs[i]['myHandCards'] : null,
+                  'teammateHandCards': i < featProjs.length ? featProjs[i]['teammateHandCards'] : null,
+                  'notepad': i < featProjs.length ? featProjs[i]['notepad'] : null,
+                }),
+            ])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _lineupCard(Map<String, dynamic> p) {
+    List<String> names(Object? v) {
+      final arr = v is List ? v : const [];
+      return arr.map((c) {
+        if (c is String) return c;
+        if (c is Map) return (c['name'] ?? c['heroName'] ?? '').toString();
+        return '';
+      }).where((s) => s.isNotEmpty).toList();
+    }
+    final a = names(p['myHandCards']), b = names(p['teammateHandCards']);
+    final note = (p['notepad'] ?? '').toString().trim();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: const Color(0xFF1F2440), borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: const Color(0x33FFFFFF))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${p['name'] ?? '未命名'}  ${p['category'] != null ? '· ${p['category']}' : ''}',
+            style: const TextStyle(color: Color(0xFFFFD54F), fontSize: 12, fontWeight: FontWeight.bold)),
+        if (a.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5),
+          child: Text('我方：${a.join('、')}', style: const TextStyle(color: Color(0xFF4ECDC4), fontSize: 10.5))),
+        if (b.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3),
+          child: Text('队友：${b.join('、')}', style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 10.5))),
+        if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5),
+          child: Text('笔记：${note.length > 100 ? note.substring(0, 100) + '…' : note}',
+              style: const TextStyle(color: Color(0xFFCFD6E6), fontSize: 10.5))),
+      ]),
+    );
+  }
+
   Widget _snapGroup(String id, Object? value) {
     final m = value is Map ? value : <dynamic, dynamic>{};
     final parts = <String>[];
@@ -219,6 +297,9 @@ class _LibraryPageState extends State<LibraryPage> {
       // 图库个人设置（localStorage 快照里的 lineUp 对象）→ App 端按字段解析
       final lu = data['tfjl_lineup_local_v1']?.toString();
       if (lu != null && lu.isNotEmpty) _applyLineupSnapshot(lu);
+      // 🔴 阵容本体（主页项目 + 精选本地阵容）
+      final lineups = snap['lineups'];
+      if (lineups != null) await prefs.setString('tfjl_sync_lineups', jsonEncode(lineups));
       if (n > 0) {
         await GlobalCfg.load();
         if (mounted) setState(() {});

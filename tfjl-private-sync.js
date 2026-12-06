@@ -108,6 +108,53 @@
         return { total: total, rows: Object.keys(map).map(function (k) { return map[k]; }) };
     }
 
+    // IndexedDB：主页项目（TFJLProjectsDB）+ 精选本地阵容（tfjl_feat）
+    function idbAll(dbName, store) {
+        return new Promise(function (res) {
+            try {
+                const r = indexedDB.open(dbName, 1);
+                r.onsuccess = function () {
+                    const db = r.result;
+                    try {
+                        const tx = db.transaction([store], 'readonly');
+                        const q = tx.objectStore(store).getAll();
+                        q.onsuccess = function () { res(q.result || []); };
+                        q.onerror = function () { res([]); };
+                    } catch (e) { res([]); }
+                };
+                r.onerror = function () { res([]); };
+                r.onupgradeneeded = function () { /* 库不存在，返回空 */ res([]); };
+            } catch (e) { res([]); }
+        });
+    }
+    function stripImages(obj) {
+        if (Array.isArray(obj)) return obj.map(stripImages);
+        if (obj && typeof obj === 'object') {
+            const o = {};
+            Object.keys(obj).forEach(function (k) {
+                if (/referenceImages|img|image|base64|dataUrl/i.test(k)) return;
+                o[k] = stripImages(obj[k]);
+            });
+            return o;
+        }
+        if (typeof obj === 'string' && /^data:image|^blob:|^file:/i.test(obj.slice(0, 40))) return '';
+        return obj;
+    }
+    async function lineupSnapshot() {
+        const out = { projects: [], featuredLocal: [] };
+        try {
+            const ps = await idbAll('TFJLProjectsDB', 'projects');
+            out.projects = ps.map(stripImages);
+        } catch (e) {}
+        try {
+            const r = await idbAll('tfjl_feat', 'kv');
+            const loc = (Array.isArray(r) ? r : []).filter(function (x) { return x && x.key === 'local' && x.value; })[0];
+            const v = loc ? loc.value : null;
+            if (v && Array.isArray(v.items)) out.featuredLocal = stripImages(v);
+        } catch (e) {}
+        return out;
+    }
+
     function snapshot() {
         const out = {}; let n = 0;
         for (let i = 0; i < localStorage.length; i++) {
@@ -178,6 +225,7 @@
         async upload(pwd, opts) {
             const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
             const snap = snapshot();
+            snap.lineups = await lineupSnapshot();   // 🔴 阵容本体：主页项目 + 精选本地阵容
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
             const env = await encrypt(snap, pwd);
             const name = await fileName(pwd);
