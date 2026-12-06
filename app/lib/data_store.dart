@@ -691,9 +691,10 @@ class GistClient {
           if (f != null) {
             var txt = f['content']?.toString() ?? '';
             if (f['truncated'] == true && f['raw_url'] != null) {
+              // 🔴 2026-12-07：大文件(>1MB)触发truncated后走raw_url，实测拉1.15MB约30秒，20s太短
               final r2 = await http
                   .get(Uri.parse(f['raw_url'].toString()), headers: _headers())
-                  .timeout(const Duration(seconds: 20));
+                  .timeout(const Duration(seconds: 60));
               if (r2.statusCode == 200) txt = r2.body;
             }
             if (txt.isNotEmpty) return txt;
