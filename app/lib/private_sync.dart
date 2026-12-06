@@ -194,6 +194,28 @@ class PrivateSync {
   /// 项目文件内容等首页点选时才 raw 拉 + 缓存。返回项目数。
   static Future<int> bindOnly(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
+
+    // 🔴 15分钟未绑定失效校验（只拦首次：云端meta里bound=true的老数据直接放行）
+    // 读 meta 失败/网络问题一律跳过检查，避免误伤正常用户
+    try {
+      final metaRaw = await _rawRead(metaFile, silent: true);
+      if (metaRaw != null && metaRaw.isNotEmpty) {
+        final meta = jsonDecode(metaRaw) as Map<String, dynamic>;
+        final items = (meta['items'] as Map?) ?? {};
+        final entry = (items[name] as Map?) ?? {};
+        final bound = entry['bound'] == true;
+        final lastUpload = entry['lastUpload'] is int ? entry['lastUpload'] as int : 0;
+        if (!bound && lastUpload > 0) {
+          final age = DateTime.now().millisecondsSinceEpoch - lastUpload;
+          if (age > staleUnboundMs) {
+            throw const FormatException('该备份已超过15分钟未绑定，已失效，请在电脑端重新上传后再绑定');
+          }
+        }
+      }
+    } on FormatException catch (e) {
+      if (e.message.contains('已失效')) rethrow; // 我们主动抛的失效提示，透传
+    } catch (_) {} // 其它异常(网络/解析)忽略，不阻断绑定
+
     onProgress?.call('正在读取云端目录（几KB，很快）…');
     final txt = await GistClient.readFileApiFirst(gistId, name);
     if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
@@ -228,6 +250,8 @@ class PrivateSync {
       prefs.setString(key, val);
     });
     await bind(pwd);
+    // 🔴 绑定成功即置 bound=true：否则用户只点选看项目(不拉全部)时meta永远是false，15分钟后会误判失效
+    await _touch(name, 'pull', txt.length);
     return idx.length;
   }
 
