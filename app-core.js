@@ -31656,6 +31656,87 @@ ${maSection}
             if (dot) dot.style.display = 'none';
         };
 
+        // ==================== 📝 升级文案管理（app-version.json 的 body） ====================
+        const VER_NOTE_REPO = 'gyq-svip/tfjl-web';
+        const VER_NOTE_FILE = 'app-version.json';
+        const VER_NOTE_API = 'https://api.github.com/repos/' + VER_NOTE_REPO + '/contents/' + VER_NOTE_FILE;
+        function _verNoteStatus(msg, color) {
+            const el = document.getElementById('verNoteStatus');
+            if (el) { el.textContent = msg; el.style.color = color || '#8a96ac'; }
+        }
+        window.adminLoadVersionNote = async function () {
+            _verNoteStatus('⏳ 读取中…', '#ffb74d');
+            try {
+                // 优先从 Pages 实时读（绕过缓存，最快）
+                const pub = await fetch('./app-version.json?x=' + Date.now(), { cache: 'no-store' });
+                if (pub.ok) {
+                    const d = await pub.json();
+                    const vEl = document.getElementById('verNoteVersion');
+                    const bEl = document.getElementById('verNoteBody');
+                    if (vEl) vEl.textContent = d.version || '—';
+                    if (bEl) bEl.value = d.body || '';
+                    _verNoteStatus('✅ 已读取（线上版本，CDN 可能有几分钟延迟）', '#7cfc9b');
+                    return;
+                }
+                throw new Error('线上读取失败');
+            } catch (e) {
+                // 兜底：用带 token 的 contents API（能拿到最新+sha）
+                window.adminLoadVersionNoteApi();
+            }
+        };
+        window.adminLoadVersionNoteApi = async function () {
+            try {
+                const token = (typeof getGistToken === 'function') ? getGistToken() : '';
+                const headers = { 'Accept': 'application/vnd.github.v3+json' };
+                if (token) headers['Authorization'] = 'token ' + token;
+                const r = await fetch(VER_NOTE_API, { headers });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const f = await r.json();
+                const txt = decodeURIComponent(escape(atob((f.content || '').replace(/\s/g, ''))));
+                const d = JSON.parse(txt);
+                const vEl = document.getElementById('verNoteVersion');
+                const bEl = document.getElementById('verNoteBody');
+                if (vEl) vEl.textContent = d.version || '—';
+                if (bEl) bEl.value = d.body || '';
+                window._verNoteSha = f.sha;
+                _verNoteStatus('✅ 已从仓库读取（最新）', '#7cfc9b');
+            } catch (e) {
+                _verNoteStatus('❌ 读取失败：' + (e.message || e), '#ff8a80');
+            }
+        };
+        window.adminSaveVersionNote = async function () {
+            const bEl = document.getElementById('verNoteBody');
+            const body = (bEl ? bEl.value : '').trim();
+            if (!body) { _verNoteStatus('❌ 更新说明不能为空', '#ff8a80'); return; }
+            const token = (typeof getGistToken === 'function') ? getGistToken() : '';
+            if (!token) { _verNoteStatus('❌ 未配置 Gist Token，无法保存', '#ff8a80'); return; }
+            _verNoteStatus('⏳ 保存中…', '#ffb74d');
+            try {
+                const headers = { 'Authorization': 'token ' + token, 'Accept': 'application/vnd.github.v3+json' };
+                // 1) GET 拿最新内容+sha（避免覆盖别人改动）
+                const gr = await fetch(VER_NOTE_API, { headers });
+                if (!gr.ok) throw new Error('读取失败 HTTP ' + gr.status);
+                const f = await gr.json();
+                const txt = decodeURIComponent(escape(atob((f.content || '').replace(/\s/g, ''))));
+                const d = JSON.parse(txt);
+                d.body = body;
+                // 2) PUT 写回
+                const content = btoa(unescape(encodeURIComponent(JSON.stringify(d, null, 2) + '\n')));
+                const pr = await fetch(VER_NOTE_API, {
+                    method: 'PUT',
+                    headers: { ...headers, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: 'chore: update app version note', content: content, sha: f.sha })
+                });
+                if (!pr.ok) {
+                    const j = await pr.json().catch(() => ({}));
+                    throw new Error('保存失败 HTTP ' + pr.status + (j.message ? '：' + j.message : ''));
+                }
+                _verNoteStatus('✅ 已保存！等待几分钟 CDN 生效后，App 检查更新即可看到新文案', '#7cfc9b');
+            } catch (e) {
+                _verNoteStatus('❌ ' + (e.message || e), '#ff8a80');
+            }
+        };
+
         function adminShowPage(page) {
             // 打开任意管理员页面时刷新「用户反馈」红点（异步，不阻塞渲染）
             if (typeof window.updateFeedbackBadge === 'function') { try { window.updateFeedbackBadge(); } catch (e) {} }
@@ -31671,6 +31752,9 @@ ${maSection}
             } else if (page === 'news') {
                 document.getElementById('adminPageNews').style.display = 'block';
                 adminRefreshNews();
+            } else if (page === 'versionNote') {
+                const el = document.getElementById('adminPageVersionNote');
+                if (el) { el.style.display = 'block'; adminLoadVersionNote(); }
             } else if (page === 'stats') {
                 document.getElementById('adminPageStats').style.display = 'block';
                 adminLoadStats();

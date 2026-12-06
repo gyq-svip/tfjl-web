@@ -1726,7 +1726,7 @@
     <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
     <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
-    <script defer src="app-core.js?v=h18dbe814"></script>
+    <script defer src="app-core.js?v=hed2a915d"></script>
     <script defer src="app-feedback.js?v=hd272bcef"></script>
     <script defer src="admin-ctl.js?v=h258659e5"></script>
 
@@ -1832,6 +1832,10 @@
                     <div class="admin-menu-item" data-key="settings" onclick="adminShowPage('settings')">
                         <span class="mi-emoji">⚙️</span>
                         <div class="mi-text"><div class="mi-title">系统设置</div></div>
+                    </div>
+                    <div class="admin-menu-item" data-key="versionNote" onclick="adminShowPage('versionNote')">
+                        <span class="mi-emoji">📝</span>
+                        <div class="mi-text"><div class="mi-title">升级文案</div><div class="mi-sub">查看 / 编辑 App 更新提示</div></div>
                     </div>
                     <div class="admin-menu-item" data-key="nickManage" onclick="adminShowPage('nickManage')">
                         <span class="mi-emoji">👤</span>
@@ -2840,6 +2844,35 @@
                         <button class="admin-btn admin-btn-secondary" onclick="adminSaveGistToken()">保存Token</button>
                         <button class="admin-btn admin-btn-secondary" onclick="adminTestGistToken()">测试连接</button>
                     </div>
+                </div>
+            </div>
+
+            <!-- 📝 升级文案管理：查看/编辑 App 更新提示（app-version.json 的 body） -->
+            <div id="adminPageVersionNote" style="display:none;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;">
+                    <button class="admin-btn admin-btn-secondary" onclick="adminShowMenu()" style="padding:6px 12px;font-size:0.85rem;">← 返回</button>
+                    <h3 style="color:#ffd700;margin:0;font-size:1rem;">📝 升级文案</h3>
+                </div>
+                <div class="admin-section">
+                    <div style="background:rgba(255,215,0,0.08);border-left:3px solid #ffd700;border-radius:6px;padding:12px;margin-bottom:15px;">
+                        <div style="color:#ffd700;font-size:0.85rem;font-weight:500;">💡 说明</div>
+                        <div style="color:rgba(255,255,255,0.65);font-size:0.75rem;margin-top:5px;line-height:1.7;">
+                            这里编辑的是 <b>App 检查更新时显示的更新说明</b>。用户更新 App 时会看到这段文字。<br>
+                            <b style="color:#7cfc9b;">只写新增功能和用户能感知的改进，简单几条即可</b>；保存后需等几分钟 CDN 生效。
+                        </div>
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <div style="color:#4fc3f7;font-size:0.8rem;margin-bottom:6px;">当前版本：<b id="verNoteVersion" style="color:#ffd700;">读取中…</b></div>
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label style="color:rgba(255,255,255,0.75);font-size:0.8rem;display:block;margin-bottom:6px;">更新说明（升级弹窗显示）</label>
+                        <textarea id="verNoteBody" rows="6" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.35);color:#fff;font-size:0.85rem;line-height:1.6;resize:vertical;" placeholder="新增：xxx；修复：xxx"></textarea>
+                    </div>
+                    <div style="display:flex;gap:10px;align-items:center;">
+                        <button class="admin-btn admin-btn-primary" onclick="adminSaveVersionNote()">💾 保存更新说明</button>
+                        <button class="admin-btn admin-btn-secondary" onclick="adminLoadVersionNote()">🔄 重新读取</button>
+                    </div>
+                    <div id="verNoteStatus" style="margin-top:10px;font-size:0.78rem;min-height:20px;"></div>
                 </div>
             </div>
 
