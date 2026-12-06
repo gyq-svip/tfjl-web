@@ -609,7 +609,7 @@
                 <button onclick="toggleActivityCalcPanel()" title="计算器" style="background:linear-gradient(135deg,#ff6b6b,#feca57);color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:1rem;line-height:1;">🧮</button>
                 <button id="lineupLibBtn" onclick="if(typeof openLineupLibraryPanel==='function')openLineupLibraryPanel();else showToast('阵容图库加载中，请稍候...','info');" title="阵容图库" data-tip="📚 阵容图库：🚢大航海223套（单人10卡，可设战车/219·229·230波备注）+ 🏆活动阵容（双人A/B轮转）。搜英雄名快速定位；等级/皮肤/融合/战车是个人设置只存本机" style="background:linear-gradient(135deg,#4ecdc4,#2e7d32);color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:1rem;line-height:1;">📚</button>
                 <!-- 🔐 2026-12-06 个人同步：从图库移到此处的顶栏空位；悬浮显示简短说明 -->
-                <button id="privSyncBtn" onclick="if(typeof tfjlOpenPrivateSync==='function')tfjlOpenPrivateSync();else showToast('同步模块加载中，请稍候...','info');" title="个人加密同步" data-tip="🔐 个人同步：把主页本地项目 1:1 完整备份到私有 Gist（长什么样上传什么样，含参考图/脚本附件）。手机工具页输同一密码同步后，主页选「🔐云端」即可查看。密码忘记无法找回；上传后 15 分钟内需手机绑定。" style="background:linear-gradient(135deg,#7cfc9b,#2e7d32);color:#07231f;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:1rem;line-height:1;font-weight:900;">🔐</button>
+                <button id="privSyncBtn" onclick="if(typeof tfjlOpenPrivateSync==='function')tfjlOpenPrivateSync();else showToast('同步模块加载中，请稍候...','info');" title="个人加密同步" data-tip="🔐 个人同步：把主页本地项目（文字/设置，不含参考图）加密备份到私有 Gist。📱手机 App 在群文件下载（安卓APK/苹果IPA），装好后工具页输同一密码同步，主页选「🔐云端」查看。密码忘记无法找回；上传后15分钟内需手机绑定。" style="background:linear-gradient(135deg,#7cfc9b,#2e7d32);color:#07231f;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:1rem;line-height:1;font-weight:900;">🔐</button>
             </div>
         </div>
 
@@ -1071,7 +1071,7 @@
         <script defer src="lineup-data.js?v=h9e877141"></script>
         <script defer src="lineup-library.js?v=he5267672"></script>
         <!-- 🔐 个人加密同步（全量本机设置 → 私有 Gist，手机端同密码解密） -->
-        <script defer src="tfjl-private-sync.js?v=hc1c5c4c0"></script>
+        <script defer src="tfjl-private-sync.js?v=h5c8ccbc5"></script>
         <!-- 🧹 管理员：个人同步 Gist 数据管理 -->
         <script defer src="admin-private-sync.js?v=hff8ec746"></script>
 

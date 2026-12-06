@@ -272,6 +272,7 @@
             const content = JSON.stringify(env);
             await gistPut(name, content);
             await metaTouch(name, 'upload', content.length);
+            snap.bytes = content.length;   // 加密后字节数，供弹窗显示压缩后大小
             return snap;
         },
         async download(pwd) {
@@ -322,6 +323,7 @@
             + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
             + '<button id="tfjlPrivDown" style="flex:1;padding:10px;border:none;border-radius:8px;border:1px solid rgba(79,195,247,.5);background:rgba(79,195,247,.12);color:#4fc3f7;font-weight:700;cursor:pointer;">下载并覆盖</button></div>'
             + '<div style="font-size:.72rem;color:#ff8a80;margin-top:10px;">⚠️ 上传后 <b>15 分钟内</b>必须在手机端输入同一密码绑定，超时未绑定会被管理员当死数据清理。下载会覆盖本机同名字段，建议先备份。</div>'
+            + '<div title="手机 App（安卓 APK / 苹果 IPA）在 QQ 群文件里下载，安装后即可用这里设的密码同步" style="margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(79,195,247,.4);background:rgba(79,195,247,.1);color:#4fc3f7;font-size:.74rem;cursor:help;">📱 手机 App 在<b>群文件</b>下载（安卓 APK / 苹果 IPA）· 鼠标悬浮看说明</div>'
             + '</div>';
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
@@ -386,7 +388,7 @@
                 const s = await window.TFJL_SYNC.upload(pwd());
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
-                const kb = Math.round(content.length / 1024);
+                const kb = Math.round((s.bytes || 0) / 1024);
             msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 文字与设置，不含参考图）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」查看。<br>⚠️ 请 15 分钟内在手机绑定。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
