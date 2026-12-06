@@ -232,10 +232,9 @@ class PrivateSync {
     final data = (snap['data'] as Map?) ?? {};
     data.forEach((k, v) {
       final key = k.toString();
-      if (key.contains('token') || key.startsWith('_')) return;
+      if (key.contains('token') || key.startsWith('_')) return;   // 仅排除凭证/内部键
       final val = v.toString();
-      if (val.startsWith('data:image') || val.length > 300000) return;
-      p.setString(key, val);
+      p.setString(key, val);   // 🔴 1:1 还原：不再按大小/data:image 过滤（含参考图/大设置）
       n++;
     });
     final lineups = snap['lineups'];
