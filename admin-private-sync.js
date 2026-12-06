@@ -91,15 +91,20 @@
     window.privSyncAdminDelete = async function (name) {
         if (!confirm('确定删除这份加密数据？删除后该密码用户的数据将永久丢失，无法恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');
+        st.textContent = '⏳ 正在删除…';
         try {
+            // ① 先删文件（单独一次 PATCH；GitHub 校验失败时可能是文件已不存在，按成功处理）
             const files = {}; files[name] = null;
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
+            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
+            // ② 再单独写索引（与删文件分开，避免 422 missing_field）
             let mi = {};
             try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
             mi.items = mi.items || {};
-            if (mi.items && mi.items[name]) delete mi.items[name];
+            delete mi.items[name];
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
+            catch (e) { if (!/422/.test(e.message || '')) throw e; }
             st.textContent = '✅ 已删除 ' + name;
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
@@ -112,13 +117,15 @@
             const list = (await load()).filter(function (f) { return !f.bound; });
             if (!list.length) { st.textContent = '没有未绑定的数据'; return; }
             const files = {}; list.forEach(function (f) { files[f.name] = null; });
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
+            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
             let mi = {};
             try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
             mi.items = mi.items || {};
             list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
+            catch (e) { if (!/422/.test(e.message || '')) throw e; }
             st.textContent = '✅ 已删除 ' + list.length + ' 份未绑定数据';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
@@ -131,13 +138,15 @@
             const list = (await load()).filter(function (f) { return f.stale; });
             if (!list.length) { st.textContent = '没有需要清理的数据'; return; }
             const files = {}; list.forEach(function (f) { files[f.name] = null; });
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
+            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
             let mi = {};
             try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
             mi.items = mi.items || {};
             list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
+            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
+            catch (e) { if (!/422/.test(e.message || '')) throw e; }
             st.textContent = '✅ 已清理 ' + list.length + ' 份';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }

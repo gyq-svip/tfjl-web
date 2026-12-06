@@ -147,7 +147,7 @@
         const out = { projects: [] };
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
-            out.projects = ps;   // 🔴 1:1 原样备份：含 referenceImages 参考图、脚本附件、所有字段
+            out.projects = ps.map(stripImages);   // 🔴 参考图/图片字段剔除，只传文字与设置
         } catch (e) {}
         return out;
     }
@@ -186,16 +186,14 @@
         return m;
     }
 
-    // 🔴 2026-12-07 用户最终拍板：1:1 完整备份。
-    //    主页能看到的信息全部同步：项目对象(含参考图/脚本附件) + 主页相关的本地设置(分类/等级/皮肤/融合/战车/记事本/减伤表等)。
-    //    只排除凭证/登录/缓存/诊断/图片以外的临时状态。
+    // 🔴 2026-12-07 最终定稿：主页本地信息 1:1 备份，但不含参考图（太大拉不动）
     function snapshot() {
         const out = {}; let n = 0;
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i) || '';
-            if (!k || SKIP_RE.test(k)) continue;
+            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k)) continue;
             const v = localStorage.getItem(k) || '';
-            if (SKIP_IMAGE.test(k) || SKIP_IMAGE.test(v.slice(0, 80))) continue;
+            if (v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
             out[k] = v; n++;
         }
         return { v: 1, ts: Date.now(), app: 'tfjl-web', keys: n, data: out };
@@ -354,8 +352,8 @@
         try {
             const pv = window.TFJL_SYNC.preview();
             const pvEl = document.getElementById('tfjlPrivPreview');
-            pvEl.innerHTML = '<b style="color:#7cfc9b;">范围：主页信息 1:1 完整备份</b>（本地项目含参考图/脚本附件 + 主页相关本地设置：分类/等级/皮肤/融合/战车/记事本/减伤表等）。'
-                + '<div style="margin-top:5px;color:#ff8a80;">不上传 token、登录、缓存、诊断、聊天数据。</div>';
+            pvEl.innerHTML = '<b style="color:#7cfc9b;">范围：主页本地项目 1:1 备份</b>（卡组/皮肤/融合/战车/记事本/脚本附件 + 主页本地设置）。'
+                + '<div style="margin-top:5px;color:#ff8a80;">不上传参考图（太大）/精选/图库设置/token/登录/缓存/诊断/聊天数据。</div>';
         } catch (e) {}
         // 异步补上「主页项目各分类数量」；只读本机 IndexedDB，不联网
         window.TFJL_SYNC.previewSizes().then(function (rows) {
@@ -389,7 +387,7 @@
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
                 const kb = Math.round(content.length / 1024);
-            msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 完整，含参考图/脚本附件）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」即可查看。<br>⚠️ 请 15 分钟内在手机绑定。');
+            msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 文字与设置，不含参考图）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」查看。<br>⚠️ 请 15 分钟内在手机绑定。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {

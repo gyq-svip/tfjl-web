@@ -234,7 +234,8 @@ class PrivateSync {
       final key = k.toString();
       if (key.contains('token') || key.startsWith('_')) return;   // 仅排除凭证/内部键
       final val = v.toString();
-      p.setString(key, val);   // 🔴 1:1 还原：不再按大小/data:image 过滤（含参考图/大设置）
+      if (val.startsWith('data:image')) return;   // 参考图不传，避免文件太大拉不动
+      p.setString(key, val);
       n++;
     });
     final lineups = snap['lineups'];
