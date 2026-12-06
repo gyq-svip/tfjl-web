@@ -34,22 +34,44 @@
         }
         return '';
     }
+    // 🔴 用 API 读真实文件列表（只读文件名/size，不读 content，快且不受 raw 缓存影响）
+    async function listFiles() {
+        try {
+            const g = await api('/gists/' + GID);
+            return Object.keys(g.files || {}).map(function (n) {
+                return { name: n, size: (g.files[n] && g.files[n].size) || 0 };
+            });
+        } catch (e) { return []; }
+    }
     async function load() {
         let mi = {};
         try { mi = (JSON.parse(await rawMeta()).items) || {}; } catch (e) {}
+        const real = await listFiles();
+        // 🔴 按 tfjl_priv_<hash> 前缀分组：manifest + 它的所有 _p项目文件 = 一组
+        const groups = {};
+        real.forEach(function (f) {
+            if (f.name.indexOf(PRE) !== 0 || !/\.json$/i.test(f.name)) return;
+            const m = /^tfjl_priv_([0-9a-f]{24})/.exec(f.name);
+            if (!m) return;
+            const key = m[1];
+            const g = groups[key] || (groups[key] = { name: PRE + key + '.json', key: key, size: 0, count: 0, files: [] });
+            g.size += f.size; g.count++; g.files.push(f.name);
+        });
         const files = [];
-        Object.keys(mi).forEach(function (name) {
-            if (name.indexOf(PRE) !== 0) return;
-            const m = mi[name] || {};
-            const last = Math.max(m.lastSeen || 0, m.lastPull || 0, m.lastUpload || 0);
+        Object.keys(groups).forEach(function (key) {
+            const g = groups[key];
+            const meta = mi[g.name] || {};
+            const last = Math.max(meta.lastSeen || 0, meta.lastPull || 0, meta.lastUpload || 0);
             const d = days(last);
             const ageMs = last ? Date.now() - last : null;
-            const staleUnbound = !m.bound && ageMs != null && ageMs >= STALE_UNBOUND_MS;
+            const staleUnbound = !meta.bound && ageMs != null && ageMs >= STALE_UNBOUND_MS;
             const staleInactive = d != null && d >= STALE_INACTIVE_DAYS;
-            files.push({ name: name, size: m.size || 0, first: m.first || 0, last: last, bound: !!m.bound,
-                days: d, stale: staleUnbound || staleInactive, reason: staleInactive ? '长期无活动 ' + STALE_INACTIVE_DAYS + '天' : (staleUnbound ? '上传后 15 分钟未绑定' : '') });
+            files.push({ name: g.name, key: key, files: g.files, count: g.count, size: g.size,
+                first: meta.first || 0, last: last, bound: !!meta.bound,
+                days: d, stale: staleUnbound || staleInactive,
+                reason: staleInactive ? '长期无活动 ' + STALE_INACTIVE_DAYS + '天' : (staleUnbound ? '上传后 15 分钟未绑定' : '') });
         });
-        files.sort(function (a, b) { return a.last - b.last; });
+        files.sort(function (a, b) { return b.last - a.last; });
         return files;
     }
 
@@ -62,11 +84,11 @@
         h += '<table style="width:100%;border-collapse:collapse;font-size:.74rem;"><tr style="color:#4fc3f7;"><th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.15);">哈希文件名</th><th>状态</th><th>最后活跃</th><th>体积</th><th>操作</th></tr>';
         files.forEach(function (f) {
             h += '<tr style="border-bottom:1px solid rgba(255,255,255,.07);">'
-                + '<td style="padding:6px;word-break:break-all;color:#cfd6e6;">' + esc(f.name.replace(PRE, '')) + '</td>'
+                + '<td style="padding:6px;word-break:break-all;color:#cfd6e6;">' + esc(f.name.replace(PRE, '')) + '<br><span style="font-size:.65rem;color:#8a96ac;">' + (f.count || 1) + ' 个文件</span></td>'
                 + '<td style="text-align:center;color:' + (f.stale ? '#ff8a80' : '#7cfc9b') + ';">' + (f.stale ? '可清理' : (f.bound ? '已绑定' : '未绑定')) + (f.reason ? '<br><span style="font-size:.66rem;color:#8a96ac;">' + esc(f.reason) + '</span>' : '') + '</td>'
                 + '<td style="text-align:center;color:#cfd6e6;">' + (f.days == null ? '—' : f.days + ' 天前') + '<br><span style="font-size:.63rem;color:#8a96ac;">' + fmt(f.last) + '</span></td>'
                 + '<td style="text-align:center;color:#cfd6e6;">' + Math.round(f.size / 1024) + ' KB</td>'
-                + '<td style="text-align:center;"><button onclick="privSyncAdminDelete(\'' + esc(f.name) + '\')" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(255,138,128,.5);background:rgba(255,138,128,.12);color:#ff8a80;cursor:pointer;">删除</button></td>'
+                + '<td style="text-align:center;"><button onclick="privSyncAdminDelete(\'' + esc(f.key || f.name.replace(PRE, '').replace(/\.json$/, '')) + '\')" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(255,138,128,.5);background:rgba(255,138,128,.12);color:#ff8a80;cursor:pointer;">删除整组</button></td>'
                 + '</tr>';
         });
         h += '</table>';
@@ -88,24 +110,35 @@
         catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
 
-    window.privSyncAdminDelete = async function (name) {
-        if (!confirm('确定删除这份加密数据？删除后该密码用户的数据将永久丢失，无法恢复！')) return;
+    window.privSyncAdminDelete = async function (key) {
+        if (!confirm('确定删除这位用户的全部加密数据（索引 + 所有项目文件）？删除后无法恢复！')) return;
         const st = document.getElementById('privSyncAdminStatus');
         st.textContent = '⏳ 正在删除…';
         try {
-            // ① 先删文件（单独一次 PATCH；GitHub 校验失败时可能是文件已不存在，按成功处理）
-            const files = {}; files[name] = null;
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
-            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
-            // ② 再单独写索引（与删文件分开，避免 422 missing_field）
+            // ① 用 API 列出该用户的所有真实文件（manifest + _p项目文件）
+            const g = await api('/gists/' + GID);
+            const names = Object.keys(g.files || {}).filter(function (n) {
+                return n.indexOf(PRE + key) === 0 && /\.json$/i.test(n);
+            });
+            // ② 逐个删除（一次性删太多会触发 GitHub 409，分批每个单独 PATCH）
+            let done = 0;
+            for (const n of names) {
+                const files = {}; files[n] = null;
+                try {
+                    await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
+                    done++;
+                } catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
+                st.textContent = '⏳ 已删除 ' + done + '/' + names.length + ' 个文件…';
+            }
+            // ③ 清掉 meta 里的记录
             let mi = {};
             try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
             mi.items = mi.items || {};
-            delete mi.items[name];
+            delete mi.items[PRE + key + '.json'];
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
             try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
             catch (e) { if (!/422/.test(e.message || '')) throw e; }
-            st.textContent = '✅ 已删除 ' + name;
+            st.textContent = '✅ 已删除 ' + done + ' 个文件（' + key + '）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
@@ -116,17 +149,18 @@
         try {
             const list = (await load()).filter(function (f) { return !f.bound; });
             if (!list.length) { st.textContent = '没有未绑定的数据'; return; }
-            const files = {}; list.forEach(function (f) { files[f.name] = null; });
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
-            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
-            let mi = {};
-            try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
-            mi.items = mi.items || {};
-            list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
-            const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
-            catch (e) { if (!/422/.test(e.message || '')) throw e; }
-            st.textContent = '✅ 已删除 ' + list.length + ' 份未绑定数据';
+            const g = await api('/gists/' + GID);
+            const all = Object.keys(g.files || {});
+            let done = 0;
+            for (const f of list) {
+                const names = all.filter(function (n) { return n.indexOf(PRE + f.key) === 0; });
+                for (const n of names) {
+                    const files = {}; files[n] = null;
+                    try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
+                    catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
+                }
+            }
+            st.textContent = '✅ 已删除 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
@@ -137,17 +171,18 @@
         try {
             const list = (await load()).filter(function (f) { return f.stale; });
             if (!list.length) { st.textContent = '没有需要清理的数据'; return; }
-            const files = {}; list.forEach(function (f) { files[f.name] = null; });
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); }
-            catch (e) { if (!/404|422/.test(e.message || '')) throw e; }
-            let mi = {};
-            try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
-            mi.items = mi.items || {};
-            list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
-            const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
-            catch (e) { if (!/422/.test(e.message || '')) throw e; }
-            st.textContent = '✅ 已清理 ' + list.length + ' 份';
+            const g = await api('/gists/' + GID);
+            const all = Object.keys(g.files || {});
+            let done = 0;
+            for (const f of list) {
+                const names = all.filter(function (n) { return n.indexOf(PRE + f.key) === 0; });
+                for (const n of names) {
+                    const files = {}; files[n] = null;
+                    try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
+                    catch (e) { if (!/404|409|422/.test(e.message || '')) throw e; }
+                }
+            }
+            st.textContent = '✅ 已清理 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };

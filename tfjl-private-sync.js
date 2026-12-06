@@ -219,7 +219,7 @@
         }
         return null;
     }
-    async function gistPut(name, content) {
+    async function gistPut(name, content, prog, idx, total) {
         const files = {}; files[name] = { content: content };
         const headers = await gistHeaders();
         // 🔴 403 多为 GitHub 限流（rate limit），等待后重试；不是文件大小问题（1MB只是API读取返回上限）
@@ -227,6 +227,7 @@
             const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: headers, body: JSON.stringify({ files: files }) });
             if (r.ok) return true;
             if (r.status === 403 && attempt < 2) {
+                try { prog && prog('GitHub 限流，等待重试…', total ? idx / total : 0); } catch (e) {}
                 await new Promise(function (res) { setTimeout(res, 3000 * (attempt + 1)); });
                 continue;
             }
@@ -274,31 +275,76 @@
             if (!pwd) return null;
             try { return await this.apply(pwd, true); } catch (e) { console.warn('[TFJL_SYNC] autoPull failed:', e); return null; }
         },
-        async upload(pwd, opts) {
+        async upload(pwd, opts, onProgress) {
             const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
+            const prog = onProgress || function () {};
             const snap = snapshot();
-            snap.lineups = await lineupSnapshot();   // 🔴 只同步主页项目（精选是云端共享，不进个人同步）
+            const line = await lineupSnapshot();   // 🔴 只同步主页项目（精选是云端共享，不进个人同步）
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
-            const env = await encrypt(snap, pwd);
-            const name = await fileName(pwd);
-            const content = JSON.stringify(env);
-            await gistPut(name, content);
-            await metaTouch(name, 'upload', content.length);
-            snap.bytes = content.length;   // 加密后字节数，供弹窗显示压缩后大小
+            const base = await fileName(pwd);          // tfjl_priv_<hash>.json
+            const stem = base.replace(/\.json$/, '');  // tfjl_priv_<hash>
+            const projects = (line.projects || []).map(stripImages);
+            const total = projects.length;
+            let bytes = 0;
+
+            // 🔴 每项目一个文件：单文件<1MB，API不截断，任何人任意数量都能用
+            const manifest = { v: 2, ts: Date.now(), settings: snap, projects: [] };
+            for (var i = 0; i < total; i++) {
+                const pname = stem + '_p' + String(i).padStart(4, '0') + '.json';
+                const penc = await encrypt({ v: 1, project: projects[i] }, pwd);
+                const pcontent = JSON.stringify(penc);
+                await gistPut(pname, pcontent, prog, i, total);
+                bytes += pcontent.length;
+                manifest.projects.push({ i: i, file: pname, size: pcontent.length, name: (projects[i] && projects[i].name) || '' });
+                prog('正在上传 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
+            }
+            // manifest（小）：设置 + 项目清单，API 一次拿到不截断
+            const menv = await encrypt(manifest, pwd);
+            const mcontent = JSON.stringify(menv);
+            await gistPut(base, mcontent, prog, total, total);
+            bytes += mcontent.length;
+            await metaTouch(base, 'upload', bytes);
+            snap.lineups = { projects: projects };
+            snap.bytes = bytes;
+            prog('上传完成：' + total + ' 个项目', 1);
             return snap;
         },
-        async download(pwd) {
+        async download(pwd, onProgress) {
             const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
+            const prog = onProgress || function () {};
             const name = await fileName(pwd);
             const txt = await gistGet(name);
             if (!txt) throw new Error('没有找到该密码对应的云端数据');
-            const snap = await decrypt(JSON.parse(txt), pwd);
-            if (!snap || snap.v !== 1 || !snap.data) throw new Error('云端数据格式不正确');
-            await metaTouch(name, 'pull', txt.length);
-            return snap;
+            const head = JSON.parse(txt);
+            // 🔴 新格式 v2：manifest + 每项目一文件
+            if (head && head.alg === 'hmac-stream-v1') {
+                const m = await decrypt(head, pwd);
+                if (m && m.v === 2 && Array.isArray(m.projects)) {
+                    const out = m.settings || { v: 1, data: {} };
+                    const projects = [];
+                    const total = m.projects.length;
+                    for (var i = 0; i < total; i++) {
+                        const pt = await gistGet(m.projects[i].file);
+                        if (pt) {
+                            const pe = await decrypt(JSON.parse(pt), pwd);
+                            if (pe && pe.project) projects.push(pe.project);
+                        }
+                        prog('正在下载 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
+                    }
+                    out.lineups = { projects: projects };
+                    await metaTouch(name, 'pull', txt.length);
+                    return out;
+                }
+                // 旧格式 v1：单文件快照
+                const snap = await decrypt(head, pwd);
+                if (!snap || snap.v !== 1 || !snap.data) throw new Error('云端数据格式不正确');
+                await metaTouch(name, 'pull', txt.length);
+                return snap;
+            }
+            throw new Error('云端数据格式不正确');
         },
-        async apply(pwd, replace) {
-            const snap = await this.download(pwd);
+        async apply(pwd, replace, onProgress) {
+            const snap = await this.download(pwd, onProgress);
             let n = 0;
             Object.keys(snap.data).forEach(function (k) {
                 if (SKIP_RE.test(k) || SKIP_IMAGE.test(k)) return;
@@ -403,7 +449,9 @@
             msg('⏳ 正在读取本机设置 + 主页本地项目并加密，请稍候（约 5~30 秒）…');
             try {
                 const t0 = Date.now();
-                const s = await window.TFJL_SYNC.upload(pwd());
+                const s = await window.TFJL_SYNC.upload(pwd(), null, function (text, pct) {
+                    msg('⏳ ' + text + (typeof pct === 'number' && pct >= 0 ? '（' + Math.round(pct * 100) + '%）' : ''));
+                });
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
                 const kb = Math.round((s.bytes || 0) / 1024);
@@ -415,7 +463,9 @@
             setBusy(true);
             msg('⏳ 正在从云端下载并解密，请稍候…');
             try {
-                const r = await window.TFJL_SYNC.apply(pwd(), true);
+                const r = await window.TFJL_SYNC.apply(pwd(), true, function (text, pct) {
+                    msg('⏳ ' + text + (typeof pct === 'number' && pct >= 0 ? '（' + Math.round(pct * 100) + '%）' : ''));
+                });
                 setBusy(false);
                 msg('✅ 已下载并覆盖 ' + r.applied + ' 项 · 云端时间 ' + new Date(r.snap.ts).toLocaleString());
                 setTimeout(function () { try { location.reload(); } catch (e) {} }, 900);

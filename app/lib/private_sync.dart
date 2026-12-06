@@ -146,7 +146,8 @@ class PrivateSync {
 
   /// 更新明文活跃索引：只记哈希文件名 + 时间，不记密码/昵称
   /// raw 直链读取单文件（绝不走 API：API 会返回整个 gist 含 3MB 文件，国内常被截断）
-  static Future<String?> _rawRead(String name, {void Function(String)? onProgress}) async {
+  static Future<String?> _rawRead(String name, {void Function(String)? onProgress, bool silent = false}) async {
+    void tip(String s) { if (!silent) onProgress?.call(s); }
     // 🔴 2026-12-07：raw 拉 1.15MB 实测约 30 秒（~38KB/s），原 25 秒超时太短 → 手机报"raw都失败"
     final urls = [
       'https://gist.githubusercontent.com/gyq-svip/$gistId/raw/$name',
@@ -155,13 +156,13 @@ class PrivateSync {
     ];
     for (var i = 0; i < urls.length; i++) {
       try {
-        onProgress?.call('连接云端直链 ${i + 1}/${urls.length}（国内较慢，请耐心）…');
+        tip('连接云端直链 ${i + 1}/${urls.length}（国内较慢，请耐心）…');
         final r = await http.get(Uri.parse('${urls[i]}?x=${DateTime.now().millisecondsSinceEpoch}'),
             headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 120));
-        onProgress?.call('已收到 ${(r.bodyBytes.length / 1024).toStringAsFixed(0)} KB，校验中…');
+        tip('已收到 ${(r.bodyBytes.length / 1024).toStringAsFixed(0)} KB，校验中…');
         if (r.statusCode == 200 && r.body.isNotEmpty) return r.body;
       } catch (e) {
-        onProgress?.call('直链 ${i + 1} 失败：${e.toString().contains('Timeout') ? '超时' : '连接错误'}，换下一个…');
+        tip('直链 ${i + 1} 失败：${e.toString().contains('Timeout') ? '超时' : '连接错误'}，换下一个…');
       }
     }
     return null;
@@ -193,24 +194,51 @@ class PrivateSync {
   /// 拉取云端快照（不落盘）
   static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
-    onProgress?.call('① 正在连接云端（raw 直链，不走 API）…');
+    onProgress?.call('正在读取云端（与图库相同链路）…');
     // 🔴 与阵容图库走完全同一条老路：readFileApiFirst（API+token → raw 兜底）
-    //    图库精选/活动在手机上一直能正常拉，这条链路是验证过的，不再自己另写一套。
-    onProgress?.call('正在从云端读取（与图库相同链路）…');
-    var txt = await GistClient.readFileApiFirst(gistId, name);
+    final txt = await GistClient.readFileApiFirst(gistId, name);
     if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
-    onProgress?.call('② 已下载 ${(txt.length / 1024 / 1024).toStringAsFixed(1)}MB，正在校验完整性…');
     final trimmed = txt.trimRight();
     if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
       throw const FormatException('云端数据读取不完整（被截断），请重试强制刷新');
     }
-    onProgress?.call('③ 正在用密码解密（约 2~5 秒）…');
+    onProgress?.call('正在用密码解密清单…');
     final env = jsonDecode(txt) as Map<String, dynamic>;
-    final snap = decrypt(env, pwd);
-    if (snap['v'] != 1 || snap['data'] is! Map) throw const FormatException('云端数据格式不正确');
-    onProgress?.call('④ 正在写入本地缓存和主页项目…');
+    final head = decrypt(env, pwd);
+
+    // 🔴 新格式 v2：manifest（设置+项目清单）+ 每项目单独文件
+    if (head['v'] == 2 && head['projects'] is List) {
+      final projects = head['projects'] as List;
+      final out = Map<String, dynamic>.from((head['settings'] as Map?) ?? {'v': 1, 'data': <String, dynamic>{}});
+      final loadedProjects = <Map<String, dynamic>>[];
+      final total = projects.length;
+      for (var i = 0; i < total; i++) {
+        try {
+          final pf = (projects[i] as Map?) ?? {};
+          final pname = pf['file']?.toString() ?? '';
+          if (pname.isNotEmpty) {
+            // 项目文件小（几十KB），用 raw 直链单独读，避免 API 每次返回整个 gist
+            final ptxt = await _rawRead(pname, silent: true);
+            if (ptxt != null && ptxt.isNotEmpty) {
+              final penv = jsonDecode(ptxt) as Map<String, dynamic>;
+              final pobj = decrypt(penv, pwd);
+              final p = pobj['project'];
+              if (p is Map) loadedProjects.add(Map<String, dynamic>.from(p));
+            }
+          }
+        } catch (_) {}
+        onProgress?.call('正在下载 ${i + 1}/$total 个项目（${((i + 1) * 100 / total).round()}%）…');
+      }
+      out['lineups'] = {'projects': loadedProjects};
+      await _touch(name, 'pull', txt.length);
+      return out;
+    }
+
+    // 旧格式 v1：单文件快照（兼容之前上传的数据）
+    onProgress?.call('兼容旧格式，正在写入…');
+    if (head['v'] != 1 || head['data'] is! Map) throw const FormatException('云端数据格式不正确');
     await _touch(name, 'pull', txt.length);
-    return snap;
+    return head;
   }
 
   /// 拉取并缓存到本地（自动同步用）
