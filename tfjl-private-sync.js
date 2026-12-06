@@ -183,7 +183,16 @@
         }
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
-            rows.push({ name: '主页项目(' + ps.length + '个)', size: JSON.stringify(ps).length });
+            rows.push({ name: '主页项目(' + ps.length + '个,含脚本附件)', size: JSON.stringify(ps).length });
+            let txtBytes = 0, txtCount = 0, noteBytes = 0;
+            ps.forEach(function (p) {
+                if (!p || typeof p !== 'object') return;
+                const fs = p.txtFiles || [];
+                fs.forEach(function (f) { txtCount++; txtBytes += ((f && f.content) || '').length; });
+                noteBytes += ((p.notepad || '') + (p.myDeckInfo || '') + (p.teammateDeckInfo || '')).length;
+            });
+            if (txtBytes) rows.push({ name: '脚本附件txt(' + txtCount + '个)', size: txtBytes });
+            if (noteBytes) rows.push({ name: '记事本/卡组文字', size: noteBytes });
         } catch (e) {}
         rows.sort(function (a, b) { return b.size - a.size; });
         return rows.slice(0, 10);
