@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.1.622';
-const DEPLOY_TAG = 's20261206-2245';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.1.623';
+const DEPLOY_TAG = 's20261206-2300';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -284,7 +284,21 @@ async function _preserveCurrentHashedAssets() {
         const idxUrl = new URL('index.html', self.registration.scope);
         const r = await fetch(idxUrl.href + '?_=' + Date.now(), { cache: 'no-store' });
         if (!r.ok) return;
-        const html = await r.text();
+        let html = await r.text();
+        // 🔴 2026-12-06：CDN 部署期会返回截断 index.html（320KB vs 正常 ~397KB），
+        //    若据此复制缓存，只会保留前几个哈希资源 → 启动变 3/20 全量重下。
+        //    兜底：线上 HTML 引用哈希资源 <15 个时，改用旧缓存里完整的 index.html 提取列表。
+        const countRefs = function (t) { const mm = t.match(/(?:src|href)="[^"?]+\.(?:js|css)\?v=h[0-9a-f]{8}"/g) || []; return mm.length; };
+        if (countRefs(html) < 15) {
+            const oldNames = (await caches.keys()).filter((n) => n.endsWith('-runtime') && n !== CACHE_RUNTIME);
+            for (const n of oldNames) {
+                const oldHtml = await (await caches.open(n)).match(idxUrl.href);
+                if (oldHtml && countRefs(await oldHtml.clone().text()) > countRefs(html)) {
+                    html = await oldHtml.text();
+                    break;
+                }
+            }
+        }
         const dst = await caches.open(CACHE_RUNTIME);
         // 🔴 2026-09-22 断网兜底②：把 index.html 本体也存进新缓存 —— 导航请求在线时因目录 URL 重定向，
         //    响应无法按原键写入缓存（重定向响应不可存）→ 缓存里从来没有 HTML → 断网打开直接 ERR_FAILED（用户实测）。
