@@ -212,23 +212,42 @@ class PrivateSync {
       final out = Map<String, dynamic>.from((head['settings'] as Map?) ?? {'v': 1, 'data': <String, dynamic>{}});
       final loadedProjects = <Map<String, dynamic>>[];
       final total = projects.length;
-      for (var i = 0; i < total; i++) {
-        try {
-          final pf = (projects[i] as Map?) ?? {};
-          final pname = pf['file']?.toString() ?? '';
-          if (pname.isNotEmpty) {
-            // 项目文件小（几十KB），用 raw 直链单独读，避免 API 每次返回整个 gist
+      final prefs = await SharedPreferences.getInstance();
+      // 🔴 缓存版本：用本次 manifest 的 ts 前缀，云端重新上传后 ts 变了 → 缓存自动失效重拉
+      final cacheVer = (head['ts'] is int) ? head['ts'].toString() : '0';
+      final results = List<Map<String, dynamic>?>.filled(total, null);
+      var done = 0;
+      const CONCURRENCY = 8;   // 8个并发，102项目从~5分钟降到~40秒
+      for (var start = 0; start < total; start += CONCURRENCY) {
+        final end = (start + CONCURRENCY < total) ? start + CONCURRENCY : total;
+        await Future.wait(List.generate(end - start, (off) async {
+          final i = start + off;
+          try {
+            final pf = (projects[i] as Map?) ?? {};
+            final pname = pf['file']?.toString() ?? '';
+            if (pname.isEmpty) return;
+            final cachedKey = 'cloud_proj_${cacheVer}_$pname';
+            // 🔴 续传：缓存存在 → 跳过网络
+            final cachedStr = prefs.getString(cachedKey);
+            if (cachedStr != null && cachedStr.isNotEmpty) {
+              try { results[i] = Map<String, dynamic>.from(jsonDecode(cachedStr) as Map); return; } catch (_) {}
+            }
             final ptxt = await _rawRead(pname, silent: true);
             if (ptxt != null && ptxt.isNotEmpty) {
               final penv = jsonDecode(ptxt) as Map<String, dynamic>;
               final pobj = decrypt(penv, pwd);
               final p = pobj['project'];
-              if (p is Map) loadedProjects.add(Map<String, dynamic>.from(p));
+              if (p is Map) {
+                results[i] = Map<String, dynamic>.from(p);
+                await prefs.setString(cachedKey, jsonEncode(p));   // 下好的写缓存，供续传
+              }
             }
-          }
-        } catch (_) {}
-        onProgress?.call('正在下载 ${i + 1}/$total 个项目（${((i + 1) * 100 / total).round()}%）…');
+          } catch (_) {}
+        }));
+        done = end;
+        onProgress?.call('正在下载 $done/$total 个项目（${(done * 100 / total).round()}%）…');
       }
+      loadedProjects.addAll(results.whereType<Map<String, dynamic>>());
       out['lineups'] = {'projects': loadedProjects};
       await _touch(name, 'pull', txt.length);
       return out;
