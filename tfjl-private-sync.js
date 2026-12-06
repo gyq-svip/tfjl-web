@@ -290,6 +290,19 @@
         document.body.appendChild(box);
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
         const msg = function (s) { document.getElementById('tfjlPrivMsg').textContent = s; };
+        const setBusy = function (b, label) {
+            ['tfjlPrivUp', 'tfjlPrivDown'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.disabled = !!b;
+                el.style.opacity = b ? '0.55' : '1';
+                el.style.cursor = b ? 'wait' : 'pointer';
+            });
+            const up = document.getElementById('tfjlPrivUp');
+            if (up) up.textContent = b ? (label || '处理中…') : '上传';
+            const dn = document.getElementById('tfjlPrivDown');
+            if (dn) dn.textContent = b ? '请稍候…' : '下载并覆盖';
+        };
         window.tfjlPrivPwdCheck = function () {
             const el = document.getElementById('tfjlPrivStrength');
             if (!el) return null;
@@ -309,16 +322,30 @@
         } catch (e) {}
         try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
         document.getElementById('tfjlPrivUp').onclick = async function () {
+            const chk = window.TFJL_SYNC.checkPwd(pwd());
+            if (!chk.ok) { msg('❌ ' + chk.msg); return; }
+            setBusy(true, '⏳ 读取中…');
+            msg('⏳ 正在读取本机设置 + 主页项目/精选阵容并加密，请稍候（约 5~30 秒）…');
             try {
+                const t0 = Date.now();
                 const s = await window.TFJL_SYNC.upload(pwd());
-                window.TFJL_SYNC.bind(pwd());
-                msg('✅ 已上传 ' + s.keys + ' 项 · ' + new Date(s.ts).toLocaleString() + ' · 密码已记住。⚠️ 请 15 分钟内在手机端绑定，否则会被当作死数据清理。');
-            } catch (e) { msg('❌ ' + (e.message || e)); }
+                setBusy(false);
+                const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
+                const nFeat = (s.lineups && s.lineups.featuredLocal && s.lineups.featuredLocal.items)
+                    ? s.lineups.featuredLocal.items.length : 0;
+                msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 精选本地阵容 ' + nFeat + ' 个 · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
+            } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {
             if (!confirm('确定用云端数据覆盖本机同名字段？')) return;
-            try { const r = await window.TFJL_SYNC.apply(pwd(), true); msg('✅ 已下载并覆盖 ' + r.applied + ' 项 · 云端时间 ' + new Date(r.snap.ts).toLocaleString()); setTimeout(function () { try { location.reload(); } catch (e) {} }, 900); }
-            catch (e) { msg('❌ ' + (e.message || e)); }
+            setBusy(true);
+            msg('⏳ 正在从云端下载并解密，请稍候…');
+            try {
+                const r = await window.TFJL_SYNC.apply(pwd(), true);
+                setBusy(false);
+                msg('✅ 已下载并覆盖 ' + r.applied + ' 项 · 云端时间 ' + new Date(r.snap.ts).toLocaleString());
+                setTimeout(function () { try { location.reload(); } catch (e) {} }, 900);
+            } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
     };
 })();
