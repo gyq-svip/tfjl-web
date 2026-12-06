@@ -335,6 +335,7 @@
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
             const base = await fileName(pwd);          // tfjl_priv_<hash>.json
             const stem = base.replace(/\.json$/, '');  // tfjl_priv_<hash>
+            snap.syncFile = stem;   // 🔴 让界面显示本次用的密码指纹，避免密码记混传错份
             const projects = (line.projects || []).map(stripImages);
             const total = projects.length;
             let bytes = 0;
@@ -542,7 +543,11 @@
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
                 const kb = Math.round((s.bytes || 0) / 1024);
-            msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 文字与设置，不含参考图）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」查看。<br>⚠️ 请 15 分钟内在手机绑定。');
+                const usedPwd = pwd();
+                const fpShort = ((s.syncFile || '').match(/priv_([0-9a-f]{8})/) || [])[1] || '??';
+            msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 文字与设置，不含参考图）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。'
+                + '<br>🔑 本次密码指纹：<b style="color:#ffd54f;">' + fpShort + '</b>（' + usedPwd.length + ' 位）· 手机必须用<b>同一个密码</b>绑定才能看到！'
+                + '<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」查看。<br>⚠️ 请 15 分钟内在手机绑定。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {
