@@ -558,7 +558,19 @@
             msg('✅ 备份完成：主页本地项目 ' + nPro + ' 个（1:1 文字与设置，不含参考图）· 压缩后 ' + kb + ' KB · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。'
                 + '<br>🔑 本次密码指纹：<b style="color:#ffd54f;">' + fpShort + '</b>（' + usedPwd.length + ' 位）· 手机必须用<b>同一个密码</b>绑定才能看到！'
                 + '<br>手机端：工具 → 🔐个人同步 → 绑定并同步 → 主页选「🔐云端」查看。<br>⚠️ 请 15 分钟内在手机绑定。');
-            } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
+            } catch (e) {
+                setBusy(false);
+                const em = String(e.message || e);
+                // 🔴 主配额耗尽：给友好提示+恢复时间，不甩英文长报错
+                const rm = /timestamp\s+(\d{4}-\d{2}-\d{2}T[\d:]+Z)/.exec(em);
+                if (/rate limit exceeded/i.test(em)) {
+                    let when = '';
+                    if (rm) { try { when = new Date(rm[1]).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }); } catch (_) {} }
+                    msg('❌ 云端请求太频繁，暂时上传不了（约 1 小时内自动恢复' + (when ? '，预计 ' + when + ' 后' : '') + '）。<br>你的本地数据没丢，稍等几分钟再点上传即可，不影响其他人。');
+                } else {
+                    msg('❌ ' + em);
+                }
+            }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {
             if (!confirm('确定用云端数据覆盖本机同名字段？')) return;
