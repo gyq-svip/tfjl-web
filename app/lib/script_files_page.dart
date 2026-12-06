@@ -7,12 +7,14 @@ class ScriptFilesPage extends StatefulWidget {
   final Map<String, dynamic> proj;
   final bool readOnly;              // 共享/云端模式只读
   final Future<void> Function() onSaved;   // 编辑后持久化
+  final bool embedded;              // 嵌入 FloatingPanel 时不带自己的 Scaffold/AppBar
 
   const ScriptFilesPage({
     super.key,
     required this.proj,
     required this.onSaved,
     this.readOnly = false,
+    this.embedded = false,
   });
 
   @override
@@ -115,6 +117,8 @@ class _ScriptFilesPageState extends State<ScriptFilesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody();
+    if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(
         title: Text('📄 项目脚本 · ${widget.proj['name'] ?? '未命名'}'),
@@ -124,7 +128,13 @@ class _ScriptFilesPageState extends State<ScriptFilesPage> {
             IconButton(icon: const Icon(Icons.add), tooltip: '新增脚本', onPressed: _addNew),
         ],
       ),
-      body: Container(
+      body: body,
+    );
+  }
+
+  Widget _buildBody() {
+    return Stack(children: [
+      Container(
         color: const Color(0xFF0E0E1C),
         child: _files.isEmpty
             ? const Center(
@@ -171,7 +181,20 @@ class _ScriptFilesPageState extends State<ScriptFilesPage> {
                 },
               ),
       ),
-    );
+      // 嵌入式(悬浮面板)时右上角加新增按钮，替代原来 AppBar 的 + 
+      if (widget.embedded && !widget.readOnly)
+        Positioned(
+          top: 4, right: 4,
+          child: Material(
+            color: Colors.transparent,
+            child: IconButton(
+              icon: const Icon(Icons.add, color: Color(0xFF7cfc9b)),
+              tooltip: '新增脚本',
+              onPressed: _addNew,
+            ),
+          ),
+        ),
+    ]);
   }
 }
 

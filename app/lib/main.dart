@@ -100,6 +100,7 @@ class _HomePageState extends State<HomePage>
   bool poolOverlayOpen = false; // 悬浮卡池是否显示
   bool notepadOverlayOpen = false; // 悬浮记事本是否显示
   bool scriptOverlayOpen = false; // 悬浮脚本生成是否显示
+  bool scriptFilesOverlayOpen = false; // 悬浮项目脚本是否显示
   String? _pendingScript; // 系统分享/文件打开导入的脚本预填文本
   bool calcOverlayOpen = false; // 悬浮计算器是否显示
   final ActivityCalc _activityCalc = ActivityCalc(); // 活动配置（云端读+默认兜底）
@@ -109,6 +110,7 @@ class _HomePageState extends State<HomePage>
   String lastLocalName = '';
   Map<String, dynamic>? shareIndex; // {key:{id,n,cat,ts}}
   String shareCat = '';
+  List<Map<String, dynamic>> _cloudIndexCache = []; // 🔐 云端目录（内存缓存，切换来源时读一次，秒开不卡顿）
   bool loading = true;
   double packPct = -1; // 皮肤包下载进度
   String loadStage = '';
@@ -525,12 +527,13 @@ class _HomePageState extends State<HomePage>
     'notepad': ['📝', '记事本'],
     'library': ['📚', '阵容图库'],
     'script': ['📜', '脚本'],
+    'scriptfiles': ['📄', '项目脚本'],
     'calc': ['🧮', '计算器'],
     'pool': ['🎴', '卡池'],
     'netcheck': ['🌐', '自检'],
     'layout': ['✎', '布局'],
   };
-  static const _quickDefaults = ['notepad', 'library', 'script'];
+  static const _quickDefaults = ['notepad', 'library', 'script', 'scriptfiles'];
   List<String> _quickOrder = [];
 
   Future<void> _loadQuick() async {
@@ -538,6 +541,12 @@ class _HomePageState extends State<HomePage>
     final saved = prefs.getStringList('quick_actions') ?? _quickDefaults;
     // 过滤掉定义里已不存在的 key
     _quickOrder = saved.where((k) => _quickDefs.containsKey(k)).toList();
+    // 🔴 迁移：老用户没加过「项目脚本」，自动补到脚本图标后面
+    if (!_quickOrder.contains('scriptfiles')) {
+      final idx = _quickOrder.indexOf('script');
+      _quickOrder.insert(idx >= 0 ? idx + 1 : _quickOrder.length, 'scriptfiles');
+      await _saveQuick();
+    }
     if (mounted) setState(() {});
   }
 
@@ -546,7 +555,7 @@ class _HomePageState extends State<HomePage>
     await prefs.setStringList('quick_actions', _quickOrder);
   }
 
-  void _runQuick(String key) {
+  Future<void> _runQuick(String key) async {
     Telemetry.I.action('quick', {'key': key});
     switch (key) {
       case 'notepad':
@@ -556,6 +565,8 @@ class _HomePageState extends State<HomePage>
             context, MaterialPageRoute(builder: (_) => const LibraryPage()));
       case 'script':
         setState(() => scriptOverlayOpen = true);
+      case 'scriptfiles':
+        setState(() => scriptFilesOverlayOpen = true);
       case 'calc':
         setState(() => calcOverlayOpen = true);
       case 'pool':
@@ -721,97 +732,93 @@ class _HomePageState extends State<HomePage>
           content: Text('还没有云端阵容：请在工具点🔐个人同步绑定，或先回 PC/Web 上传')));
       return;
     }
-    // 🔴 DNS式：先读索引目录（缓存秒开），后台拉新；再加载第一个项目
-    final idx = await PrivateSync.loadIndex(pwd, onFresh: (list) {
-      if (mounted) setState(() {});   // 新索引到了，刷新下拉
-    });
+    // 🔴 只读本地目录缓存（秒开！不联网）。同步时已缓存好，这里绝不拉新。
+    final idx = await PrivateSync.loadIndexCached();
     if (idx.isEmpty) {
-      // 还没同步过：尝试完整拉取一次（兼容首次/旧格式）
-      final snap = await PrivateSync.download(pwd);
-      await PrivateSync.apply(snap);
-      final ps = await _cloudProjects();
-      if (ps.isNotEmpty && mounted) setState(() => proj = Map<String, dynamic>.from(ps.first));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('还没有云端目录：请先在工具→🔐个人同步 同步一次'), duration: Duration(seconds: 3)));
       return;
     }
-    await _pickCloudProject(idx.first, null);
+    if (mounted) setState(() => _cloudIndexCache = idx);
+    // 加载第一个项目（只读本地缓存，秒开）
+    await _pickCloudProject(idx.first, null, backgroundRefresh: false);
+    // 后台每天最多拉新一次目录（静默，不阻塞界面）
+    PrivateSync.maybeRefreshIndexDaily(pwd).then((fresh) {
+      if (fresh != null && fresh.isNotEmpty && mounted) {
+        setState(() => _cloudIndexCache = fresh);
+      }
+    }).catchError((_) {});
   }
 
-  /// 🔐 云端索引目录（轻量：name/category/file，秒开）
-  Future<List<Map<String, dynamic>>> _cloudIndex() async {
-    final pwd = await PrivateSync.boundPwd();
-    if (pwd == null || pwd.isEmpty) return [];
-    return await PrivateSync.loadIndex(pwd);
-  }
-
-  /// 点选云端项目：缓存秒开 → 后台拉新（对齐共享阵容 _loadShareIndex/readProject 模式）
-  Future<void> _pickCloudProject(Map<String, dynamic> item, VoidCallback? onPicked) async {
+  /// 🔐 点选云端项目：只读本地缓存（秒开）；需要最新时点⋮菜单「强制拉新」
+  Future<void> _pickCloudProject(Map<String, dynamic> item, VoidCallback? onPicked, {bool backgroundRefresh = false}) async {
     final file = item['file']?.toString() ?? '';
     if (file.isEmpty) return;
-    final pwd = await PrivateSync.boundPwd();
-    if (pwd == null || pwd.isEmpty) return;
     onPicked?.call();
-    // ① 缓存秒开
-    final cached = await PrivateSync.readProjectCached(file);
+    // 只读缓存，秒开，不联网（同步时 apply 已按名字写好缓存）
+    Map<String, dynamic>? cached = await PrivateSync.readProjectCached(file);
+    if (cached == null) {
+      final wantName = item['name']?.toString() ?? '';
+      if (wantName.isNotEmpty) cached = await PrivateSync.readProjectCachedByName(wantName);
+    }
     if (cached != null && mounted) setState(() { proj = cached; gistId = ''; });
-    // ② 后台拉新覆盖
-    final fresh = await PrivateSync.readProject(pwd, file);
-    if (fresh != null && mounted) setState(() { proj = fresh; gistId = ''; });
+    // 仅显式要求时后台拉新（默认关）
+    if (backgroundRefresh) {
+      final pwd = await PrivateSync.boundPwd();
+      if (pwd != null && pwd.isNotEmpty) {
+        final fresh = await PrivateSync.readProject(pwd, file);
+        if (fresh != null && mounted) setState(() { proj = fresh; gistId = ''; });
+      }
+    }
   }
 
   List<Widget> _cloudSelectors({VoidCallback? onPicked}) {
+    // 🔴 直接读内存目录缓存（同步构建，零网络零延迟，秒开）
+    final ps = _cloudIndexCache;
+    final cats = <String>{};
+    for (final p in ps) {
+      final cc = p['category']?.toString() ?? '';
+      if (cc.isNotEmpty) cats.add(cc);
+    }
+    final curCat = proj?['category']?.toString() ?? '';
+    if (cats.isNotEmpty && !cats.contains(curCat)) cats.add(curCat);
+    final catList = cats.isEmpty ? ['云端'] : cats.toList();
+    final catVal = catList.contains(curCat) ? curCat : catList.first;
     return [
-      FutureBuilder<List<Map<String, dynamic>>>(
-        future: _cloudIndex(),
-        builder: (c, snap) {
-          final ps = snap.data ?? [];
-          final cats = <String>{};
+      Expanded(flex: 4, child: DropdownButtonFormField<String>(
+        value: catVal, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
+        style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
+        itemHeight: 32,
+        items: catList.map((e) => DropdownMenuItem(value: e, child: Text(e,
+            style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
+        onChanged: (v) {
+          if (v == null) return;
           for (final p in ps) {
-            final cc = p['category']?.toString() ?? '';
-            if (cc.isNotEmpty) cats.add(cc);
+            if (p['category']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
           }
-          final curCat = proj?['category']?.toString() ?? '';
-          if (cats.isNotEmpty && !cats.contains(curCat)) cats.add(curCat);
-          final catList = cats.isEmpty ? ['云端'] : cats.toList();
-          final catVal = catList.contains(curCat) ? curCat : catList.first;
-          return Expanded(flex: 4, child: DropdownButtonFormField<String>(
-            value: catVal, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
-            style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
-            items: catList.map((e) => DropdownMenuItem(value: e, child: Text(e,
-                style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
-            onChanged: (v) {
-              if (v == null) return;
-              // 切分类：加载该分类第一个项目
-              for (final p in ps) {
-                if (p['category']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
-              }
-            },
-          ));
         },
-      ),
+      )),
       const SizedBox(width: 4),
-      FutureBuilder<List<Map<String, dynamic>>>(
-        future: _cloudIndex(),
-        builder: (c, snap) {
-          final ps = snap.data ?? [];
-          final curCat = proj?['category']?.toString() ?? '';
-          final items = ps.where((p) => p['category']?.toString() == curCat).toList();
-          final names = items.map((p) => p['name']?.toString() ?? '未命名').toList();
-          final curName = proj?['name']?.toString() ?? '';
-          final val = names.contains(curName) ? curName : (names.isNotEmpty ? names.first : null);
-          return Expanded(flex: 8, child: DropdownButtonFormField<String>(
-            value: val, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
-            style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
-            items: names.map((e) => DropdownMenuItem(value: e, child: Text(e,
-                style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
-            onChanged: (v) {
-              if (v == null) return;
-              for (final p in items) {
-                if (p['name']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
-              }
-            },
-          ));
-        },
-      ),
+      Builder(builder: (c) {
+        final curCat2 = proj?['category']?.toString() ?? '';
+        final items = ps.where((p) => p['category']?.toString() == curCat2).toList();
+        final names = items.map((p) => p['name']?.toString() ?? '未命名').toList();
+        final curName = proj?['name']?.toString() ?? '';
+        final val = names.contains(curName) ? curName : (names.isNotEmpty ? names.first : null);
+        return Expanded(flex: 8, child: DropdownButtonFormField<String>(
+          value: val, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
+          style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
+          itemHeight: 32,
+          items: names.map((e) => DropdownMenuItem(value: e, child: Text(e,
+              style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
+          onChanged: (v) {
+            if (v == null) return;
+            for (final p in items) {
+              if (p['name']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
+            }
+          },
+        ));
+      }),
       // 🔄 刷新索引 + ⬇ 全部拉取（双保险）
       PopupMenuButton<String>(
         color: const Color(0xFF1E1E36), padding: EdgeInsets.zero,
@@ -821,7 +828,7 @@ class _HomePageState extends State<HomePage>
           if (pwd == null || pwd.isEmpty) return;
           if (v == 'refresh') {
             final list = await PrivateSync.refreshIndex(pwd);
-            if (mounted) setState(() {});
+            if (mounted) setState(() => _cloudIndexCache = list);
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text('云端索引已刷新（${list.length} 个项目）'), duration: const Duration(seconds: 2)));
           } else if (v == 'all') {
@@ -829,8 +836,9 @@ class _HomePageState extends State<HomePage>
                 content: Text('正在拉取全部云端项目，请稍候…'), duration: Duration(seconds: 2)));
             final snap = await PrivateSync.download(pwd);
             await PrivateSync.apply(snap);
+            final idx = await PrivateSync.loadIndexCached();
             final list = (snap['lineups']?['projects'] as List?)?.length ?? 0;
-            if (mounted) setState(() {});
+            if (mounted) setState(() => _cloudIndexCache = idx);
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text('已拉取全部 $list 个项目到本地'), duration: const Duration(seconds: 2)));
           }
@@ -1589,6 +1597,25 @@ class _HomePageState extends State<HomePage>
               onChanged: persistProject,
               initialText: _pendingScript),
         ),
+      // 🔴 悬浮项目脚本（顶栏📄快捷入口，跟着项目走）
+      if (scriptFilesOverlayOpen && proj != null)
+        FloatingPanel(
+          storageKey: 'floating_panel_script_files',
+          title: '📄 项目脚本 · ${proj?['name'] ?? ''}',
+          accent: const Color(0xFF29B6F6),
+          onClose: () => setState(() => scriptFilesOverlayOpen = false),
+          defaultRect: const Rect.fromLTWH(0.06, 0.10, 0.88, 0.80),
+          child: ScriptFilesPage(
+            key: ValueKey('scriptfiles_${sourceMode}_${gistId}_${proj?['name'] ?? ''}'),
+            proj: proj!,
+            readOnly: gistId.isNotEmpty || sourceMode == 2,
+            embedded: true,
+            onSaved: () async {
+              await persistProject();
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
       // 悬浮活动计算器
       if (calcOverlayOpen)
         FloatingPanel(
@@ -1687,22 +1714,7 @@ class _HomePageState extends State<HomePage>
                   '📄',
                   '项目脚本',
                   '当前项目挂载的脚本，查看/编辑 · 与 PC 端同步',
-                  () async {
-                    if (proj == null) return;
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ScriptFilesPage(
-                          proj: proj!,
-                          readOnly: gistId.isNotEmpty || sourceMode == 2,
-                          onSaved: () async {
-                            await persistProject();
-                            if (mounted) setState(() {});
-                          },
-                        ),
-                      ),
-                    );
-                  },
+                  () => setState(() => scriptFilesOverlayOpen = true),
                   accent: const Color(0xFF29B6F6)),
               tool(
                   '🧮',

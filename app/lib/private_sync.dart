@@ -276,6 +276,36 @@ class PrivateSync {
 
   // ===== 🔴 DNS式按需加载：索引只存目录，点哪个项目才拉哪个 + 缓存（对齐共享阵容机制） =====
 
+  /// 🔴 只读本地目录缓存（秒开，零网络）—— 同步完成后直接用，不卡顿
+  static Future<List<Map<String, dynamic>>> loadIndexCached() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final c = prefs.getString('cloud_index_cache');
+      if (c == null || c.isEmpty) return [];
+      final cj = jsonDecode(c) as Map<String, dynamic>;
+      return ((cj['projects'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+    } catch (_) { return []; }
+  }
+
+  /// 🔴 每天最多静默拉新一次目录（避免每次进云端都联网卡顿）；返回新目录或 null
+  static Future<List<Map<String, dynamic>>?> maybeRefreshIndexDaily(String pwd) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final last = prefs.getInt('cloud_index_refresh_at') ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - last < 24 * 3600 * 1000) return null;
+      final name = fileNameFor(pwd);
+      final txt = await GistClient.readFileApiFirst(gistId, name);
+      if (txt == null || txt.isEmpty) return null;
+      final env = jsonDecode(txt) as Map<String, dynamic>;
+      final m = decrypt(env, pwd);
+      if (m['v'] != 2 || m['projects'] is! List) return null;
+      final list = (m['projects'] as List).whereType<Map<String, dynamic>>().toList();
+      await prefs.setString('cloud_index_cache', jsonEncode({'projects': list, 'ts': DateTime.now().millisecondsSinceEpoch}));
+      await prefs.setInt('cloud_index_refresh_at', DateTime.now().millisecondsSinceEpoch);
+      return list;
+    } catch (_) { return null; }
+  }
+
   /// 拉 manifest 索引（缓存优先秒开），返回轻量目录列表 [{i,name,category,file,size}]
   /// onFresh: 后台拉到新索引后回调（刷新列表）
   static Future<List<Map<String, dynamic>>> loadIndex(String pwd, {void Function(List<Map<String, dynamic>>)? onFresh}) async {
@@ -348,6 +378,16 @@ class PrivateSync {
     return null;
   }
 
+  /// 按项目名读缓存（同步时 apply 写入，首页云端点选秒开）
+  static Future<Map<String, dynamic>?> readProjectCachedByName(String name) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final c = prefs.getString('cloud_proj_by_name_$name');
+      if (c != null && c.isNotEmpty) return jsonDecode(c) as Map<String, dynamic>;
+    } catch (_) {}
+    return null;
+  }
+
   /// 把云端快照写入本地：缓存 + 设置项 + 主页本地项目（精选不进个人同步）
   static Future<int> apply(Map<String, dynamic> snap) async {
     final p = await SharedPreferences.getInstance();
@@ -364,7 +404,27 @@ class PrivateSync {
       n++;
     });
     final lineups = snap['lineups'];
-    if (lineups != null) await p.setString('tfjl_sync_lineups', jsonEncode(lineups));
+    if (lineups != null) {
+      await p.setString('tfjl_sync_lineups', jsonEncode(lineups));
+      // 🔴 同步完把每个项目写一份"按需点选缓存"（不带版本key），首页云端点选秒开不联网
+      final ps = (lineups['projects'] as List?) ?? [];
+      for (final pr in ps) {
+        if (pr is! Map) continue;
+        final name = pr['name']?.toString() ?? '';
+        if (name.isEmpty) continue;
+        try { await p.setString('cloud_proj_by_name_$name', jsonEncode(pr)); } catch (_) {}
+      }
+    }
+    // 🔴 同步时写一份轻量目录缓存，首页云端切换时读它秒开
+    if (lineups != null) {
+      final ps = ((lineups['projects'] as List?) ?? []).whereType<Map>();
+      final idx = ps.map((pr) => {
+        'name': pr['name']?.toString() ?? '',
+        'category': pr['category']?.toString() ?? '',
+      }).toList();
+      await p.setString('cloud_index_cache', jsonEncode({'projects': idx, 'ts': DateTime.now().millisecondsSinceEpoch}));
+      await p.setInt('cloud_index_refresh_at', DateTime.now().millisecondsSinceEpoch);
+    }
     return n;
   }
 
@@ -383,7 +443,7 @@ class PrivateSync {
           final p = ctrl.text.trim();
           final err = checkPwd(p);
           if (err != null) { setD(() => msg = '❌ $err'); return; }
-          setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（3MB 文件约需 10~60 秒）…' : '⏳ 正在绑定并从云端拉取…'; });
+          setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（逐项目拉取，有进度提示）…' : '⏳ 正在绑定并从云端拉取…'; });
           try {
             final snap = await download(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
                 .timeout(const Duration(seconds: 360));
