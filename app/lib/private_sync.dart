@@ -148,17 +148,16 @@ class PrivateSync {
   /// raw 直链读取单文件（绝不走 API：API 会返回整个 gist 含 3MB 文件，国内常被截断）
   static Future<String?> _rawRead(String name, {void Function(String)? onProgress, bool silent = false}) async {
     void tip(String s) { if (!silent) onProgress?.call(s); }
-    // 🔴 2026-12-07：raw 拉 1.15MB 实测约 30 秒（~38KB/s），原 25 秒超时太短 → 手机报"raw都失败"
+    // 🔴 实测：源1约1.3秒、源3(raw.githubusercontent)国内20秒超时失败 → 源1优先，超时缩到25秒快速失败
     final urls = [
       'https://gist.githubusercontent.com/gyq-svip/$gistId/raw/$name',
       'https://gist.githubusercontent.com/raw/$gistId/$name',
-      'https://raw.githubusercontent.com/raw/$gistId/$name',
     ];
     for (var i = 0; i < urls.length; i++) {
       try {
         tip('连接云端直链 ${i + 1}/${urls.length}（国内较慢，请耐心）…');
         final r = await http.get(Uri.parse('${urls[i]}?x=${DateTime.now().millisecondsSinceEpoch}'),
-            headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 120));
+            headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 25));
         tip('已收到 ${(r.bodyBytes.length / 1024).toStringAsFixed(0)} KB，校验中…');
         if (r.statusCode == 200 && r.body.isNotEmpty) return r.body;
       } catch (e) {
@@ -279,30 +278,30 @@ class PrivateSync {
     // 进度：标记 running
     await prefs.setString('cloud_batch_progress', jsonEncode({'done': 0, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
     var done = 0;
-    for (final pr in projects) {
-      final file = (pr['file'] ?? '').toString();
-      if (file.isEmpty) { done++; continue; }
-      final cachedKey = 'cloud_proj_$file';
-      // 已缓存 → 跳过（续传）
-      if ((prefs.getString(cachedKey) ?? '').isNotEmpty) {
-        done++;
-        await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
-        continue;
-      }
-      try {
-        final ptxt = await _rawRead(file, silent: true);
-        if (ptxt != null && ptxt.isNotEmpty) {
-          final penv = jsonDecode(ptxt) as Map<String, dynamic>;
-          final pobj = decrypt(penv, pwd);
-          final p = pobj['project'];
-          if (p is Map) {
-            final pm = Map<String, dynamic>.from(p);
-            pm['_file'] = file;
-            await prefs.setString(cachedKey, jsonEncode(pm));
+    // 🔴 并发拉取：串行101个×1.3秒=2分钟太慢；并发6个提速数倍。每完成一个写一次进度。
+    const concurrency = 6;
+    for (var batchStart = 0; batchStart < total; batchStart += concurrency) {
+      final batch = projects.skip(batchStart).take(concurrency).toList();
+      await Future.wait(batch.map((pr) async {
+        final file = (pr['file'] ?? '').toString();
+        if (file.isEmpty) return;
+        final cachedKey = 'cloud_proj_$file';
+        if ((prefs.getString(cachedKey) ?? '').isNotEmpty) return; // 已缓存跳过
+        try {
+          final ptxt = await _rawRead(file, silent: true);
+          if (ptxt != null && ptxt.isNotEmpty) {
+            final penv = jsonDecode(ptxt) as Map<String, dynamic>;
+            final pobj = decrypt(penv, pwd);
+            final p = pobj['project'];
+            if (p is Map) {
+              final pm = Map<String, dynamic>.from(p);
+              pm['_file'] = file;
+              await prefs.setString(cachedKey, jsonEncode(pm));
+            }
           }
-        }
-      } catch (_) {}
-      done++;
+        } catch (_) {}
+      }));
+      done = (batchStart + batch.length).clamp(0, total);
       await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'running', 'ts': DateTime.now().millisecondsSinceEpoch}));
     }
     await prefs.setString('cloud_batch_progress', jsonEncode({'done': done, 'total': total, 'status': 'done', 'ts': DateTime.now().millisecondsSinceEpoch}));
