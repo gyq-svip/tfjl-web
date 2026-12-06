@@ -11,6 +11,7 @@ import 'sheets.dart';
 import 'ui_alpha.dart';
 import 'global_defaults.dart';
 import 'telemetry.dart';
+import 'private_sync.dart';
 
 /// 📚 阵容图库：⭐精选（在线） / 🏆活动（7天A/B） / 🚢大航海（223套）
 class LibraryPage extends StatefulWidget {
@@ -47,10 +48,164 @@ class _LibraryPageState extends State<LibraryPage> {
     _initLoad();
     _loadFeatCfg();
     GlobalCfg.load().then((_) { if (mounted) setState(() {}); });   // 全局默认（卡/战车/减伤）
+    _autoSync();   // 🔐 已绑定密码 → 打开图库自动拉取 PC/Web 端最新设置
     // 🔴 2026-11-24 图库独立确保皮肤包就绪：卡图依赖 SkinPack，若主启动时没下完这里补一次
     if (!SkinPack.I.ready) {
       SkinPack.I.ensurePack().then((_) { if (mounted) setState(() {}); });
     }
+  }
+
+  /// 🔐 个人同步弹窗：绑定一次密码 + 手动刷新 + 查看云端原始数据
+  void _showPrivateSync() {
+    final ctrl = TextEditingController();
+    String msg = '';
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx2, setD) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF161A2C),
+          title: const Text('🔐 个人加密同步', style: TextStyle(fontSize: 15, color: Color(0xFF7CFC9B))),
+          content: SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('输入一次密码即可绑定；以后打开图库自动同步 PC/Web 端设置。昵称不同不影响。',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF8A96AC))),
+                const SizedBox(height: 8),
+                TextField(controller: ctrl, obscureText: true,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: const InputDecoration(hintText: '同步密码（至少6位）', hintStyle: TextStyle(color: Colors.white30),
+                    border: OutlineInputBorder())),
+                if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
+                  child: Text(msg, style: const TextStyle(fontSize: 11, color: Color(0xFFFFB74D)))),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2BB3A3)),
+                    onPressed: () async {
+                      final p = ctrl.text.trim();
+                      if (p.length < 6) { setD(() => msg = '密码至少6位'); return; }
+                      try {
+                        final snap = await PrivateSync.download(p);
+                        await PrivateSync.bind(p);
+                        await SharedPreferences.getInstance().then((x) => x.setString(PrivateSync.cacheKey, jsonEncode(snap)));
+                        setD(() => msg = '✅ 已绑定并同步 ${(snap['data'] as Map).length} 项设置');
+                        _autoSync();
+                      } catch (e) { setD(() => msg = '❌ $e'); }
+                    },
+                    child: const Text('绑定并同步', style: TextStyle(fontSize: 11)))),
+                  const SizedBox(width: 6),
+                  TextButton(onPressed: () async {
+                    final snap = await PrivateSync.cached() ?? await PrivateSync.autoPull();
+                    if (snap == null || !mounted) { setD(() => msg = '暂无云端缓存'); return; }
+                    Navigator.pop(ctx);
+                    _showCloudSnapshot(snap);
+                  }, child: const Text('查看云端', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
+                  TextButton(onPressed: () async {
+                    await PrivateSync.unbind();
+                    if (mounted) setState(() {});
+                    setD(() => msg = '已解除绑定');
+                  }, child: const Text('解绑', style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
+                ]),
+              ]),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭'))],
+        );
+      }),
+    );
+  }
+
+  /// 查看云端快照：按 key 列出并解析图库阵容字段（皮肤/融合/绿点/笔记/战车/减伤表）
+  void _showCloudSnapshot(Map<String, dynamic> snap) {
+    final data = (snap['data'] as Map?) ?? {};
+    final keys = data.keys.map((k) => k.toString()).toList()..sort();
+    final luRaw = data['tfjl_lineup_local_v1']?.toString() ?? '';
+    Map<String, dynamic> lu = {};
+    if (luRaw.isNotEmpty) { try { lu = jsonDecode(luRaw) as Map<String, dynamic>; } catch (_) {} }
+    final tabs = lu.keys.map((k) => k.toString()).where((k) => ['featured', 'activity', 'sailing'].contains(k)).toList();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF161A2C),
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.82,
+          child: Column(children: [
+            Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+              const Text('☁️ 云端快照', style: TextStyle(color: Color(0xFF7CFC9B), fontSize: 14, fontWeight: FontWeight.bold)),
+              const Spacer(),
+              Text('${keys.length} 项 · ${snap['ts'] is int ? DateTime.fromMillisecondsSinceEpoch(snap['ts'] as int).toString().substring(0, 16) : ''}',
+                  style: const TextStyle(color: Color(0xFF8A96AC), fontSize: 10.5)),
+            ])),
+            Expanded(child: ListView(children: [
+              if (tabs.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 6),
+                child: Text('阵容设置（来自 PC/Web 图库）', style: TextStyle(color: Color(0xFF4ECDC4), fontSize: 12, fontWeight: FontWeight.bold))),
+              for (final t in tabs) ...[
+                Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 2), child: Text('▸ $t',
+                    style: const TextStyle(color: Color(0xFFFFD700), fontSize: 11.5, fontWeight: FontWeight.bold))),
+                for (final e in ((lu[t] as Map?) ?? {}).entries) _snapGroup(e.key.toString(), e.value),
+              ],
+              const Padding(padding: EdgeInsets.fromLTRB(12, 12, 12, 6), child: Text('全部字段',
+                  style: TextStyle(color: Color(0xFF4ECDC4), fontSize: 12, fontWeight: FontWeight.bold))),
+              for (final k in keys) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                child: Text('$k  =  ${data[k].toString().length > 160 ? data[k].toString().substring(0, 160) + '…' : data[k]}',
+                    style: const TextStyle(color: Color(0xFFCFD6E6), fontSize: 10.5))),
+            ])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _snapGroup(String id, Object? value) {
+    final m = value is Map ? value : <dynamic, dynamic>{};
+    final parts = <String>[];
+    for (final f in ['on', 'skin', 'fus', 'notes', 'drTable', 'chariot', 'scripts']) {
+      final v = m[f];
+      if (v == null) continue;
+      final s = v is Map ? '${v.length}项' : v is List ? '${v.length}条' : v.toString();
+      parts.add('$f:$s');
+    }
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+      child: Text('  · $id  ${parts.join('  ')}', style: const TextStyle(color: Color(0xFFCFD6E6), fontSize: 10.5)));
+  }
+
+  /// 🔐 自动同步：绑定一次密码后，每次打开图库拉取云端快照并覆盖本机同名字段
+  Future<void> _autoSync() async {
+    final snap = await PrivateSync.autoPull();
+    if (snap == null || !mounted) return;
+    try {
+      final data = (snap['data'] as Map?) ?? {};
+      final prefs = await SharedPreferences.getInstance();
+      var n = 0;
+      data.forEach((k, v) {
+        final key = k.toString();
+        if (key.contains('token') || key.startsWith('_')) return;
+        final val = v.toString();
+        if (val.startsWith('data:image') || val.length > 300000) return;
+        prefs.setString(key, val);
+        n++;
+      });
+      // 图库个人设置（localStorage 快照里的 lineUp 对象）→ App 端按字段解析
+      final lu = data['tfjl_lineup_local_v1']?.toString();
+      if (lu != null && lu.isNotEmpty) _applyLineupSnapshot(lu);
+      if (n > 0) {
+        await GlobalCfg.load();
+        if (mounted) setState(() {});
+        debugPrint('[PrivateSync] 自动同步 $n 项，云端时间 ${snap['ts']}');
+      }
+    } catch (e) {
+      debugPrint('[PrivateSync] apply failed: $e');
+    }
+  }
+
+  /// 解析 Web 图库快照：把 on/skin/fus/notes/drTable 存成 App 可读取的 JSON
+  void _applyLineupSnapshot(String raw) {
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      SharedPreferences.getInstance().then((p) => p.setString('tfjl_lineup_local_v1', jsonEncode(j)));
+    } catch (_) {}
   }
 
   /// 缓存秒开 + 后台刷新（图库是死数据，很久才更新一次，没必要每次等网络）
@@ -194,6 +349,15 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(width: 8),
               const Text('📚 阵容图库', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF4ECDC4))),
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: _showPrivateSync,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                  decoration: BoxDecoration(color: const Color(0xFF24483C), borderRadius: BorderRadius.circular(7)),
+                  child: const Text('🔐 同步', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+                ),
+              ),
               const Spacer(),
               for (var i = 0; i < 3; i++)
                 GestureDetector(

@@ -36,6 +36,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   http: ^1.2.0
+  crypto: ^3.0.3
   shared_preferences: ^2.2.2
   archive: ^3.6.1
   path_provider: ^2.1.4
