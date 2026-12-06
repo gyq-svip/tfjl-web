@@ -89,11 +89,12 @@
         }
         window._hideLoadingScreen = hide;
         window._loadingHidden = function () { return hidden; };
-        // ① 正常路径：**页面 load 完成**才收起（load = 所有 defer 脚本都已下载并执行完）。
-        //    🔴 2026-09-22 修复"每次更新黑屏很久"：旧逻辑在 DOMContentLoaded（脚本还在下载！）和
-        //       8 秒兜底就把遮罩撤了 → 慢网更新时用户面对的是几十秒纯黑屏、没有任何提示。
-        //    现在遮罩带**真实进度**（已加载 x/N 个文件）一直显示到 load，超过 12 秒出现"网络较慢/重试"提示。
-        window.addEventListener('load', function () { hide('load'); });
+        // 🔴 2026-12-06 修复「加载完变黑屏」：
+        //    app-core.js 的启动是 async window.onload，里面还要 await IndexedDB / 默认项目 / 网络统计，
+        //    才给 #mainContent 加 .visible。旧逻辑在 load 事件（脚本下载完，但 async 初始化未完成）就撤遮罩，
+        //    导致用户看到一片空白直到初始化结束。现在 load 只记状态，真正收起交给下方轮询：
+        //    看到 mainContent.visible 或 passwordOverlay 可见才收；超时 12 秒显示慢网提示+重试。
+        window.addEventListener('load', function () { try { window._pageLoaded = true; } catch (e) {} });
         // ② 实时进度 + 慢网提示 + 硬兜底
         //    🔴 进度用「元素事件计数」（script/link 的 load/error 各 +1）：
         //    不能用 performance.getEntriesByType('resource') —— app-core 启动后会定时 clearResourceTimings() 清空缓冲，
@@ -131,7 +132,15 @@
                 try { var st = document.getElementById('loadingStatusText'); if (st) st.textContent = '正在加载 ' + doneN + '/' + totalN + ' 个文件' + (pct >= 96 ? '，马上好…' : ''); } catch (e) {}
             }
             var el = Date.now() - startedAt;
-            try { if (el > SLOW_MS) { var h = document.getElementById('loadingSlowHint'); if (h) h.style.display = 'block'; } } catch (e) {}
+            try {
+                if (el > SLOW_MS) {
+                    var h = document.getElementById('loadingSlowHint'); if (h) h.style.display = 'block';
+                    if (window._pageLoaded && totalN > 0 && doneN >= totalN) {
+                        var st2 = document.getElementById('loadingStatusText');
+                        if (st2) st2.textContent = '资源已加载，主界面初始化中（首次更新会慢一些），请稍候…';
+                    }
+                }
+            } catch (e) {}
             if (el > HARD_MS) { try { clearInterval(_progTimer); } catch (e) {} hide('120秒兜底'); }
         }, 300);
         // ③ 关键脚本加载失败也提示（script 的 error 不冒泡，必须用捕获阶段监听）
