@@ -368,6 +368,25 @@
             const mf = {}; mf[base] = { content: mcontent };
             await gistPatchRetry(mf, prog, 1);
             bytes += mcontent.length;
+
+            // 🔴 清理云端残留的项目文件：删掉的项目/旧备份不会永远占空间拖慢同步
+            try {
+                const keep = new Set(manifest.projects.map(function (x) { return x.file; }));
+                const gistInfo = await fetch('https://api.github.com/gists/' + SYNC_GIST, { headers: await gistHeaders() });
+                if (gistInfo.ok) {
+                    const gj = await gistInfo.json();
+                    const stale = Object.keys(gj.files || {}).filter(function (n) {
+                        return /^tfjl_priv_[0-9a-f]{24}_p\d+\.json$/.test(n) && n.indexOf(stem) === 0 && !keep.has(n);
+                    });
+                    // 分批删（每批20个，GitHub PATCH 限制），清掉所有本项目前缀的残留
+                    for (var d = 0; d < stale.length; d += 20) {
+                        const del = {};
+                        stale.slice(d, d + 20).forEach(function (n) { del[n] = null; });
+                        await gistPatchRetry(del, prog, 1);
+                    }
+                    if (stale.length) console.log('[TFJL_SYNC] 已清理云端残留项目文件 ' + stale.length + ' 个');
+                }
+            } catch (e) { console.warn('[TFJL_SYNC] 清理残留失败（不影响本次上传）:', e); }
             await metaTouch(base, 'upload', bytes);
             snap.lineups = { projects: projects };
             snap.bytes = bytes;
