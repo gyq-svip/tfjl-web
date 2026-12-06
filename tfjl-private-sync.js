@@ -112,10 +112,15 @@
     function idbAll(dbName, store) {
         return new Promise(function (res) {
             try {
-                const r = indexedDB.open(dbName, 1);
+                // 🔴 不指定版本！TFJLProjectsDB 实际是 v2，写死 1 会 VersionError 直接读不到项目
+                const r = indexedDB.open(dbName);
+                r.onupgradeneeded = function (e) {
+                    try { if (!e.target.result.objectStoreNames.contains(store)) e.target.result.createObjectStore(store); } catch (x) {}
+                };
                 r.onsuccess = function () {
                     const db = r.result;
                     try {
+                        if (!db.objectStoreNames.contains(store)) { res([]); return; }
                         const tx = db.transaction([store], 'readonly');
                         const q = tx.objectStore(store).getAll();
                         q.onsuccess = function () { res(q.result || []); };
@@ -123,7 +128,6 @@
                     } catch (e) { res([]); }
                 };
                 r.onerror = function () { res([]); };
-                r.onupgradeneeded = function () { /* 库不存在，返回空 */ res([]); };
             } catch (e) { res([]); }
         });
     }

@@ -23,6 +23,7 @@ import 'app_gate.dart';
 import 'gate_page.dart';
 import 'dr_system.dart';
 import 'bg_setting.dart';
+import 'private_sync.dart';
 import 'ui_alpha.dart';
 import 'share_import.dart';
 import 'telemetry.dart';
@@ -103,7 +104,7 @@ class _HomePageState extends State<HomePage>
   final ActivityCalc _activityCalc = ActivityCalc(); // 活动配置（云端读+默认兜底）
   Map<String, dynamic>? proj;
   String gistId = '';
-  int sourceMode = 0; // 0本地 1共享
+  int sourceMode = 0; // 0本地 1共享 2云端（个人加密同步）
   String lastLocalName = '';
   Map<String, dynamic>? shareIndex; // {key:{id,n,cat,ts}}
   String shareCat = '';
@@ -208,7 +209,7 @@ class _HomePageState extends State<HomePage>
 
   /// 共享项目改动持久化（共享模式不写本地库）
   Future<void> persistProject() async {
-    if (gistId.isNotEmpty || proj == null) return;
+    if (gistId.isNotEmpty || sourceMode == 2 || proj == null) return;   // 共享/云端只读
     final lib = await ProjectLibrary.load();
     for (final it in lib) {
       if ((it as Map)['name'] == proj!['name']) {
@@ -434,6 +435,7 @@ class _HomePageState extends State<HomePage>
   /// 下拉选择行（本地/共享 → 分类 → 项目）：自动隐藏开启时收进悬浮层，关闭时常驻布局
   Widget _buildSelectorRow() {
     final fromShare = sourceMode == 1;
+    final fromCloud = sourceMode == 2;
     return Row(children: [
       Expanded(
         flex: 3,
@@ -447,6 +449,8 @@ class _HomePageState extends State<HomePage>
                 value: 0, child: Text('📱 本地', style: TextStyle(fontSize: 11))),
             DropdownMenuItem(
                 value: 1, child: Text('☁ 共享', style: TextStyle(fontSize: 11))),
+            const DropdownMenuItem(
+                value: 2, child: Text('🔐 云端', style: TextStyle(fontSize: 11))),
           ],
           onChanged: (v) {
             if (v == sourceMode) return;
@@ -457,13 +461,16 @@ class _HomePageState extends State<HomePage>
                 _loadLocalCurrent();
               }
               if (sourceMode == 1 && shareIndex == null) _loadShareIndex();
+              if (sourceMode == 2) _loadCloudCurrent();
             });
             // 切换本地/共享不收起悬浮层（还要接着选阵容），选完阵容才收
           },
         ),
       ),
       const SizedBox(width: 4),
-      if (!fromShare)
+      if (fromCloud)
+        ..._cloudSelectors(onPicked: _maybeCollapseTopBar)
+      else if (!fromShare)
         ..._localSelectors(onPicked: _maybeCollapseTopBar)
       else
         ..._shareSelectors(onPicked: _maybeCollapseTopBar),
@@ -693,6 +700,88 @@ class _HomePageState extends State<HomePage>
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide.none),
       );
+
+  /// 🔐 云端项目列表（来自个人加密同步：PC/Web 主页本地项目）
+  Future<List<Map<String, dynamic>>> _cloudProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('tfjl_sync_lineups');
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final ps = (j['projects'] as List?) ?? [];
+      return ps.whereType<Map<String, dynamic>>().toList();
+    } catch (_) { return []; }
+  }
+
+  Future<void> _loadCloudCurrent() async {
+    final ps = await _cloudProjects();
+    if (ps.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('还没有云端阵容：请在图库点🔐同步绑定，或先回 PC/Web 上传')));
+      return;
+    }
+    if (mounted) setState(() => proj = Map<String, dynamic>.from(ps.first));
+  }
+
+  List<Widget> _cloudSelectors({VoidCallback? onPicked}) {
+    return [
+      FutureBuilder<List<Map<String, dynamic>>>(
+        future: _cloudProjects(),
+        builder: (c, snap) {
+          final ps = snap.data ?? [];
+          final cats = <String>{};
+          for (final p in ps) {
+            final cc = p['category']?.toString() ?? '';
+            if (cc.isNotEmpty) cats.add(cc);
+          }
+          final curCat = proj?['category']?.toString() ?? '';
+          if (cats.isNotEmpty && !cats.contains(curCat)) cats.add(curCat);
+          final catList = cats.isEmpty ? ['云端'] : cats.toList();
+          final catVal = catList.contains(curCat) ? curCat : catList.first;
+          return Expanded(flex: 4, child: DropdownButtonFormField<String>(
+            value: catVal, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
+            style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
+            items: catList.map((e) => DropdownMenuItem(value: e, child: Text(e,
+                style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: (v) {
+              if (v == null) return;
+              for (final p in ps) {
+                if (p['category']?.toString() == v) { setState(() => proj = Map<String, dynamic>.from(p)); break; }
+              }
+            },
+          ));
+        },
+      ),
+      const SizedBox(width: 4),
+      FutureBuilder<List<Map<String, dynamic>>>(
+        future: _cloudProjects(),
+        builder: (c, snap) {
+          final ps = snap.data ?? [];
+          final curCat = proj?['category']?.toString() ?? '';
+          final items = ps.where((p) => p['category']?.toString() == curCat).toList();
+          final names = items.map((p) => p['name']?.toString() ?? '未命名').toList();
+          final curName = proj?['name']?.toString() ?? '';
+          final val = names.contains(curName) ? curName : (names.isNotEmpty ? names.first : null);
+          return Expanded(flex: 8, child: DropdownButtonFormField<String>(
+            value: val, dropdownColor: const Color(0xFF1E1E36), decoration: _ddDecor(),
+            style: const TextStyle(fontSize: 11, color: Colors.white), isDense: true,
+            items: names.map((e) => DropdownMenuItem(value: e, child: Text(e,
+                style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: (v) {
+              if (v == null) return;
+              for (final p in items) {
+                if (p['name']?.toString() == v) {
+                  setState(() { proj = Map<String, dynamic>.from(p); gistId = ''; });
+                  onPicked?.call();
+                  break;
+                }
+              }
+            },
+          ));
+        },
+      ),
+    ];
+  }
 
   List<Widget> _localSelectors({VoidCallback? onPicked}) {
     return [
@@ -1260,8 +1349,22 @@ class _HomePageState extends State<HomePage>
                       fontWeight: FontWeight.bold,
                       color: Color(0xFFFFD24A))),
               const Spacer(),
+              // 云端模式：一键复制到本地（对齐共享模式；云端只读）
+              if (sourceMode == 2)
+                GestureDetector(
+                  onTap: _copyShareToLocal,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFF4CAF50),
+                        borderRadius: BorderRadius.circular(6)),
+                    child: const Text('📋 复制到本地',
+                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.white)),
+                  ),
+                )
               // 共享模式：一键复制到本地（含记事本/脚本/站位，复制后可自由微调）
-              if (sourceMode == 1)
+              else if (sourceMode == 1)
                 GestureDetector(
                   onTap: _copyShareToLocal,
                   child: Container(
@@ -1407,7 +1510,7 @@ class _HomePageState extends State<HomePage>
               key: ValueKey(
                   'notepad_${sourceMode}_${gistId}_${proj?['name'] ?? ''}'),
               proj: proj!,
-              readOnly: gistId.isNotEmpty,
+              readOnly: gistId.isNotEmpty || sourceMode == 2,
               onChanged: persistProject),
         ),
       // 悬浮脚本生成
