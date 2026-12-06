@@ -71,6 +71,30 @@
         return JSON.parse(dec.decode(out));
     }
 
+    // 供弹窗预览：把会同步的 localStorage key 按用户能听懂的分类列出来
+    function preview() {
+        const CATS = [
+            ['📚 图库绿点/皮肤/融合/笔记/战车/脚本', /^tfjl_lineup_local_v1$|^tfjl_chariot_last$/],
+            ['🎴 卡牌等级/魔化/皮肤/融合设置', /cardLevels|cardMoHua|cardSkins|fusion_|fusion_locked|fusion_skin_split|card_settings_mode|card_wash_extras|customCardSkins|customSkinAttributes|heroSkinSelections|spine_preload_skins/i],
+            ['🗂 主页本地分类/收藏/排序', /tfjl_categories|professionOrder|cardOrder|favoriteCards|favorite_open|customCards/i],
+            ['🛡️ 减伤表与计算器设置', /damageReduction|dr_tables|dr_favCards|specialDamageReduction/i],
+            ['📝 记事本与解析器草稿', /notepad|ParserDraft/i],
+            ['⚙️ 启动项目与个人档案', /startupProject|lastProject|tfjl_profile_/i]
+        ];
+        const rows = []; let total = 0;
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || '';
+            const v = localStorage.getItem(k) || '';
+            if (!k || SKIP_RE.test(k) || SKIP_IMAGE.test(k) || v.length > 300000 || SKIP_IMAGE.test(v.slice(0, 80))) continue;
+            total++;
+            const cat = CATS.find(function (c) { return c[1].test(k); });
+            if (!cat) continue;
+            const row = rows.find(function (r) { return r.name === cat[0]; }) || { name: cat[0], keys: [], size: 0 };
+            row.keys.push(k); row.size += v.length; rows.push(row);
+        }
+        return { total: total, rows: rows };
+    }
+
     function snapshot() {
         const out = {}; let n = 0;
         for (let i = 0; i < localStorage.length; i++) {
@@ -129,6 +153,7 @@
     }
 
     window.TFJL_SYNC = {
+        preview: preview,
         bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
         boundPwd() { try { return localStorage.getItem('TFJL_Sync_Pwd') || ''; } catch (e) { return ''; } },
         async autoPull() {
@@ -183,6 +208,9 @@
             + '<b style="color:#fff;">忘记密码 = 云端数据永久无法解密，任何人（包括我们自己）都救不回来！</b><br>'
             + '请先把密码记在安全的地方（密码管理器/纸质备份），再点上传。'
             + '</div>'
+            + '<details style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 10px;margin-bottom:10px;">'
+            + '<summary style="cursor:pointer;color:#ffd54f;font-size:.78rem;font-weight:700;">📋 查看本次会上传哪些本机设置</summary>'
+            + '<div id="tfjlPrivPreview" style="font-size:.72rem;color:#cfd6e6;line-height:1.7;margin-top:7px;"></div></details>'
             + '<input id="tfjlPrivPwd" type="password" placeholder="设置同步密码（至少6位）" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:.9rem;">'
             + '<div id="tfjlPrivMsg" style="font-size:.78rem;color:#ffb74d;margin:9px 0;min-height:20px;"></div>'
             + '<div style="display:flex;gap:8px;"><button id="tfjlPrivUp" style="flex:1;padding:10px;border:none;border-radius:8px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">上传</button>'
@@ -193,6 +221,13 @@
         box.addEventListener('click', function (e) { if (e.target === box) box.style.display = 'none'; });
         const msg = function (s) { document.getElementById('tfjlPrivMsg').textContent = s; };
         const pwd = function () { return document.getElementById('tfjlPrivPwd').value.trim(); };
+        try {
+            const pv = window.TFJL_SYNC.preview();
+            const pvEl = document.getElementById('tfjlPrivPreview');
+            pvEl.innerHTML = '共 <b style="color:#7cfc9b;">' + pv.total + '</b> 项本机设置会上传。'
+                + pv.rows.map(function (r) { return '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:4px;margin-top:4px;"><b>' + r.name + '</b>（' + r.keys.length + ' 项 · ' + Math.round(r.size / 1024) + ' KB）<br><span style="color:#8a96ac;">' + r.keys.join('、') + '</span></div>'; }).join('')
+                + '<div style="margin-top:7px;color:#ff8a80;">不上传：图片、Gist token、登录状态、缓存、诊断日志、聊天/分享数据。</div>';
+        } catch (e) {}
         try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
         document.getElementById('tfjlPrivUp').onclick = async function () {
             try {
