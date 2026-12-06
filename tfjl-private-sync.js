@@ -251,9 +251,9 @@
         try {
             const pv = window.TFJL_SYNC.preview();
             const pvEl = document.getElementById('tfjlPrivPreview');
-            pvEl.innerHTML = '共 <b style="color:#7cfc9b;">' + pv.total + '</b> 项本机设置会上传（只显示分类，不列明细）。'
-                + pv.rows.map(function (r) { return '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:4px;margin-top:4px;">' + r.name + ' · <b>' + r.count + '</b> 项 · ' + Math.round(r.size / 1024) + ' KB</div>'; }).join('')
-                + '<div style="margin-top:7px;color:#ff8a80;">不上传：图片、token、登录、缓存、诊断、聊天/分享。</div>';
+            pvEl.innerHTML = '<b style="color:#7cfc9b;">共 ' + pv.total + ' 项</b>：'
+                + pv.rows.map(function (r) { return r.name + ' <b>' + r.count + '</b> 项'; }).join(' · ')
+                + '<div style="margin-top:5px;color:#ff8a80;">不上传图片/token/登录/缓存/诊断/聊天数据。</div>';
         } catch (e) {}
         try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
         document.getElementById('tfjlPrivUp').onclick = async function () {
