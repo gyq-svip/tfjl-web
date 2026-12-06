@@ -255,6 +255,80 @@ class PrivateSync {
     }
   }
 
+  // ===== 🔴 DNS式按需加载：索引只存目录，点哪个项目才拉哪个 + 缓存（对齐共享阵容机制） =====
+
+  /// 拉 manifest 索引（缓存优先秒开），返回轻量目录列表 [{i,name,category,file,size}]
+  /// onFresh: 后台拉到新索引后回调（刷新列表）
+  static Future<List<Map<String, dynamic>>> loadIndex(String pwd, {void Function(List<Map<String, dynamic>>)? onFresh}) async {
+    final prefs = await SharedPreferences.getInstance();
+    List<Map<String, dynamic>> cachedList = [];
+    final c = prefs.getString('cloud_index_cache');
+    if (c != null && c.isNotEmpty) {
+      try {
+        final cj = jsonDecode(c) as Map<String, dynamic>;
+        cachedList = ((cj['projects'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+      } catch (_) {}
+    }
+    // 后台拉新（不阻塞）
+    (() async {
+      try {
+        final name = fileNameFor(pwd);
+        final txt = await GistClient.readFileApiFirst(gistId, name);
+        if (txt == null || txt.isEmpty) return;
+        final env = jsonDecode(txt) as Map<String, dynamic>;
+        final m = decrypt(env, pwd);
+        if (m['v'] == 2 && m['projects'] is List) {
+          final list = (m['projects'] as List).whereType<Map<String, dynamic>>().toList();
+          await prefs.setString('cloud_index_cache', jsonEncode({'projects': list, 'ts': DateTime.now().millisecondsSinceEpoch}));
+          onFresh?.call(list);
+        }
+      } catch (e) { debugPrint('[PrivateSync] loadIndex fresh failed: $e'); }
+    })();
+    return cachedList;
+  }
+
+  /// 强制刷新索引（点「刷新」按钮）：忽略缓存直接拉新
+  static Future<List<Map<String, dynamic>>> refreshIndex(String pwd) async {
+    final name = fileNameFor(pwd);
+    final txt = await GistClient.readFileApiFirst(gistId, name);
+    if (txt == null || txt.isEmpty) return [];
+    final env = jsonDecode(txt) as Map<String, dynamic>;
+    final m = decrypt(env, pwd);
+    if (m['v'] != 2 || m['projects'] is! List) return [];
+    final list = (m['projects'] as List).whereType<Map<String, dynamic>>().toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('cloud_index_cache', jsonEncode({'projects': list, 'ts': DateTime.now().millisecondsSinceEpoch}));
+    return list;
+  }
+
+  /// 按文件名拉单个项目完整内容 + 写缓存（对齐 GistClient.readProject）
+  static Future<Map<String, dynamic>?> readProject(String pwd, String file) async {
+    final ptxt = await _rawRead(file, silent: true);
+    if (ptxt == null || ptxt.isEmpty) return null;
+    try {
+      final penv = jsonDecode(ptxt) as Map<String, dynamic>;
+      final pobj = decrypt(penv, pwd);
+      final p = pobj['project'];
+      if (p is Map) {
+        final proj = Map<String, dynamic>.from(p);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('cloud_proj_$file', jsonEncode(proj));
+        return proj;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 读缓存的项目（秒开）
+  static Future<Map<String, dynamic>?> readProjectCached(String file) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final c = prefs.getString('cloud_proj_$file');
+      if (c != null && c.isNotEmpty) return jsonDecode(c) as Map<String, dynamic>;
+    } catch (_) {}
+    return null;
+  }
+
   /// 把云端快照写入本地：缓存 + 设置项 + 主页本地项目（精选不进个人同步）
   static Future<int> apply(Map<String, dynamic> snap) async {
     final p = await SharedPreferences.getInstance();

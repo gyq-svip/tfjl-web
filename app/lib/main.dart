@@ -714,19 +714,53 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _loadCloudCurrent() async {
-    final ps = await _cloudProjects();
-    if (ps.isEmpty) {
+    final pwd = await PrivateSync.boundPwd();
+    if (pwd == null || pwd.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('还没有云端阵容：请在图库点🔐同步绑定，或先回 PC/Web 上传')));
+          content: Text('还没有云端阵容：请在工具点🔐个人同步绑定，或先回 PC/Web 上传')));
       return;
     }
-    if (mounted) setState(() => proj = Map<String, dynamic>.from(ps.first));
+    // 🔴 DNS式：先读索引目录（缓存秒开），后台拉新；再加载第一个项目
+    final idx = await PrivateSync.loadIndex(pwd, onFresh: (list) {
+      if (mounted) setState(() {});   // 新索引到了，刷新下拉
+    });
+    if (idx.isEmpty) {
+      // 还没同步过：尝试完整拉取一次（兼容首次/旧格式）
+      final snap = await PrivateSync.download(pwd);
+      await PrivateSync.apply(snap);
+      final ps = await _cloudProjects();
+      if (ps.isNotEmpty && mounted) setState(() => proj = Map<String, dynamic>.from(ps.first));
+      return;
+    }
+    await _pickCloudProject(idx.first, null);
+  }
+
+  /// 🔐 云端索引目录（轻量：name/category/file，秒开）
+  Future<List<Map<String, dynamic>>> _cloudIndex() async {
+    final pwd = await PrivateSync.boundPwd();
+    if (pwd == null || pwd.isEmpty) return [];
+    return await PrivateSync.loadIndex(pwd);
+  }
+
+  /// 点选云端项目：缓存秒开 → 后台拉新（对齐共享阵容 _loadShareIndex/readProject 模式）
+  Future<void> _pickCloudProject(Map<String, dynamic> item, VoidCallback? onPicked) async {
+    final file = item['file']?.toString() ?? '';
+    if (file.isEmpty) return;
+    final pwd = await PrivateSync.boundPwd();
+    if (pwd == null || pwd.isEmpty) return;
+    onPicked?.call();
+    // ① 缓存秒开
+    final cached = await PrivateSync.readProjectCached(file);
+    if (cached != null && mounted) setState(() { proj = cached; gistId = ''; });
+    // ② 后台拉新覆盖
+    final fresh = await PrivateSync.readProject(pwd, file);
+    if (fresh != null && mounted) setState(() { proj = fresh; gistId = ''; });
   }
 
   List<Widget> _cloudSelectors({VoidCallback? onPicked}) {
     return [
       FutureBuilder<List<Map<String, dynamic>>>(
-        future: _cloudProjects(),
+        future: _cloudIndex(),
         builder: (c, snap) {
           final ps = snap.data ?? [];
           final cats = <String>{};
@@ -745,8 +779,9 @@ class _HomePageState extends State<HomePage>
                 style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis))).toList(),
             onChanged: (v) {
               if (v == null) return;
+              // 切分类：加载该分类第一个项目
               for (final p in ps) {
-                if (p['category']?.toString() == v) { setState(() => proj = Map<String, dynamic>.from(p)); break; }
+                if (p['category']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
               }
             },
           ));
@@ -754,7 +789,7 @@ class _HomePageState extends State<HomePage>
       ),
       const SizedBox(width: 4),
       FutureBuilder<List<Map<String, dynamic>>>(
-        future: _cloudProjects(),
+        future: _cloudIndex(),
         builder: (c, snap) {
           final ps = snap.data ?? [];
           final curCat = proj?['category']?.toString() ?? '';
@@ -770,15 +805,39 @@ class _HomePageState extends State<HomePage>
             onChanged: (v) {
               if (v == null) return;
               for (final p in items) {
-                if (p['name']?.toString() == v) {
-                  setState(() { proj = Map<String, dynamic>.from(p); gistId = ''; });
-                  onPicked?.call();
-                  break;
-                }
+                if (p['name']?.toString() == v) { _pickCloudProject(p, onPicked); break; }
               }
             },
           ));
         },
+      ),
+      // 🔄 刷新索引 + ⬇ 全部拉取（双保险）
+      PopupMenuButton<String>(
+        color: const Color(0xFF1E1E36), padding: EdgeInsets.zero,
+        icon: const Icon(Icons.more_vert, size: 16, color: Color(0xFF4fc3f7)),
+        onSelected: (v) async {
+          final pwd = await PrivateSync.boundPwd();
+          if (pwd == null || pwd.isEmpty) return;
+          if (v == 'refresh') {
+            final list = await PrivateSync.refreshIndex(pwd);
+            if (mounted) setState(() {});
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('云端索引已刷新（${list.length} 个项目）'), duration: const Duration(seconds: 2)));
+          } else if (v == 'all') {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('正在拉取全部云端项目，请稍候…'), duration: Duration(seconds: 2)));
+            final snap = await PrivateSync.download(pwd);
+            await PrivateSync.apply(snap);
+            final list = (snap['lineups']?['projects'] as List?)?.length ?? 0;
+            if (mounted) setState(() {});
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('已拉取全部 $list 个项目到本地'), duration: const Duration(seconds: 2)));
+          }
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'refresh', child: Text('🔄 刷新云端列表（拿最新）', style: TextStyle(fontSize: 12))),
+          PopupMenuItem(value: 'all', child: Text('⬇ 一次拉取全部项目', style: TextStyle(fontSize: 12))),
+        ],
       ),
     ];
   }

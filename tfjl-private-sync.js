@@ -295,7 +295,9 @@
                 const pcontent = JSON.stringify(penc);
                 await gistPut(pname, pcontent, prog, i, total);
                 bytes += pcontent.length;
-                manifest.projects.push({ i: i, file: pname, size: pcontent.length, name: (projects[i] && projects[i].name) || '' });
+                manifest.projects.push({ i: i, file: pname, size: pcontent.length,
+                    name: (projects[i] && projects[i].name) || '',
+                    category: (projects[i] && projects[i].category) || '' });   // 轻量目录：首页秒出列表
                 prog('正在上传 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
             }
             // manifest（小）：设置 + 项目清单，API 一次拿到不截断
