@@ -72,6 +72,15 @@
         box.innerHTML = h;
     }
 
+    // 不依赖 app-core.js 的 adminShowPage（避免改主脚本哈希）：独立显示自己的页面
+    window.privSyncAdminShow = function () {
+        try { if (typeof window.adminHideAllPages === 'function') window.adminHideAllPages(); } catch (e) {}
+        try { const m = document.getElementById('adminMenuSection'); if (m) m.style.display = 'none'; } catch (e) {}
+        const el = document.getElementById('adminPagePrivateSyncManage');
+        if (el) el.style.display = 'block';
+        window.privSyncAdminRefresh();
+    };
+
     window.privSyncAdminRefresh = async function () {
         const st = document.getElementById('privSyncAdminStatus');
         try { st.textContent = '加载中…'; render(await load()); st.textContent = ''; }

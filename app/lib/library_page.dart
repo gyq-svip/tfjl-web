@@ -48,7 +48,8 @@ class _LibraryPageState extends State<LibraryPage> {
     _initLoad();
     _loadFeatCfg();
     GlobalCfg.load().then((_) { if (mounted) setState(() {}); });   // 全局默认（卡/战车/减伤）
-    _autoSync();   // 🔐 已绑定密码 → 打开图库自动拉取 PC/Web 端最新设置
+    // 🔴 2026-12-06：不再打开图库就自动拉 3MB 云端快照（无梯子时很慢）
+    //    个人同步改到「工具」页手动触发：绑定 / 强制刷新
     // 🔴 2026-11-24 图库独立确保皮肤包就绪：卡图依赖 SkinPack，若主启动时没下完这里补一次
     if (!SkinPack.I.ready) {
       SkinPack.I.ensurePack().then((_) { if (mounted) setState(() {}); });
@@ -459,15 +460,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(width: 8),
               const Text('📚 阵容图库', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF4ECDC4))),
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: _showPrivateSync,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                  decoration: BoxDecoration(color: const Color(0xFF24483C), borderRadius: BorderRadius.circular(7)),
-                  child: const Text('🔐 同步', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
-                ),
-              ),
               const Spacer(),
               for (var i = 0; i < 3; i++)
                 GestureDetector(

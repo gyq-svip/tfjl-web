@@ -31571,7 +31571,7 @@ ${maSection}
             localStorage.removeItem(ADMIN_MENU_ORDER_KEY);
             const grid = document.getElementById('adminMenuGrid');
             if (grid) {
-                const def = ['help','news','title','stats','loginStats','cardGroup','analytics','scriptStats','settings','nickManage','passwordManage','privateSyncManage','cacheManage','logStats','wallBackup','wallGist','featureToggles','deepsea','alliance','bossRed','apiMonitor','diag','damageCalc','auction','toolbox','shares','feedback','oldItems'];
+                const def = ['help','news','title','stats','loginStats','cardGroup','analytics','scriptStats','settings','nickManage','passwordManage','cacheManage','logStats','wallBackup','wallGist','featureToggles','deepsea','alliance','bossRed','apiMonitor','diag','damageCalc','auction','toolbox','shares','feedback','oldItems'];
                 const byKey = {};
                 Array.from(grid.querySelectorAll('.admin-menu-item')).forEach(it => byKey[it.dataset.key] = it);
                 def.forEach(k => { if (byKey[k]) grid.appendChild(byKey[k]); });
@@ -31704,9 +31704,6 @@ ${maSection}
             } else if (page === 'inviteManage') {
                 document.getElementById('adminPageInviteManage').style.display = 'block';
                 if (typeof adminLoadInvites === 'function') adminLoadInvites();
-            } else if (page === 'privateSyncManage') {
-                const el = document.getElementById('adminPagePrivateSyncManage');
-                if (el) { el.style.display = 'block'; if (typeof window.privSyncAdminRefresh === 'function') window.privSyncAdminRefresh(); }
             } else if (page === 'cacheManage') {
                 const el = document.getElementById('adminPageCacheManage');
                 if (el) el.style.display = 'block';
