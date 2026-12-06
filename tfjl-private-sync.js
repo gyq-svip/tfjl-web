@@ -221,9 +221,20 @@
     }
     async function gistPut(name, content) {
         const files = {}; files[name] = { content: content };
-        const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: await gistHeaders(), body: JSON.stringify({ files: files }) });
-        if (!r.ok) throw new Error('上传云端失败 HTTP ' + r.status);
-        return true;
+        const headers = await gistHeaders();
+        // 🔴 403 多为 GitHub 限流（rate limit），等待后重试；不是文件大小问题（1MB只是API读取返回上限）
+        for (var attempt = 0; attempt < 3; attempt++) {
+            const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: headers, body: JSON.stringify({ files: files }) });
+            if (r.ok) return true;
+            if (r.status === 403 && attempt < 2) {
+                await new Promise(function (res) { setTimeout(res, 3000 * (attempt + 1)); });
+                continue;
+            }
+            let detail = '';
+            try { const j = await r.json(); detail = j.message || ''; } catch (e) {}
+            throw new Error('上传云端失败 HTTP ' + r.status + (detail ? '：' + detail : ''));
+        }
+        return false;
     }
     async function gistPatch(files) {
         const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: await gistHeaders(), body: JSON.stringify({ files: files }) });

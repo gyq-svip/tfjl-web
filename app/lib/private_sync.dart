@@ -146,16 +146,23 @@ class PrivateSync {
 
   /// 更新明文活跃索引：只记哈希文件名 + 时间，不记密码/昵称
   /// raw 直链读取单文件（绝不走 API：API 会返回整个 gist 含 3MB 文件，国内常被截断）
-  static Future<String?> _rawRead(String name) async {
-    for (final u in [
+  static Future<String?> _rawRead(String name, {void Function(String)? onProgress}) async {
+    // 🔴 2026-12-07：raw 拉 1.15MB 实测约 30 秒（~38KB/s），原 25 秒超时太短 → 手机报"raw都失败"
+    final urls = [
       'https://gist.githubusercontent.com/gyq-svip/$gistId/raw/$name',
       'https://gist.githubusercontent.com/raw/$gistId/$name',
-    ]) {
+      'https://raw.githubusercontent.com/raw/$gistId/$name',
+    ];
+    for (var i = 0; i < urls.length; i++) {
       try {
-        final r = await http.get(Uri.parse('$u?x=${DateTime.now().millisecondsSinceEpoch}'),
-            headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 25));
+        onProgress?.call('连接云端直链 ${i + 1}/${urls.length}（国内较慢，请耐心）…');
+        final r = await http.get(Uri.parse('${urls[i]}?x=${DateTime.now().millisecondsSinceEpoch}'),
+            headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 120));
+        onProgress?.call('已收到 ${(r.bodyBytes.length / 1024).toStringAsFixed(0)} KB，校验中…');
         if (r.statusCode == 200 && r.body.isNotEmpty) return r.body;
-      } catch (_) {}
+      } catch (e) {
+        onProgress?.call('直链 ${i + 1} 失败：${e.toString().contains('Timeout') ? '超时' : '连接错误'}，换下一个…');
+      }
     }
     return null;
   }
@@ -187,14 +194,11 @@ class PrivateSync {
   static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
     onProgress?.call('① 正在连接云端（raw 直链，不走 API）…');
-    // 🔴 只用 raw 直链：GitHub API 返回整个 gist（含 3MB 文件），国内经常被截断
-    var txt = await _rawRead(name);
-    if (txt == null || txt.isEmpty) {
-      // 兜底：GistClient.readFile 也是 raw 优先，失败才 API（小概率）
-      onProgress?.call('① raw 直链未响应，尝试备用地址…');
-      txt = await GistClient.readFile(gistId, name);
-    }
-    if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据（raw 直链都失败）');
+    // 🔴 与阵容图库走完全同一条老路：readFileApiFirst（API+token → raw 兜底）
+    //    图库精选/活动在手机上一直能正常拉，这条链路是验证过的，不再自己另写一套。
+    onProgress?.call('正在从云端读取（与图库相同链路）…');
+    var txt = await GistClient.readFileApiFirst(gistId, name);
+    if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
     onProgress?.call('② 已下载 ${(txt.length / 1024 / 1024).toStringAsFixed(1)}MB，正在校验完整性…');
     final trimmed = txt.trimRight();
     if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
@@ -261,7 +265,7 @@ class PrivateSync {
           setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（3MB 文件约需 10~60 秒）…' : '⏳ 正在绑定并从云端拉取…'; });
           try {
             final snap = await download(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
-                .timeout(const Duration(seconds: 180));
+                .timeout(const Duration(seconds: 360));
             await bind(p);
             final n = await apply(snap);
             final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;

@@ -683,7 +683,7 @@ class GistClient {
             .get(Uri.parse('https://api.github.com/gists/$gistId'), headers: {
           ..._headers(),
           'Authorization': 'token $tok'
-        }).timeout(const Duration(seconds: 10));
+        }).timeout(const Duration(seconds: 45));   // 🔴 2026-12-07：大Gist实测~20s，10s太短会误判失败
         if (r.statusCode == 200) {
           final g = jsonDecode(r.body) as Map<String, dynamic>;
           final files = g['files'] as Map<String, dynamic>?;
