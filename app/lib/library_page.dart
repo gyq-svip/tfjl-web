@@ -98,12 +98,9 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  /// ☁️ 显示同步过来的阵容本体：主页项目 + 精选本地阵容（卡片名 + 笔记）
+  /// ☁️ 显示同步过来的主页本地项目（卡片名 + 笔记）；精选是云端共享，不在这里
   void _showCloudLineups(Map<String, dynamic> lineups) {
     final projects = (lineups['projects'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final feat = (lineups['featuredLocal'] as Map?) ?? {};
-    final featItems = (feat['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final featProjs = (feat['projs'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -115,24 +112,13 @@ class _LibraryPageState extends State<LibraryPage> {
             Padding(padding: const EdgeInsets.all(12), child: Row(children: [
               const Text('☁️ 我的阵容', style: TextStyle(color: Color(0xFFFFD54F), fontSize: 14, fontWeight: FontWeight.bold)),
               const Spacer(),
-              Text('主页 ${projects.length} · 精选本地 ${featItems.length}', style: const TextStyle(color: Color(0xFF8A96AC), fontSize: 10.5)),
+              Text('主页本地项目 ${projects.length} 个', style: const TextStyle(color: Color(0xFF8A96AC), fontSize: 10.5)),
             ])),
             Expanded(child: ListView(children: [
               const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 child: Text('🏠 主页项目', style: TextStyle(color: Color(0xFF4ECDC4), fontSize: 12, fontWeight: FontWeight.bold))),
               if (projects.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('（无）', style: TextStyle(color: Color(0xFF8A96AC), fontSize: 11))),
               for (final p in projects) _lineupCard(p),
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Text('⭐ 精选本地阵容', style: TextStyle(color: Color(0xFFFFD54F), fontSize: 12, fontWeight: FontWeight.bold))),
-              if (featItems.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('（无）', style: TextStyle(color: Color(0xFF8A96AC), fontSize: 11))),
-              for (var i = 0; i < featItems.length; i++)
-                _lineupCard(<String, dynamic>{
-                  'name': featItems[i]['name'] ?? '未命名',
-                  'category': featItems[i]['category'] ?? '精选本地',
-                  'myHandCards': i < featProjs.length ? featProjs[i]['myHandCards'] : null,
-                  'teammateHandCards': i < featProjs.length ? featProjs[i]['teammateHandCards'] : null,
-                  'notepad': i < featProjs.length ? featProjs[i]['notepad'] : null,
-                }),
             ])),
           ]),
         ),

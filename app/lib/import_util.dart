@@ -75,7 +75,7 @@ class ImportUtil {
 
   /// JSON 内容导入：支持全量备份 {projects:[...]}、单项目 {project:{...}}、直接项目对象。
   /// 与 PC 备份格式互通，同名自动加 _副本N。
-  static Future<ImportResult> fromJsonText(String jsonStr, {String defaultCategory = '导入'}) async {
+  static Future<ImportResult> fromJsonText(String jsonStr, {String defaultCategory = '导入', void Function(int done, int total)? onProgress}) async {
     try {
       final obj = jsonDecode(jsonStr);
       List<dynamic>? rows;
@@ -89,7 +89,9 @@ class ImportUtil {
       var added = 0, skipped = 0;
       final cats = <String>{};
 
-      for (final row in rows) {
+      for (var ri = 0; ri < rows.length; ri++) {
+        final row = rows[ri];
+        onProgress?.call(ri, rows.length);
         if (row is! Map) continue;
         var name = (row['name'] ?? '导入阵容').toString();
         if (existing.contains(name)) { skipped++; continue; }
@@ -104,6 +106,7 @@ class ImportUtil {
         existing.add(name);
         added++;
       }
+      onProgress?.call(rows.length, rows.length);
       // 备份里带的减伤表一起恢复
       if (obj is Map && obj['localStorage'] is Map) {
         final ls = obj['localStorage'] as Map;

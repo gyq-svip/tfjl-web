@@ -217,7 +217,7 @@ class PrivateSync {
     }
   }
 
-  /// 把云端快照写入本地：缓存 + 设置项 + 阵容本体（主页项目/精选本地）
+  /// 把云端快照写入本地：缓存 + 设置项 + 主页本地项目（精选不进个人同步）
   static Future<int> apply(Map<String, dynamic> snap) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(cacheKey, jsonEncode(snap));

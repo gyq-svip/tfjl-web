@@ -108,7 +108,8 @@
         return { total: total, rows: Object.keys(map).map(function (k) { return map[k]; }) };
     }
 
-    // IndexedDB：主页项目（TFJLProjectsDB）+ 精选本地阵容（tfjl_feat）
+    // IndexedDB：只同步主页项目（TFJLProjectsDB）
+    // 🔴 2026-12-06 用户明确：精选阵容是管理员云端共享的，不进个人同步
     function idbAll(dbName, store) {
         return new Promise(function (res) {
             try {
@@ -145,18 +146,26 @@
         return obj;
     }
     async function lineupSnapshot() {
-        const out = { projects: [], featuredLocal: [] };
+        const out = { projects: [] };
         try {
             const ps = await idbAll('TFJLProjectsDB', 'projects');
             out.projects = ps.map(stripImages);
         } catch (e) {}
-        try {
-            const r = await idbAll('tfjl_feat', 'kv');
-            const loc = (Array.isArray(r) ? r : []).filter(function (x) { return x && x.key === 'local' && x.value; })[0];
-            const v = loc ? loc.value : null;
-            if (v && Array.isArray(v.items)) out.featuredLocal = stripImages(v);
-        } catch (e) {}
         return out;
+    }
+
+    // 主页本地项目按分类统计（精选不进个人同步）
+    async function projectCategories() {
+        const m = {};
+        try {
+            const ps = await idbAll('TFJLProjectsDB', 'projects');
+            ps.forEach(function (p) {
+                if (!p || typeof p !== 'object') return;
+                const c = (p.category || '未分类').toString();
+                m[c] = (m[c] || 0) + 1;
+            });
+        } catch (e) {}
+        return m;
     }
 
     function snapshot() {
@@ -224,6 +233,7 @@
 
     window.TFJL_SYNC = {
         preview: preview,
+        previewProjects: projectCategories,
         checkPwd: checkPwd,
         bind(pwd) { try { localStorage.setItem('TFJL_Sync_Pwd', pwd); return true; } catch (e) { return false; } },
         boundPwd() { try { return localStorage.getItem('TFJL_Sync_Pwd') || ''; } catch (e) { return ''; } },
@@ -235,7 +245,7 @@
         async upload(pwd, opts) {
             const chk = checkPwd(pwd); if (!chk.ok) throw new Error(chk.msg);
             const snap = snapshot();
-            snap.lineups = await lineupSnapshot();   // 🔴 阵容本体：主页项目 + 精选本地阵容
+            snap.lineups = await lineupSnapshot();   // 🔴 只同步主页项目（精选是云端共享，不进个人同步）
             if ((opts && opts.images) && window.__tfjlChariot) snap.chariot = window.__tfjlChariot;
             const env = await encrypt(snap, pwd);
             const name = await fileName(pwd);
@@ -326,20 +336,29 @@
                 + pv.rows.map(function (r) { return r.name + ' <b>' + r.count + '</b> 项'; }).join(' · ')
                 + '<div style="margin-top:5px;color:#ff8a80;">不上传图片/token/登录/缓存/诊断/聊天数据。</div>';
         } catch (e) {}
+        // 异步补上「主页项目各分类数量」；只读本机 IndexedDB，不联网
+        window.TFJL_SYNC.previewProjects().then(function (m) {
+            try {
+                const el = document.getElementById('tfjlPrivPreview');
+                if (!el) return;
+                const keys = Object.keys(m).sort();
+                el.innerHTML += '<div style="margin-top:6px;border-top:1px solid rgba(255,255,255,.1);padding-top:5px;color:#ffd54f;">📁 主页本地项目：'
+                    + (keys.length ? keys.map(function (k) { return k + ' <b>' + m[k] + '</b>'; }).join(' · ') : '（无）')
+                    + '</div>';
+            } catch (e) {}
+        }).catch(function () {});
         try { document.getElementById('tfjlPrivPwd').value = window.TFJL_SYNC.boundPwd(); } catch (e) {}
         document.getElementById('tfjlPrivUp').onclick = async function () {
             const chk = window.TFJL_SYNC.checkPwd(pwd());
             if (!chk.ok) { msg('❌ ' + chk.msg); return; }
             setBusy(true, '⏳ 读取中…');
-            msg('⏳ 正在读取本机设置 + 主页项目/精选阵容并加密，请稍候（约 5~30 秒）…');
+            msg('⏳ 正在读取本机设置 + 主页本地项目并加密，请稍候（约 5~30 秒）…');
             try {
                 const t0 = Date.now();
                 const s = await window.TFJL_SYNC.upload(pwd());
                 setBusy(false);
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
-                const nFeat = (s.lineups && s.lineups.featuredLocal && s.lineups.featuredLocal.items)
-                    ? s.lineups.featuredLocal.items.length : 0;
-                msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 精选本地阵容 ' + nFeat + ' 个 · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
+                msg('✅ 上传完成：' + s.keys + ' 项设置 · 主页项目 ' + nPro + ' 个 · 耗时 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。<br>精选阵容是云端共享，不进个人同步。<br>⚠️ 请 15 分钟内在手机端绑定，否则会被当死数据清理。');
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
         document.getElementById('tfjlPrivDown').onclick = async function () {
