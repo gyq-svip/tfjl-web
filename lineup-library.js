@@ -319,7 +319,6 @@
             + (isSail || state.tab === 'act' ? '<input id="llSearch" value="' + _esc(state.q) + '" oninput="_llSearch(this.value)" placeholder="🔍 空格分隔多个英雄" title="多个英雄用空格/逗号分隔（同时含才显示）：如 电法 炎魔 悟空" style="flex:0 0 170px;width:170px;min-width:0;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.3);color:#fff;font-size:0.8rem;">' : '')
             // 🔴 2026-10-09 阵容图库新增「模拟器」入口：脚本推演（导入主副卡脚本，按波束显示卡槽变化）
             + '<button onclick="_llOpenScriptSim()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(255,107,107,0.6);background:rgba(255,107,107,0.18);color:#ff6b6b;cursor:pointer;font-size:0.8rem;font-weight:700;">🎮 模拟器</button>'
-            + '<button onclick="tfjlOpenPrivateSync()" title="全量设置加密上传/下载，手机端同密码读取" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(124,252,155,0.6);background:rgba(124,252,155,0.13);color:#7cfc9b;cursor:pointer;font-size:0.8rem;font-weight:700;">🔐 个人同步</button>'
             + '</div>'
             + '</div>'
             + '<div style="color:rgba(255,255,255,0.45);font-size:0.7rem;margin-top:4px;">左卡组右笔记 · <b style="color:#4caf50;">左键点卡=上阵↔不上阵</b>（右上角绿点=已上阵，<b>主战最多 6 张 + 工程卡最多 1 张</b>；精灵球不能上阵）；<b style="color:#ce93d8;">右键/点等级角标=设置</b> · 🚂点战车=设主副车/等级/融合 · <b style="color:#ff8a80;">🛡️减伤只算绿点卡+战车</b>（每组可下拉选减伤表，drsum 显示套用哪张；悬浮看明细） · 活动脚本改在底部「📦 7 天脚本包」一次性导入 ·（个人设置只存本机）· 拖标题栏移动窗口，右下角拉伸大小</div>';
