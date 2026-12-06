@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data_store.dart';
@@ -164,9 +165,15 @@ class PrivateSync {
   /// 拉取云端快照（不落盘）
   static Future<Map<String, dynamic>> download(String pwd) async {
     final name = fileNameFor(pwd);
-    final txt = await GistClient.readFileApiFirst(gistId, name) ??
-        await GistClient.readFile(gistId, name);
+    // 3MB 加密文件必须走 raw 直链优先：API 的 content 字段会被 GitHub 截断
+    // GistClient.readFile 内部先 raw（无速率限制）、失败才 API+raw_url 兜底
+    var txt = await GistClient.readFile(gistId, name);
+    txt ??= await GistClient.readFileApiFirst(gistId, name);
     if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据');
+    final trimmed = txt.trimRight();
+    if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
+      throw const FormatException('云端数据读取不完整（被截断），请重试强制刷新');
+    }
     final env = jsonDecode(txt) as Map<String, dynamic>;
     final snap = decrypt(env, pwd);
     if (snap['v'] != 1 || snap['data'] is! Map) throw const FormatException('云端数据格式不正确');
@@ -180,14 +187,99 @@ class PrivateSync {
     if (pwd == null || pwd.isEmpty) return null;
     try {
       final snap = await download(pwd);
-      final p = await SharedPreferences.getInstance();
-      await p.setString(cacheKey, jsonEncode(snap));
-      await p.setInt(atKey, DateTime.now().millisecondsSinceEpoch);
+      await apply(snap);
       return snap;
     } catch (e) {
       debugPrint('[PrivateSync] autoPull failed: $e');
       return null;
     }
+  }
+
+  /// 把云端快照写入本地：缓存 + 设置项 + 阵容本体（主页项目/精选本地）
+  static Future<int> apply(Map<String, dynamic> snap) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(cacheKey, jsonEncode(snap));
+    await p.setInt(atKey, DateTime.now().millisecondsSinceEpoch);
+    var n = 0;
+    final data = (snap['data'] as Map?) ?? {};
+    data.forEach((k, v) {
+      final key = k.toString();
+      if (key.contains('token') || key.startsWith('_')) return;
+      final val = v.toString();
+      if (val.startsWith('data:image') || val.length > 300000) return;
+      p.setString(key, val);
+      n++;
+    });
+    final lineups = snap['lineups'];
+    if (lineups != null) await p.setString('tfjl_sync_lineups', jsonEncode(lineups));
+    return n;
+  }
+
+  /// 工具页用的完整同步弹窗：绑定 / 强制刷新 / 查看缓存 / 解绑
+  static void showToolDialog(BuildContext context, {VoidCallback? onApplied}) {
+    final ctrl = TextEditingController();
+    String msg = '';
+    bool busy = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx2, setD) {
+        if (ctrl.text.isEmpty) {
+          boundPwd().then((b) { if (b != null && b.isNotEmpty) ctrl.text = b; });
+        }
+        Future<void> sync({required bool force}) async {
+          final p = ctrl.text.trim();
+          final err = checkPwd(p);
+          if (err != null) { setD(() => msg = '❌ $err'); return; }
+          setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（3MB 文件约需 10~60 秒）…' : '⏳ 正在绑定并从云端拉取…'; });
+          try {
+            final snap = await download(p).timeout(const Duration(seconds: 120));
+            await bind(p);
+            final n = await apply(snap);
+            final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;
+            setD(() { busy = false; msg = '✅ 同步成功：$n 项设置 · 主页项目 $projects 个。\n回主页 → 来源选「🔐云端」查看。'; });
+            onApplied?.call();
+          } catch (e) {
+            setD(() { busy = false; msg = '❌ ${e.toString().replaceAll('Exception: ', '')}\n检查网络 / 密码是否与 PC 一致'; });
+          }
+        }
+        return AlertDialog(
+          backgroundColor: const Color(0xFF161A2C),
+          title: const Text('🔐 个人加密同步', style: TextStyle(fontSize: 15, color: Color(0xFF7CFC9B))),
+          content: SizedBox(width: 380, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: double.infinity, padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0x33FF5252), borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFFF5252), width: 2)),
+              child: const Text('🚨 密码即唯一钥匙 · 端到端加密 · 无法找回\n忘记密码 = 云端数据永久无法解密，任何人（包括我们自己）都救不回来！\n请务必先记在安全的地方。',
+                style: TextStyle(fontSize: 11, color: Color(0xFFFFD6D6), height: 1.6))),
+            const SizedBox(height: 10),
+            TextField(controller: ctrl, obscureText: true, style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: const InputDecoration(hintText: '同步密码（至少8位，字母+数字）', hintStyle: TextStyle(color: Colors.white30), border: OutlineInputBorder())),
+            if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(msg, style: const TextStyle(fontSize: 11, color: Color(0xFFFFB74D)))),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2BB3A3)),
+                onPressed: busy ? null : () => sync(force: false),
+                child: const Text('绑定并同步', style: TextStyle(fontSize: 11)))),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton(
+                onPressed: busy ? null : () => sync(force: true),
+                child: const Text('🔄 强制刷新云端', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7))))),
+            ]),
+            Row(children: [
+              TextButton(onPressed: () async {
+                final snap = await cached();
+                if (snap == null) { setD(() => msg = '暂无缓存，请先绑定并同步'); return; }
+                final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;
+                setD(() => msg = '本地缓存：${((snap['data'] as Map?) ?? {}).length} 项设置 · 主页项目 $projects 个');
+              }, child: const Text('查看缓存', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
+              TextButton(onPressed: () async { await unbind(); setD(() => msg = '已解绑'); onApplied?.call(); },
+                child: const Text('解绑', style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
+            ]),
+          ]))),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭'))],
+        );
+      }),
+    );
   }
 
   /// 本地缓存（离线也能看）

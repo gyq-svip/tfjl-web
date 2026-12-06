@@ -1634,6 +1634,12 @@ class _HomePageState extends State<HomePage>
                   accent: const Color(0xFF4CAF50)),
               tool('🌐', '网络自检', '共享打不开？测一下是哪个环节不通', _showNetCheck,
                   accent: const Color(0xFF67D2F5)),
+              tool('🔐', '个人同步', 'PC/Web 主页阵容 → 手机「🔐云端」；绑定一次，可强制刷新',
+                  () => PrivateSync.showToolDialog(context, onApplied: () {
+                        if (mounted) setState(() {});
+                        _loadCloudCurrent();
+                      }),
+                  accent: const Color(0xFF7CFC9B)),
               tool('🛡', '减伤表管理', '洗炼减伤 / 小野酋长宝库特殊技能（我的·队友）', () {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const DrManagePage()));
