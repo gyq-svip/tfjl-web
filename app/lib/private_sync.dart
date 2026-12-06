@@ -7,6 +7,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -138,10 +139,24 @@ class PrivateSync {
   }
 
   /// 更新明文活跃索引：只记哈希文件名 + 时间，不记密码/昵称
+  /// raw 直链读取单文件（绝不走 API：API 会返回整个 gist 含 3MB 文件，国内常被截断）
+  static Future<String?> _rawRead(String name) async {
+    for (final u in [
+      'https://gist.githubusercontent.com/gyq-svip/$gistId/raw/$name',
+      'https://gist.githubusercontent.com/raw/$gistId/$name',
+    ]) {
+      try {
+        final r = await http.get(Uri.parse('$u?x=${DateTime.now().millisecondsSinceEpoch}'),
+            headers: {'User-Agent': 'TFJL-App'}).timeout(const Duration(seconds: 25));
+        if (r.statusCode == 200 && r.body.isNotEmpty) return r.body;
+      } catch (_) {}
+    }
+    return null;
+  }
+
   static Future<void> _touch(String name, String action, [int size = 0]) async {
     try {
-      final raw = await GistClient.readFileApiFirst(gistId, metaFile) ??
-          await GistClient.readFile(gistId, metaFile);
+      final raw = await _rawRead(metaFile);
       Map<String, dynamic> meta;
       if (raw == null || raw.isEmpty) {
         meta = {'v': 1, 'items': <String, dynamic>{}};
@@ -163,20 +178,27 @@ class PrivateSync {
   }
 
   /// 拉取云端快照（不落盘）
-  static Future<Map<String, dynamic>> download(String pwd) async {
+  static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
-    // 3MB 加密文件必须走 raw 直链优先：API 的 content 字段会被 GitHub 截断
-    // GistClient.readFile 内部先 raw（无速率限制）、失败才 API+raw_url 兜底
-    var txt = await GistClient.readFile(gistId, name);
-    txt ??= await GistClient.readFileApiFirst(gistId, name);
-    if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据');
+    onProgress?.call('① 正在连接云端（raw 直链，不走 API）…');
+    // 🔴 只用 raw 直链：GitHub API 返回整个 gist（含 3MB 文件），国内经常被截断
+    var txt = await _rawRead(name);
+    if (txt == null || txt.isEmpty) {
+      // 兜底：GistClient.readFile 也是 raw 优先，失败才 API（小概率）
+      onProgress?.call('① raw 直链未响应，尝试备用地址…');
+      txt = await GistClient.readFile(gistId, name);
+    }
+    if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据（raw 直链都失败）');
+    onProgress?.call('② 已下载 ${(txt.length / 1024 / 1024).toStringAsFixed(1)}MB，正在校验完整性…');
     final trimmed = txt.trimRight();
     if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
       throw const FormatException('云端数据读取不完整（被截断），请重试强制刷新');
     }
+    onProgress?.call('③ 正在用密码解密（约 2~5 秒）…');
     final env = jsonDecode(txt) as Map<String, dynamic>;
     final snap = decrypt(env, pwd);
     if (snap['v'] != 1 || snap['data'] is! Map) throw const FormatException('云端数据格式不正确');
+    onProgress?.call('④ 正在写入本地缓存和主页项目…');
     await _touch(name, 'pull', txt.length);
     return snap;
   }
@@ -232,7 +254,8 @@ class PrivateSync {
           if (err != null) { setD(() => msg = '❌ $err'); return; }
           setD(() { busy = true; msg = force ? '⏳ 强制刷新云端中（3MB 文件约需 10~60 秒）…' : '⏳ 正在绑定并从云端拉取…'; });
           try {
-            final snap = await download(p).timeout(const Duration(seconds: 120));
+            final snap = await download(p, onProgress: (s) { setD(() => msg = '⏳ $s'); })
+                .timeout(const Duration(seconds: 180));
             await bind(p);
             final n = await apply(snap);
             final projects = (((snap['lineups'] as Map?)?['projects'] as List?) ?? []).length;
@@ -254,6 +277,7 @@ class PrivateSync {
             const SizedBox(height: 10),
             TextField(controller: ctrl, obscureText: true, style: const TextStyle(color: Colors.white, fontSize: 13),
               decoration: const InputDecoration(hintText: '同步密码（至少8位，字母+数字）', hintStyle: TextStyle(color: Colors.white30), border: OutlineInputBorder())),
+            if (busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 3)),
             if (msg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(msg, style: const TextStyle(fontSize: 11, color: Color(0xFFFFB74D)))),
             const SizedBox(height: 10),
             Row(children: [

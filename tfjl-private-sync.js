@@ -177,13 +177,18 @@
         return { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok, 'Content-Type': 'application/json' };
     }
     async function gistGet(name) {
-        const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { headers: await gistHeaders(), cache: 'no-store' });
-        if (!r.ok) throw new Error('读取云端失败 HTTP ' + r.status);
-        const d = await r.json(); const f = d.files && d.files[name];
-        if (!f) return null;
-        let txt = f.content || '';
-        if (f.truncated) txt = await fetch(f.raw_url, { cache: 'no-store' }).then(function (x) { return x.text(); });
-        return txt;
+        // 🔴 只读 raw 直链：GitHub API 会返回整个 gist（含 3MB 加密文件），国内常被截断到一半
+        const urls = [
+            'https://gist.githubusercontent.com/gyq-svip/' + SYNC_GIST + '/raw/' + name,
+            'https://gist.githubusercontent.com/raw/' + SYNC_GIST + '/' + name
+        ];
+        for (var i = 0; i < urls.length; i++) {
+            try {
+                const r = await fetch(urls[i] + '?x=' + Date.now(), { cache: 'no-store', headers: { 'User-Agent': 'TFJL-Sync' } });
+                if (r.ok) { const t = await r.text(); if (t && t.length) return t; }
+            } catch (e) {}
+        }
+        return null;
     }
     async function gistPut(name, content) {
         const files = {}; files[name] = { content: content };
@@ -194,7 +199,8 @@
     async function gistPatch(files) {
         const r = await fetch('https://api.github.com/gists/' + SYNC_GIST, { method: 'PATCH', headers: await gistHeaders(), body: JSON.stringify({ files: files }) });
         if (!r.ok) throw new Error('写入云端索引失败 HTTP ' + r.status);
-        return await r.json();
+        // 不解析响应体：PATCH 返回整个 gist（含 3MB 文件），国内常被截断
+        return true;
     }
     async function metaLoad() {
         try {

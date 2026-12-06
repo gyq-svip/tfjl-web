@@ -24,28 +24,29 @@
     function fmt(ms) { return ms ? new Date(ms).toLocaleString('zh-CN') : '—'; }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 
+    async function rawMeta() {
+        // 🔴 只读 raw：API 会返回整个 gist（含 3MB 文件），国内常被截断
+        for (const u of [
+            'https://gist.githubusercontent.com/gyq-svip/' + GID + '/raw/' + META,
+            'https://gist.githubusercontent.com/raw/' + GID + '/' + META
+        ]) {
+            try { const r = await fetch(u + '?x=' + Date.now(), { cache: 'no-store' }); if (r.ok) return await r.text(); } catch (e) {}
+        }
+        return '';
+    }
     async function load() {
-        const g = await api('/gists/' + GID);
-        const meta = await api('/gists/' + GID);
         let mi = {};
-        try {
-            const f = meta.files && meta.files[META];
-            if (f) {
-                let c = f.content || '';
-                if (f.truncated && f.raw_url) c = await fetch(f.raw_url).then(function (x) { return x.text(); });
-                mi = (JSON.parse(c).items) || {};
-            }
-        } catch (e) {}
+        try { mi = (JSON.parse(await rawMeta()).items) || {}; } catch (e) {}
         const files = [];
-        Object.keys(g.files || {}).forEach(function (name) {
+        Object.keys(mi).forEach(function (name) {
             if (name.indexOf(PRE) !== 0) return;
-            const f = g.files[name], m = mi[name] || {};
+            const m = mi[name] || {};
             const last = Math.max(m.lastSeen || 0, m.lastPull || 0, m.lastUpload || 0);
             const d = days(last);
             const ageMs = last ? Date.now() - last : null;
             const staleUnbound = !m.bound && ageMs != null && ageMs >= STALE_UNBOUND_MS;
             const staleInactive = d != null && d >= STALE_INACTIVE_DAYS;
-            files.push({ name: name, size: m.size || f.size || 0, first: m.first || 0, last: last, bound: !!m.bound,
+            files.push({ name: name, size: m.size || 0, first: m.first || 0, last: last, bound: !!m.bound,
                 days: d, stale: staleUnbound || staleInactive, reason: staleInactive ? '长期无活动 ' + STALE_INACTIVE_DAYS + '天' : (staleUnbound ? '上传后 15 分钟未绑定' : '') });
         });
         files.sort(function (a, b) { return a.last - b.last; });
@@ -93,14 +94,9 @@
         try {
             const files = {}; files[name] = null;
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
-            const meta = await api('/gists/' + GID);
             let mi = {};
-            const f = meta.files && meta.files[META];
-            if (f) {
-                let c = f.content || '';
-                if (f.truncated && f.raw_url) c = await fetch(f.raw_url).then(function (x) { return x.text(); });
-                mi = JSON.parse(c);
-            }
+            try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
+            mi.items = mi.items || {};
             if (mi.items && mi.items[name]) delete mi.items[name];
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
@@ -117,14 +113,9 @@
             if (!list.length) { st.textContent = '没有未绑定的数据'; return; }
             const files = {}; list.forEach(function (f) { files[f.name] = null; });
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
-            const meta = await api('/gists/' + GID);
             let mi = {};
-            const f = meta.files && meta.files[META];
-            if (f) {
-                let c = f.content || '';
-                if (f.truncated && f.raw_url) c = await fetch(f.raw_url).then(function (x) { return x.text(); });
-                mi = JSON.parse(c);
-            }
+            try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
+            mi.items = mi.items || {};
             list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
@@ -141,14 +132,9 @@
             if (!list.length) { st.textContent = '没有需要清理的数据'; return; }
             const files = {}; list.forEach(function (f) { files[f.name] = null; });
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) });
-            const meta = await api('/gists/' + GID);
             let mi = {};
-            const f = meta.files && meta.files[META];
-            if (f) {
-                let c = f.content || '';
-                if (f.truncated && f.raw_url) c = await fetch(f.raw_url).then(function (x) { return x.text(); });
-                mi = JSON.parse(c);
-            }
+            try { mi = JSON.parse(await rawMeta()); } catch (e) { mi = { v: 1, items: {} }; }
+            mi.items = mi.items || {};
             list.forEach(function (x) { if (mi.items) delete mi.items[x.name]; });
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
             await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) });
