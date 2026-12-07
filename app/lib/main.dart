@@ -819,7 +819,18 @@ class _HomePageState extends State<HomePage>
       final wantName = item['name']?.toString() ?? '';
       if (wantName.isNotEmpty) cached = await PrivateSync.readProjectCachedByName(wantName);
     }
-    if (cached != null && mounted) setState(() { proj = cached; gistId = ''; });
+    // 🔴 2026-12-08 修复「选云端分类跳错」：项目内容里的category可能是旧值，
+    //    用目录item的category/name强制覆盖，保证下拉选哪个就停在哪个。
+    Map<String, dynamic>? _alignDir(Map<String, dynamic>? p) {
+      if (p == null) return null;
+      final out = Map<String, dynamic>.from(p);
+      final dirCat = item['category']?.toString() ?? '';
+      final dirName = item['name']?.toString() ?? '';
+      if (dirCat.isNotEmpty) out['category'] = dirCat;
+      if (dirName.isNotEmpty) out['name'] = dirName;
+      return out;
+    }
+    if (cached != null && mounted) setState(() { proj = _alignDir(cached); gistId = ''; });
     // ② 缓存没命中 → 必须联网兜底（否则点选永远加载不出来）；或显式要求拉新
     if (cached == null || backgroundRefresh) {
       final pwd = await PrivateSync.boundPwd();
@@ -832,7 +843,7 @@ class _HomePageState extends State<HomePage>
             if (mounted) setState(() => _cloudProjLoading = '⏳ 正在加载「$label」· $s');
           });
           if (fresh != null && mounted) {
-            setState(() { proj = fresh; gistId = ''; });
+            setState(() { proj = _alignDir(fresh); gistId = ''; });
             // 🔴 加载完短暂显示"已加载"，让用户明确知道点成功了（loading太快一闪而过）
             setState(() => _cloudProjLoading = '✅ 已加载「$label」');
             await Future.delayed(const Duration(milliseconds: 1400));
