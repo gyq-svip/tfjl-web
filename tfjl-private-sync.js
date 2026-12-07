@@ -163,12 +163,19 @@
                                 if (!p) return;
                                 [['myHandCards','myPlacedCards'],['teammateHandCards','teammatePlacedCards']].forEach(function (pair) {
                                     const hand = p[pair[0]];
-                                    const placed = p[pair[1]];
-                                    const need = !Array.isArray(placed) || placed.length === 0;
-                                    if (need && Array.isArray(hand)) {
-                                        p[pair[1]] = hand.filter(function (c) { return c && c.placed && c.placed !== 'null' && c.placed !== 'undefined'; })
-                                            .map(function (c) { return { id: c.id, name: c.name, slot: c.placed, isEngineering: !!c.isEngineering, profession: c.profession || '' }; });
-                                    }
+                                    if (!Array.isArray(hand)) return;
+                                    // 🔴 手牌的 placed 是权威(手机改上阵就是改它)。只要手牌里有带 placed 的卡，
+                                    //    就从手牌重建 placedCards——不能只看 placedCards 空不空(可能残缺但非空)。
+                                    const onField = hand.filter(function (c) { return c && c.placed && c.placed !== 'null' && c.placed !== 'undefined'; });
+                                    if (onField.length === 0) return;
+                                    const oldPlaced = Array.isArray(p[pair[1]]) ? p[pair[1]] : [];
+                                    const rebuilt = onField.map(function (c) {
+                                        // 保留旧 placedCards 里的额外字段(如 fused/skin 等)，按 id 匹配
+                                        const oldc = oldPlaced.find(function (o) { return o && String(o.id) === String(c.id); }) || {};
+                                        return Object.assign({}, oldc, { id: c.id, name: c.name, slot: c.placed,
+                                            isEngineering: !!c.isEngineering, profession: c.profession || oldc.profession || '' });
+                                    });
+                                    p[pair[1]] = rebuilt;
                                 });
                             }
                             store.clear();
