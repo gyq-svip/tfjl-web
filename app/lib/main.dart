@@ -112,6 +112,7 @@ class _HomePageState extends State<HomePage>
   Map<String, dynamic>? shareIndex; // {key:{id,n,cat,ts}}
   String shareCat = '';
   List<Map<String, dynamic>> _cloudIndexCache = []; // 🔐 云端目录（内存缓存，切换来源时读一次，秒开不卡顿）
+  String _currentCloudFile = ''; // 🔐 当前打开的云端项目文件名(_pNNNN.json)，用于增量回传
   String? _cloudProjLoading; // 云端项目联网加载中的提示（null=不显示；缓存命中时不显示）
   Map<String, dynamic>? _batchProgress; // 后台批量拉取进度（重开App能显示）
   bool _batchRunning = false;
@@ -259,7 +260,15 @@ class _HomePageState extends State<HomePage>
 
   /// 共享项目改动持久化（共享模式不写本地库）
   Future<void> persistProject() async {
-    if (gistId.isNotEmpty || sourceMode == 2 || proj == null) return;   // 共享/云端只读
+    if (gistId.isNotEmpty || proj == null) return;   // 共享只读
+    // 🔴 云端项目(sourceMode==2)：改动写到自己的缓存 + 标记待上传（增量回传，不动其它项目）
+    if (sourceMode == 2) {
+      if (_currentCloudFile.isEmpty) return;
+      try {
+        await PrivateSync.markCloudEdit(_currentCloudFile, proj!);
+      } catch (e) { debugPrint('[云端] 保存改动失败: $e'); }
+      return;
+    }
     final lib = await ProjectLibrary.load();
     for (final it in lib) {
       if ((it as Map)['name'] == proj!['name']) {
@@ -801,6 +810,8 @@ class _HomePageState extends State<HomePage>
   Future<void> _pickCloudProject(Map<String, dynamic> item, VoidCallback? onPicked, {bool backgroundRefresh = false}) async {
     final file = item['file']?.toString() ?? '';
     if (file.isEmpty) return;
+    // 🔴 记下当前云端项目文件名，编辑后增量回传用（双向同步）
+    if (sourceMode == 2 && mounted) setState(() => _currentCloudFile = file);
     onPicked?.call();
     // ① 缓存秒开：优先用 file 精确读（同步时 apply 已写 cloud_proj_<file>）
     Map<String, dynamic>? cached = (file.isNotEmpty) ? await PrivateSync.readProjectCached(file) : null;

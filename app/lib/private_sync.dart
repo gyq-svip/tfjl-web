@@ -650,6 +650,39 @@ class PrivateSync {
                 onPressed: busy ? null : () => sync(force: true),
                 child: const Text('🔄 强制刷新云端', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7))))),
             ]),
+            // 🔴 双向同步：手机改了云端项目后，增量回传（只传改动的那几个文件）
+            FutureBuilder<int>(
+              future: pendingEditCount(),
+              builder: (ctx, snap) {
+                final n = snap.data ?? 0;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SizedBox(width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.cloud_upload, size: 14),
+                      label: Text(n > 0 ? '📤 同步 $n 个改动到云端' : '📤 同步改动到云端（暂无改动）'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: n > 0 ? const Color(0xFF7CFC9B) : const Color(0xFF8A96AC),
+                        side: BorderSide(color: n > 0 ? const Color(0xFF7CFC9B) : const Color(0xFF4A5568))),
+                      onPressed: (busy || n == 0) ? null : () async {
+                        final p = ctrl.text.trim();
+                        final err = checkPwd(p);
+                        if (err != null) { setD(() => msg = '❌ $err'); return; }
+                        setD(() { busy = true; msg = '⏳ 正在上传改动…'; });
+                        try {
+                          final done = await uploadChangedProjects(p, onProgress: (s) {
+                            setD(() => msg = '⏳ $s');
+                          });
+                          setD(() { busy = false; msg = '✅ 已同步 $done 个项目到云端。PC 端点「下载并覆盖」即可拿到。'; });
+                        } catch (e) {
+                          setD(() { busy = false; msg = '❌ $e'; });
+                        }
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
             Row(children: [
               TextButton(onPressed: () async {
                 final snap = await cached();
@@ -659,6 +692,38 @@ class PrivateSync {
               }, child: const Text('查看缓存', style: TextStyle(fontSize: 11, color: Color(0xFF4FC3F7)))),
               TextButton(onPressed: () async { await unbind(); setD(() => msg = '已解绑'); onApplied?.call(); },
                 child: const Text('解绑', style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
+            ]),
+            // 🔴 同步本地阵容到云端：弹多选列表，勾选后追加到云端（后者覆盖前者）
+            Row(children: [
+              Expanded(child: TextButton.icon(
+                icon: const Icon(Icons.add_to_photos, size: 14),
+                label: const Text('📥 同步本地阵容到云端', style: TextStyle(fontSize: 11)),
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFFFD54F)),
+                onPressed: busy ? null : () async {
+                  final p = ctrl.text.trim();
+                  final err = checkPwd(p);
+                  if (err != null) { setD(() => msg = '❌ $err'); return; }
+                  final lib = await ProjectLibrary.load();
+                  if (lib.isEmpty) { setD(() => msg = '❌ 没有本地阵容可同步'); return; }
+                  if (!ctx2.mounted) return;
+                  final picked = await showDialog<List<int>>(
+                    context: ctx2,
+                    builder: (dctx) => _LocalPickDialog(items: lib),
+                  );
+                  if (picked == null || picked.isEmpty || !ctx2.mounted) return;
+                  final chosen = picked.map((i) => (lib[i] as Map).cast<String, dynamic>()).toList();
+                  setD(() { busy = true; msg = '⏳ 正在同步 ${chosen.length} 个本地阵容到云端…'; });
+                  try {
+                    final done = await syncLocalProjectsToCloud(p, chosen, onProgress: (s) {
+                      setD(() => msg = '⏳ $s');
+                    });
+                    setD(() { busy = false; msg = '✅ 已追加 $done 个本地阵容到云端（同名/同编号后者覆盖前者）。'; });
+                    onApplied?.call();
+                  } catch (e) {
+                    setD(() { busy = false; msg = '❌ ${e.toString().replaceAll('Exception: ', '')}'; });
+                  }
+                },
+              )),
             ]),
           ]))),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭'))],
@@ -684,5 +749,200 @@ class PrivateSync {
       debugPrint('[PrivateSync] upload failed: $e');
       return false;
     }
+  }
+
+  // ===== 🔴 双向同步：手机改云端项目后，增量回传单个项目文件（2026-12-08） =====
+  static const pendingEditsKey = 'tfjl_cloud_pending_edits'; // 待上传的 _pNNNN.json 列表
+
+  /// 递归清洗参考图（与PC端stripImages一致）：referenceImages/img/image/base64/dataUrl 字段全剔除
+  static dynamic _stripImages(dynamic obj) {
+    if (obj is List) return obj.map((e) => _stripImages(e)).toList();
+    if (obj is Map) {
+      final o = <String, dynamic>{};
+      obj.forEach((k, v) {
+        final key = k.toString();
+        if (RegExp(r'referenceImages|img|image|base64|dataUrl', caseSensitive: false).hasMatch(key)) return;
+        if (key == 'content' && v is String && v.trim().startsWith('{')) {
+          try { o[k] = jsonEncode(_stripImages(jsonDecode(v))); return; } catch (_) {}
+        }
+        o[k] = _stripImages(v);
+      });
+      return o;
+    }
+    return obj;
+  }
+
+  /// 标记一个云端项目被改动：写缓存 + 记入待上传列表
+  static Future<void> markCloudEdit(String file, Map<String, dynamic> proj) async {
+    final p = await SharedPreferences.getInstance();
+    final clean = (_stripImages(proj) as Map).cast<String, dynamic>();
+    await p.setString('cloud_proj_$file', jsonEncode(clean));
+    final set = (p.getStringList(pendingEditsKey) ?? <String>[]).toSet();
+    set.add(file);
+    await p.setStringList(pendingEditsKey, set.toList());
+  }
+
+  /// 读待上传项目数
+  static Future<int> pendingEditCount() async {
+    final p = await SharedPreferences.getInstance();
+    return (p.getStringList(pendingEditsKey) ?? <String>[]).length;
+  }
+
+  /// 增量上传：只传待上传列表里的项目文件，不动manifest，不碰参考图
+  /// 明文结构与PC端一致：{'v':1, 'project': {...}} → encrypt → writeFile(_pNNNN.json)
+  static Future<int> uploadChangedProjects(String pwd, {void Function(String)? onProgress}) async {
+    final p = await SharedPreferences.getInstance();
+    final files = p.getStringList(pendingEditsKey) ?? <String>[];
+    if (files.isEmpty) return 0;
+    final chk = checkPwd(pwd);
+    if (chk != null) throw FormatException(chk);
+    int done = 0;
+    final okFiles = <String>[];
+    for (final file in files) {
+      onProgress?.call('上传 ${file.split('_').last}（${done + 1}/${files.length}）…');
+      try {
+        final raw = p.getString('cloud_proj_$file');
+        if (raw == null || raw.isEmpty) continue;
+        final proj = (_stripImages(jsonDecode(raw)) as Map).cast<String, dynamic>();
+        final env = encrypt({'v': 1, 'project': proj}, pwd);
+        final ok = await GistClient.writeFile(gistId, file, jsonEncode(env));
+        if (ok) { done++; okFiles.add(file); }
+      } catch (e) { debugPrint('[PrivateSync] 上传 $file 失败: $e'); }
+    }
+    // 只清除上传成功的，失败的留着下次重试
+    if (okFiles.isNotEmpty) {
+      final remain = files.where((f) => !okFiles.contains(f)).toList();
+      if (remain.isEmpty) await p.remove(pendingEditsKey);
+      else await p.setStringList(pendingEditsKey, remain);
+    }
+    return done;
+  }
+
+  /// 🔴 同步本地阵容到云端：读manifest→追加项目(时间戳编号)→写项目文件+写回manifest
+  /// 后者覆盖前者：新项目直接追加，编号用毫秒时间戳避免与PC端pNNNN冲突。
+  /// [projects] 是本地项目列表 [{name, category, project}]
+  static Future<int> syncLocalProjectsToCloud(String pwd, List<Map<String, dynamic>> projects,
+      {void Function(String)? onProgress}) async {
+    final chk = checkPwd(pwd);
+    if (chk != null) throw FormatException(chk);
+    if (projects.isEmpty) return 0;
+    final name = fileNameFor(pwd);
+
+    // 1) 读 manifest（API优先，失败退raw）
+    onProgress?.call('读取云端目录…');
+    final mtxt = await GistClient.readFileApiFirst(gistId, name);
+    if (mtxt == null || mtxt.isEmpty) throw const FormatException('读不到云端目录，请先绑定/上传一次');
+    final env = jsonDecode(mtxt) as Map<String, dynamic>;
+    final manifest = decrypt(env, pwd);
+    if (manifest['v'] != 2 || manifest['projects'] is! List) {
+      throw const FormatException('云端是旧格式(v1)，请先在PC端重新上传一次');
+    }
+    final mprojects = (manifest['projects'] as List).whereType<Map<String, dynamic>>().toList();
+
+    // 2) 逐项目：时间戳编号 → 写项目文件 → 追加清单条目
+    int done = 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < projects.length; i++) {
+      final item = projects[i];
+      final proj = (_stripImages(item['project'] ?? item) as Map).cast<String, dynamic>();
+      final pname = proj['name']?.toString() ?? item['name']?.toString() ?? '未命名';
+      final cat = proj['category']?.toString() ?? item['category']?.toString() ?? '';
+      onProgress?.call('上传「$pname」（${i + 1}/${projects.length}）…');
+      // 毫秒时间戳 + 序号，绝对唯一
+      final file = '${name.substring(0, name.length - 5)}_p${now + i}.json';
+      final penc = jsonEncode(encrypt({'v': 1, 'project': proj}, pwd));
+      final ok = await GistClient.writeFile(gistId, file, penc);
+      if (!ok) { debugPrint('[PrivateSync] 写项目文件失败: $file'); continue; }
+      mprojects.add({
+        'i': mprojects.length,
+        'file': file,
+        'size': penc.length,
+        'name': pname,
+        'category': cat,
+      });
+      // 同时写本地缓存，云端目录立即能看到
+      final p = await SharedPreferences.getInstance();
+      await p.setString('cloud_proj_$file', jsonEncode({...proj, '_file': file}));
+      done++;
+    }
+
+    if (done == 0) return 0;
+
+    // 3) 写回 manifest（清单追加了新项目）
+    onProgress?.call('更新云端目录…');
+    manifest['projects'] = mprojects;
+    manifest['ts'] = DateTime.now().millisecondsSinceEpoch;
+    final menv = jsonEncode(encrypt(Map<String, dynamic>.from(manifest), pwd));
+    final mOk = await GistClient.writeFile(gistId, name, menv);
+    if (!mOk) {
+      // manifest 写失败：项目文件已传但目录没更新，提示用户重开刷新
+      debugPrint('[PrivateSync] manifest 写回失败，新项目文件已上传但目录未更新');
+      throw const FormatException('项目已上传，但云端目录更新失败，请稍后点「强制刷新云端」');
+    }
+
+    // 4) 更新本地目录缓存（追加新条目，秒开可见）
+    final p = await SharedPreferences.getInstance();
+    final idxRaw = p.getString('cloud_index_cache');
+    final idx = idxRaw != null ? (jsonDecode(idxRaw) as Map<String, dynamic>) : {'projects': <dynamic>[]};
+    final idxList = (idx['projects'] as List?) ?? <dynamic>[];
+    for (final mp in mprojects.skip(mprojects.length - done)) {
+      idxList.add({'name': mp['name'] ?? '', 'category': mp['category'] ?? '', 'file': mp['file'] ?? ''});
+    }
+    idx['projects'] = idxList;
+    idx['ts'] = DateTime.now().millisecondsSinceEpoch;
+    await p.setString('cloud_index_cache', jsonEncode(idx));
+    return done;
+  }
+}
+
+/// 本地阵容多选对话框（同步到云端用）
+class _LocalPickDialog extends StatefulWidget {
+  final List<dynamic> items;
+  const _LocalPickDialog({required this.items});
+  @override
+  State<_LocalPickDialog> createState() => _LocalPickDialogState();
+}
+
+class _LocalPickDialogState extends State<_LocalPickDialog> {
+  final Set<int> _sel = <int>{};
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF161A2C),
+      title: const Text('选择本地阵容同步到云端', style: TextStyle(fontSize: 14, color: Color(0xFFFFD54F))),
+      content: SizedBox(
+        width: 360,
+        height: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('已选 ${_sel.length} 个 · 同名后者覆盖前者', style: const TextStyle(fontSize: 11, color: Color(0xFF8A96AC))),
+          ),
+          Expanded(child: ListView.builder(
+            itemCount: widget.items.length,
+            itemBuilder: (ctx, i) {
+              final it = (widget.items[i] as Map).cast<String, dynamic>();
+              final nm = it['name']?.toString() ?? '未命名';
+              final cat = it['category']?.toString() ?? '';
+              return CheckboxListTile(
+                dense: true,
+                value: _sel.contains(i),
+                activeColor: const Color(0xFF7CFC9B),
+                title: Text(nm, style: const TextStyle(fontSize: 12, color: Colors.white)),
+                subtitle: Text(cat, style: const TextStyle(fontSize: 10, color: Color(0xFF8A96AC))),
+                onChanged: (v) => setState(() { if (v == true) _sel.add(i); else _sel.remove(i); }),
+              );
+            },
+          )),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _sel.toList()),
+          child: const Text('同步选中', style: TextStyle(color: Color(0xFF7CFC9B))),
+        ),
+      ],
+    );
   }
 }
