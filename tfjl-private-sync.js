@@ -157,6 +157,20 @@
                                 return (p.txtFiles || []).some(function (f) { return f && /data:image|base64/i.test(f.content || ''); });
                             };
                             // 清空后写入云端项目；同名且本地有参考图的，把图片字段并回去
+                            // 🔴 2026-12-08：手机端项目只有 myHandCards[].placed，PC上阵靠 myPlacedCards[].slot。
+                            //    若缺 myPlacedCards，从手牌 placed 生成，否则上阵槽全空。
+                            function ensurePlaced(p) {
+                                if (!p) return;
+                                [['myHandCards','myPlacedCards'],['teammateHandCards','teammatePlacedCards']].forEach(function (pair) {
+                                    const hand = p[pair[0]];
+                                    const placed = p[pair[1]];
+                                    const need = !Array.isArray(placed) || placed.length === 0;
+                                    if (need && Array.isArray(hand)) {
+                                        p[pair[1]] = hand.filter(function (c) { return c && c.placed && c.placed !== 'null' && c.placed !== 'undefined'; })
+                                            .map(function (c) { return { id: c.id, name: c.name, slot: c.placed, isEngineering: !!c.isEngineering, profession: c.profession || '' }; });
+                                    }
+                                });
+                            }
                             store.clear();
                             projects.forEach(function (p) {
                                 if (!p || !p.name) return;
@@ -172,6 +186,7 @@
                                         });
                                     }
                                 }
+                                ensurePlaced(p);
                                 store.put(p);
                             });
                         };
