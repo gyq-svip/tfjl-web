@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.014';
-const DEPLOY_TAG = 's20261207-0622';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.015';
+const DEPLOY_TAG = 's20261207-2012';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -372,7 +372,33 @@ async function cacheFirst(request, cacheName, offline) {
     const cache = await caches.open(cacheName);
     const cached = await cache.match(request);
     if (cached) return cached;
-    if (offline) return undefined;   // 🔴 2026-09-22 离线快速通道：缓存没有就是没有（该文件从未被缓存过），不空耗网络
+
+    // 🔴 2026-12-07「无加速电脑黑屏」兜底：新版hash文件缓存里没有 + 网络拿不到时，
+    //    按文件名(去掉?v=hash)找缓存里任意旧版本返回。宁可用旧版脚本把界面渲染出来，也不让用户盯黑屏。
+    async function _fallbackByFilename() {
+        try {
+            const u = new URL(request.url);
+            const name = u.pathname.split('/').pop() || '';
+            if (!name) return undefined;
+            const keys = await cache.keys();
+            for (const k of keys) {
+                try {
+                    const ku = new URL(k.url);
+                    if (ku.origin === u.origin && ku.pathname === u.pathname && (ku.pathname.split('/').pop() || '') === name) {
+                        const hit = await cache.match(k);
+                        if (hit) { console.log('[SW] 用缓存旧版兜底 ' + name + '：' + (ku.search || '(无参)')); return hit; }
+                    }
+                } catch (e) {}
+            }
+        } catch (e) {}
+        return undefined;
+    }
+
+    if (offline) {
+        const fb = await _fallbackByFilename();
+        if (fb) return fb;
+        return undefined;   // 该文件从未被缓存过
+    }
     try {
         const resp = await fetch(request);
         if (resp && (resp.ok || resp.type === 'opaque')) { try { await cache.put(request, resp.clone()); } catch (e) {} }
@@ -380,6 +406,8 @@ async function cacheFirst(request, cacheName, offline) {
     } catch (e) {
         const fb = await cache.match(request);
         if (fb) return fb;
+        const old = await _fallbackByFilename();
+        if (old) return old;
         throw e;
     }
 }
