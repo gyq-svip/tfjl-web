@@ -618,7 +618,12 @@
         const msg = function (s) {
             const el = document.getElementById('tfjlPrivMsg');
             if (!el) return;
-            el.innerHTML = String(s).replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+            el.innerHTML = String(s).replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
+                // 🔴 2026-12-08 放行白名单标签(密码指纹高亮用)，其余仍转义保安全
+                .replace(/&lt;b style="color:#ffd54f;"&gt;/gi, '<b style="color:#ffd54f;">')
+                .replace(/&lt;b&gt;/gi, '<b>').replace(/&lt;\/b&gt;/gi, '</b>')
+                .replace(/&lt;i&gt;/gi, '<i>').replace(/&lt;\/i&gt;/gi, '</i>');
         };
         const setBusy = function (b, label) {
             ['tfjlPrivUp', 'tfjlPrivDown'].forEach(function (id) {

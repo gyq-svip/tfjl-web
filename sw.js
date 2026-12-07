@@ -59,7 +59,7 @@
 // ============================================================
 
 const CACHE_VERSION = 's1.2.021';
-const DEPLOY_TAG = 's20261208-0545';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const DEPLOY_TAG = 's20261208-0650';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
