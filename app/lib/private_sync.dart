@@ -788,6 +788,12 @@ class PrivateSync {
     return (p.getStringList(pendingEditsKey) ?? <String>[]).length;
   }
 
+  /// 某项目是否有本地未上传改动（有则不能被云端静默拉新覆盖）
+  static Future<bool> hasPendingEdit(String file) async {
+    final p = await SharedPreferences.getInstance();
+    return (p.getStringList(pendingEditsKey) ?? <String>[]).contains(file);
+  }
+
   /// 增量上传：只传待上传列表里的项目文件，不动manifest，不碰参考图
   /// 明文结构与PC端一致：{'v':1, 'project': {...}} → encrypt → writeFile(_pNNNN.json)
   static Future<int> uploadChangedProjects(String pwd, {void Function(String)? onProgress}) async {

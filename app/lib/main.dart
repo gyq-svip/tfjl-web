@@ -113,6 +113,7 @@ class _HomePageState extends State<HomePage>
   String shareCat = '';
   List<Map<String, dynamic>> _cloudIndexCache = []; // 🔐 云端目录（内存缓存，切换来源时读一次，秒开不卡顿）
   String _currentCloudFile = ''; // 🔐 当前打开的云端项目文件名(_pNNNN.json)，用于增量回传
+  final Set<String> _cloudSilentlyRefreshed = <String>{}; // 🔐 本次会话已静默拉新的项目(节流，每个只拉一次)
   String? _cloudProjLoading; // 云端项目联网加载中的提示（null=不显示；缓存命中时不显示）
   Map<String, dynamic>? _batchProgress; // 后台批量拉取进度（重开App能显示）
   bool _batchRunning = false;
@@ -831,6 +832,15 @@ class _HomePageState extends State<HomePage>
       return out;
     }
     if (cached != null && mounted) setState(() { proj = _alignDir(cached); gistId = ''; });
+
+    // 🔴 2026-12-08 修复「手机读到旧数据」：缓存命中也后台静默拉云端最新版本覆盖。
+    //    缓存是手机自己追加时写的旧版本，PC改了数据上传后，不拉新就永远看到旧的。
+    //    条件：本次会话没拉过 + 该项目没有本地未上传改动（避免冲掉正在编辑的内容）。
+    if (sourceMode == 2 && !_cloudSilentlyRefreshed.contains(file)) {
+      _cloudSilentlyRefreshed.add(file);
+      _silentRefreshCloudProject(file, item, _alignDir);
+    }
+
     // ② 缓存没命中 → 必须联网兜底（否则点选永远加载不出来）；或显式要求拉新
     if (cached == null || backgroundRefresh) {
       final pwd = await PrivateSync.boundPwd();
@@ -852,6 +862,23 @@ class _HomePageState extends State<HomePage>
           if (mounted) setState(() => _cloudProjLoading = null);
         }
       }
+    }
+  }
+
+  /// 🔐 后台静默拉新单个云端项目：不显示loading，联网拿最新版覆盖缓存里的旧数据。
+  Future<void> _silentRefreshCloudProject(String file, Map<String, dynamic> item,
+      Map<String, dynamic>? Function(Map<String, dynamic>?) align) async {
+    try {
+      final hasPending = await PrivateSync.hasPendingEdit(file);
+      if (hasPending) return;
+      final pwd = await PrivateSync.boundPwd();
+      if (pwd == null || pwd.isEmpty) return;
+      final fresh = await PrivateSync.readProject(pwd, file);
+      if (fresh == null || !mounted) return;
+      if (_currentCloudFile != file || sourceMode != 2) return; // 已切换项目则丢弃
+      setState(() { proj = align(fresh); gistId = ''; });
+    } catch (e) {
+      debugPrint('[云端] 静默拉新失败(不影响使用): $e');
     }
   }
 
