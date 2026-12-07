@@ -408,29 +408,71 @@
             const total = projects.length;
             let bytes = 0;
 
-            // 🔴 每项目一个文件：单文件<1MB，API不截断，任何人任意数量都能用
+            // 🔴 2026-12-08 增量上传：读云端现有manifest，保留已有file名(尤其手机时间戳编号)，
+            //    只传新增/改动项目；首次(无manifest)才全量顺序编号。避免每次全量把手机追加的冲掉。
+            let oldManifest = null;
+            try {
+                const oldTxt = await gistGet(base);
+                if (oldTxt) {
+                    const oe = JSON.parse(oldTxt);
+                    const od = await decrypt(oe, pwd);
+                    if (od && od.v === 2 && Array.isArray(od.projects)) oldManifest = od;
+                }
+            } catch (e) { console.warn('[TFJL_SYNC] 读旧manifest失败，按首次全量处理:', e); }
+
+            // 简单内容hash（项目JSON），用于判断改动
+            function _hash(s) {
+                let h = 5381;
+                for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+                return (h >>> 0).toString(16);
+            }
+            // 云端 name -> 旧条目（保留file名）
+            const oldByName = {};
+            if (oldManifest) oldManifest.projects.forEach(function (x) { if (x && x.name) oldByName[x.name] = x; });
+
             const manifest = { v: 2, ts: Date.now(), settings: snap, projects: [] };
-            // 🔴 批量 PATCH：一次请求传多个文件，102项目只需6次请求，避免触发GitHub次要限流
             const BATCH = 20;
             const pending = {};
-            let pendingCount = 0;
+            let pendingCount = 0, changed = 0, kept = 0;
+            const usedFiles = {};
             for (var i = 0; i < total; i++) {
-                const pname = stem + '_p' + String(i).padStart(4, '0') + '.json';
-                const penc = await encrypt({ v: 1, project: projects[i] }, pwd);
+                const p = projects[i];
+                const pname = (p && p.name) || '';
+                const content = JSON.stringify(p);
+                const h = _hash(content);
+                const old = oldByName[pname];
+                let pnameFile;
+                // 云端已有同名项目：保留它的file名（关键——手机时间戳编号不被冲掉）
+                if (old && old.file && !usedFiles[old.file]) {
+                    pnameFile = old.file;
+                    usedFiles[old.file] = 1;
+                    if (old.hash === h) {
+                        kept++;  // 内容没变，跳过上传
+                        manifest.projects.push({ i: manifest.projects.length, file: pnameFile, size: old.size || content.length,
+                            hash: h, name: pname, category: (p && p.category) || '' });
+                        continue;
+                    }
+                } else {
+                    // 新增项目：首次用顺序编号，之后用时间戳避免与手机端冲突
+                    pnameFile = (oldManifest ? stem + '_p' + Date.now() + '_' + i : stem + '_p' + String(i).padStart(4, '0')) + '.json';
+                }
+                const penc = await encrypt({ v: 1, project: p }, pwd);
                 const pcontent = JSON.stringify(penc);
-                pending[pname] = { content: pcontent };
+                pending[pnameFile] = { content: pcontent };
                 pendingCount++;
                 bytes += pcontent.length;
-                manifest.projects.push({ i: i, file: pname, size: pcontent.length,
-                    name: (projects[i] && projects[i].name) || '',
-                    category: (projects[i] && projects[i].category) || '' });   // 轻量目录：首页秒出列表
-                if (pendingCount >= BATCH || i === total - 1) {
-                    prog('正在上传 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
-                    await gistPatchRetry(pending, prog, (i + 1) / total);
+                changed++;
+                manifest.projects.push({ i: manifest.projects.length, file: pnameFile, size: pcontent.length,
+                    hash: h, name: pname, category: (p && p.category) || '' });
+                if (pendingCount >= BATCH) {
+                    prog('正在上传 ' + (changed) + ' 个改动项目（共 ' + total + '）…', changed / Math.max(total, 1));
+                    await gistPatchRetry(pending, prog, changed / Math.max(total, 1));
                     Object.keys(pending).forEach(function (k) { delete pending[k]; });
                     pendingCount = 0;
                 }
             }
+            if (pendingCount > 0) await gistPatchRetry(pending, prog, 1);
+            prog('增量上传完成：改动 ' + changed + ' 个 · 未变 ' + kept + ' 个', 1);
             // manifest（小）：设置 + 项目清单，API 一次拿到不截断
             const menv = await encrypt(manifest, pwd);
             const mcontent = JSON.stringify(menv);
@@ -445,7 +487,8 @@
                 if (gistInfo.ok) {
                     const gj = await gistInfo.json();
                     const stale = Object.keys(gj.files || {}).filter(function (n) {
-                        return /^tfjl_priv_[0-9a-f]{24}_p\d+\.json$/.test(n) && n.indexOf(stem) === 0 && !keep.has(n);
+                        // 🔴 匹配所有 _p 项目文件（顺序编号_p0000 / 时间戳_p1796... / 时间戳+序号_p1796..._3）
+                        return /^tfjl_priv_[0-9a-f]{24}_p[\d_]+\.json$/.test(n) && n.indexOf(stem) === 0 && !keep.has(n);
                     });
                     // 分批删（每批20个，GitHub PATCH 限制），清掉所有本项目前缀的残留
                     for (var d = 0; d < stale.length; d += 20) {
