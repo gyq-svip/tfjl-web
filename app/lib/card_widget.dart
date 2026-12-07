@@ -272,7 +272,12 @@ CardData parseCard(dynamic cardRaw, bool isMine, Map<String, dynamic> proj, {Ski
     final fMh = safeStringMap(proj['fusionMoHua']);
     d.subMohua = fMh[f[1]] == true;
   } else if (pack != null) {
-    d.mainFile = pack.skinFile(official, d.skinName) ?? pack.skinFileByName(d.name) ?? pack.skinFileByName(official);
+    // 🔴 2026-12-08 修复云端皮肤丢失：加 skinFileByAny 兜底（按皮肤全名全局找），
+    //    与融合副卡路径一致。否则当英雄名/文件名对不上时直接退回按卡名找默认图，皮肤丢失。
+    d.mainFile = pack.skinFile(official, d.skinName)
+        ?? pack.skinFileByAny(d.skinName ?? '')
+        ?? pack.skinFileByName(d.name)
+        ?? pack.skinFileByName(official);
   }
   if (d.mainFile != null) {
     // 🔴 2026-12-03 iOS 卡死修复：同上，避免每张卡同步读磁盘时间戳
