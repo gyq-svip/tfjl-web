@@ -130,6 +130,59 @@
             } catch (e) { res([]); }
         });
     }
+    // 🔴 把云端项目写回 IndexedDB（keyPath=name）。保留本地同名项目的参考图——云端是剔图备份，不能冲掉本地图片。
+    function idbReplaceProjects(projects) {
+        return new Promise(function (resolve) {
+            try {
+                const r = indexedDB.open('TFJLProjectsDB');
+                r.onupgradeneeded = function (e) {
+                    try { if (!e.target.result.objectStoreNames.contains('projects')) e.target.result.createObjectStore('projects', { keyPath: 'name' }); } catch (x) {}
+                };
+                r.onsuccess = function () {
+                    const db = r.result;
+                    try {
+                        if (!db.objectStoreNames.contains('projects')) { resolve(false); return; }
+                        const tx = db.transaction(['projects'], 'readwrite');
+                        const store = tx.objectStore('projects');
+                        // 先读本地已有项目，提取参考图字段（按 name 索引）
+                        const all = store.getAll();
+                        all.onsuccess = function () {
+                            const oldByName = {};
+                            (all.result || []).forEach(function (p) {
+                                if (p && p.name) oldByName[p.name] = p;
+                            });
+                            const hasImages = function (p) {
+                                if (!p) return false;
+                                if (p.referenceImages && Object.keys(p.referenceImages).length) return true;
+                                return (p.txtFiles || []).some(function (f) { return f && /data:image|base64/i.test(f.content || ''); });
+                            };
+                            // 清空后写入云端项目；同名且本地有参考图的，把图片字段并回去
+                            store.clear();
+                            projects.forEach(function (p) {
+                                if (!p || !p.name) return;
+                                const old = oldByName[p.name];
+                                if (hasImages(old)) {
+                                    if (old.referenceImages) p.referenceImages = old.referenceImages;
+                                    if (old.txtFiles) {
+                                        const oldTxt = {};
+                                        old.txtFiles.forEach(function (f) { oldTxt[f.name] = f; });
+                                        p.txtFiles = (p.txtFiles || []).map(function (f) {
+                                            const o = oldTxt[f.name];
+                                            return (o && /data:image|base64/i.test(o.content || '')) ? Object.assign({}, f, { content: o.content }) : f;
+                                        });
+                                    }
+                                }
+                                store.put(p);
+                            });
+                        };
+                        tx.oncomplete = function () { resolve(true); };
+                        tx.onerror = function () { resolve(false); };
+                    } catch (e) { resolve(false); }
+                };
+                r.onerror = function () { resolve(false); };
+            } catch (e) { resolve(false); }
+        });
+    }
     function stripImages(obj) {
         if (Array.isArray(obj)) return obj.map(stripImages);
         if (obj && typeof obj === 'object') {
@@ -411,13 +464,23 @@
                     const out = m.settings || { v: 1, data: {} };
                     const projects = [];
                     const total = m.projects.length;
-                    for (var i = 0; i < total; i++) {
-                        const pt = await gistGet(m.projects[i].file);
-                        if (pt) {
-                            const pe = await decrypt(JSON.parse(pt), pwd);
-                            if (pe && pe.project) projects.push(pe.project);
-                        }
-                        prog('正在下载 ' + (i + 1) + '/' + total + ' 个项目（' + Math.round((i + 1) * 100 / total) + '%）…', (i + 1) / total);
+                    // 🔴 2026-12-08 并发下载：原串行逐个拉101个太慢；并发6个提速数倍，保序
+                    const CONC = 6;
+                    for (var s = 0; s < total; s += CONC) {
+                        const batch = m.projects.slice(s, s + CONC);
+                        const got = await Promise.all(batch.map(async function (mp) {
+                            try {
+                                const pt = await gistGet(mp.file);
+                                if (pt) {
+                                    const pe = await decrypt(JSON.parse(pt), pwd);
+                                    if (pe && pe.project) return pe.project;
+                                }
+                            } catch (e) {}
+                            return null;
+                        }));
+                        got.forEach(function (p) { if (p) projects.push(p); });
+                        const doneN = Math.min(s + CONC, total);
+                        prog('正在下载 ' + doneN + '/' + total + ' 个项目（' + Math.round(doneN * 100 / total) + '%）…', doneN / total);
                     }
                     out.lineups = { projects: projects };
                     await metaTouch(name, 'pull', txt.length);
@@ -438,7 +501,17 @@
                 if (SKIP_RE.test(k) || SKIP_IMAGE.test(k)) return;
                 localStorage.setItem(k, snap.data[k]); n++;
             });
-            return { snap: snap, applied: n };
+            // 🔴 2026-12-08 修复「下载覆盖没成功」：项目在IndexedDB，之前只写localStorage没写项目库
+            let projN = 0;
+            const lineups = snap.lineups;
+            const projs = lineups && Array.isArray(lineups.projects) ? lineups.projects : [];
+            if (projs.length) {
+                try {
+                    const ok = await idbReplaceProjects(projs);
+                    if (ok) projN = projs.length;
+                } catch (e) { console.warn('[同步] 写回项目库失败:', e); }
+            }
+            return { snap: snap, applied: n, projects: projN };
         }
     };
 
@@ -581,7 +654,7 @@
                     msg('⏳ ' + text + (typeof pct === 'number' && pct >= 0 ? '（' + Math.round(pct * 100) + '%）' : ''));
                 });
                 setBusy(false);
-                msg('✅ 已下载并覆盖 ' + r.applied + ' 项 · 云端时间 ' + new Date(r.snap.ts).toLocaleString());
+                msg('✅ 已下载并覆盖 ' + r.applied + ' 项设置 · ' + (r.projects || 0) + ' 个本地项目 · 云端时间 ' + new Date(r.snap.ts).toLocaleString());
                 setTimeout(function () { try { location.reload(); } catch (e) {} }, 900);
             } catch (e) { setBusy(false); msg('❌ ' + (e.message || e)); }
         };
