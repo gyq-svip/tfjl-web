@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.017';
-const DEPLOY_TAG = 's20261208-0220';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.018';
+const DEPLOY_TAG = 's20261208-0232';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -412,9 +412,38 @@ async function cacheFirst(request, cacheName, offline) {
     }
 }
 
+// 🔴 2026-12-08 管理员调试模式：开启后本机所有静态资源强制走网络(不读缓存)，普通用户不受影响。
+//    标志存 CacheStorage，SW 重启也在；只存这台机器，不联网不影响别人。
+const DEV_MODE_CACHE = 'tfjl-dev-mode';
+const DEV_MODE_KEY = '/__tfjl_dev_network_first';
+let _devMode = false;
+function _readDevMode() {
+    return caches.open(DEV_MODE_CACHE).then((c) => c.match(DEV_MODE_KEY))
+        .then((r) => { _devMode = !!(r && r.ok); return _devMode; })
+        .catch(() => false);
+}
+_readDevMode();
+
 self.addEventListener('fetch', (event) => {
     const request = event.request;
     if (request.method !== 'GET') return;
+
+    // 🔴 调试模式：同源静态资源(js/css/html)强制 networkFirst，不读缓存。网络失败才回退缓存。
+    try {
+        const u = new URL(request.url);
+        if (_devMode && u.origin === self.location.origin && /\.(js|css|html?)$/i.test(u.pathname)) {
+            // 加时间戳绕开 Pages CDN 缓存，确保拿到刚推的最新内容
+            u.searchParams.set('_dev', String(Date.now()));
+            const freshReq = new Request(u.toString(), { cache: 'no-store', headers: request.headers });
+            event.respondWith(
+                _timeoutFetch(freshReq).then((resp) => {
+                    if (resp && resp.ok) return resp; // 不写缓存，避免污染
+                    return caches.match(request).then((hit) => hit || resp);
+                }).catch(() => caches.match(request))
+            );
+            return;
+        }
+    } catch (e) {}
 
     // 🔴 读写即强推：老顽固客户端（如"与时俱进"）一直后台挂机、读写量极大但不 reload 页面，
     // 永远不会主动加载新 SW。利用它「每次心跳/读写都过 SW fetch 拦截」的特点——
@@ -650,5 +679,20 @@ self.addEventListener('message', (event) => {
     // 页面主动询问当前 SW 缓存版本号（页面加载/controllerchange 时调用）
     if (event.data && event.data.type === 'GET_SW_VERSION') {
         if (event.source) event.source.postMessage({ type: 'SW_VERSION', version: CACHE_VERSION, deployTag: DEPLOY_TAG });
+    }
+    // 🔴 管理员调试模式开关（只影响本机 SW）
+    if (event.data && event.data.type === 'SET_DEV_MODE') {
+        const on = !!event.data.on;
+        caches.open(DEV_MODE_CACHE).then((c) => {
+            return on ? c.put(DEV_MODE_KEY, new Response('1')) : c.delete(DEV_MODE_KEY);
+        }).then(() => {
+            _devMode = on;
+            if (event.source) event.source.postMessage({ type: 'DEV_MODE_SET', on: on });
+        }).catch(() => { if (event.source) event.source.postMessage({ type: 'DEV_MODE_SET', on: false }); });
+    }
+    if (event.data && event.data.type === 'GET_DEV_MODE') {
+        _readDevMode().then(() => {
+            if (event.source) event.source.postMessage({ type: 'DEV_MODE_STATE', on: _devMode });
+        });
     }
 });
