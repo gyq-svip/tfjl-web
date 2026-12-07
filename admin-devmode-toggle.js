@@ -9,14 +9,18 @@
     let _retry = 0;
 
     function postToSW(msg, cb) {
+        let done = false;
+        const finish = function (d) { if (!done) { done = true; cb && cb(d); } };
+        // 超时兜底：SW 没注册/没响应时也要回调，避免卡片永远插不进去
+        const timer = setTimeout(function () { finish(null); }, 1200);
         try {
             const sw = (navigator.serviceWorker && (navigator.serviceWorker.controller ||
                 (window.__swReg && window.__swReg.active)));
-            if (!sw) { cb && cb(null); return; }
+            if (!sw) { clearTimeout(timer); finish(null); return; }
             const ch = new MessageChannel();
-            ch.port1.onmessage = function (e) { cb && cb(e.data); };
+            ch.port1.onmessage = function (e) { clearTimeout(timer); finish(e.data); };
             sw.postMessage(msg, [ch.port2]);
-        } catch (e) { cb && cb(null); }
+        } catch (e) { clearTimeout(timer); finish(null); }
     }
 
     function cardHtml(on) {
