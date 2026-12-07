@@ -2874,6 +2874,11 @@
                         <button class="admin-btn admin-btn-secondary" onclick="adminVersionNoteLoad()">🔄 重新读取</button>
                     </div>
                     <div id="verNoteStatus" style="margin-top:10px;font-size:0.78rem;min-height:20px;"></div>
+                    <div style="margin-top:16px;padding:12px;border:1px dashed rgba(255,152,0,.5);border-radius:8px;background:rgba(255,152,0,.06);">
+                        <div style="color:#ffb74d;font-size:.8rem;font-weight:600;margin-bottom:6px;">🧪 测试专用：强制拉取最新版</div>
+                        <div style="color:rgba(255,255,255,.55);font-size:.72rem;line-height:1.6;margin-bottom:9px;">平时不用点（默认走缓存秒开）。只有测试要立刻拿线上最新版时才点 —— 会清缓存 + 重新下载，慢网可能要等。</div>
+                        <button class="admin-btn admin-btn-secondary" onclick="if(typeof forceRefreshLatest==='function'){forceRefreshLatest();}else{location.reload(true);}">🔄 强制更新到最新版</button>
+                    </div>
                 </div>
             </div>
 
