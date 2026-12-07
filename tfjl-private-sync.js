@@ -438,9 +438,10 @@
             if (oldManifest) oldManifest.projects.forEach(function (x) { if (x && x.name) oldByName[x.name] = x; });
 
             const manifest = { v: 2, ts: Date.now(), settings: snap, projects: [] };
-            const BATCH = 20;
+            // 🔴 2026-12-08 一次PATCH传完：项目文件+manifest合并到同一批，8次请求→1次，根治并发限流。
+            //    实测：102项目(~100KB)+manifest(~100KB)=~200KB，GitHub单次PATCH完全放得下。
             const pending = {};
-            let pendingCount = 0, changed = 0, kept = 0;
+            let changed = 0, kept = 0;
             const usedFiles = {};
             for (var i = 0; i < total; i++) {
                 const p = projects[i];
@@ -466,26 +467,18 @@
                 const penc = await encrypt({ v: 1, project: p }, pwd);
                 const pcontent = JSON.stringify(penc);
                 pending[pnameFile] = { content: pcontent };
-                pendingCount++;
                 bytes += pcontent.length;
                 changed++;
                 manifest.projects.push({ i: manifest.projects.length, file: pnameFile, size: pcontent.length,
                     hash: h, name: pname, category: (p && p.category) || '' });
-                if (pendingCount >= BATCH) {
-                    prog('正在上传 ' + (changed) + ' 个改动项目（共 ' + total + '）…', changed / Math.max(total, 1));
-                    await gistPatchRetry(pending, prog, changed / Math.max(total, 1));
-                    Object.keys(pending).forEach(function (k) { delete pending[k]; });
-                    pendingCount = 0;
-                }
             }
-            if (pendingCount > 0) await gistPatchRetry(pending, prog, 1);
-            prog('增量上传完成：改动 ' + changed + ' 个 · 未变 ' + kept + ' 个', 1);
-            // manifest（小）：设置 + 项目清单，API 一次拿到不截断
+            // manifest 加密后并入同一批（一次PATCH）
             const menv = await encrypt(manifest, pwd);
             const mcontent = JSON.stringify(menv);
-            const mf = {}; mf[base] = { content: mcontent };
-            await gistPatchRetry(mf, prog, 1);
+            pending[base] = { content: mcontent };
             bytes += mcontent.length;
+            prog('正在上传 ' + changed + ' 个改动项目（未变 ' + kept + ' 个）…', 1);
+            await gistPatchRetry(pending, prog, 1);
 
             // 🔴 清理云端残留的项目文件：删掉的项目/旧备份不会永远占空间拖慢同步
             try {
