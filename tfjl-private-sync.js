@@ -685,6 +685,17 @@
         document.getElementById('tfjlPrivUp').onclick = async function () {
             const chk = window.TFJL_SYNC.checkPwd(pwd());
             if (!chk.ok) { msg('❌ ' + chk.msg); return; }
+            // 🔴 2026-12-08 上传冷却：两次上传间隔至少3分钟，避免短时间反复上传触发GitHub限流
+            const COOLDOWN = 3 * 60 * 1000, LAST_KEY = 'tfjl_priv_last_upload_at';
+            let lastAt = 0;
+            try { lastAt = Number(localStorage.getItem(LAST_KEY) || 0); } catch (e) {}
+            const elapsed = Date.now() - lastAt;
+            if (lastAt && elapsed < COOLDOWN) {
+                const left = Math.ceil((COOLDOWN - elapsed) / 1000);
+                const mm = Math.floor(left / 60), ss = left % 60;
+                msg('⏳ 上传太频繁：距上次上传不足 3 分钟，请再等 <b>' + mm + ' 分 ' + ss + ' 秒</b>。<br>短时间反复上传会触发云端限流，间隔 3 分钟可保稳定。');
+                return;
+            }
             window.TFJL_SYNC.bind(pwd());   // 🔴 记住本次密码（之前漏调用，导致浏览器自动填充乱入）
             setBusy(true, '⏳ 读取中…');
             msg('⏳ 正在读取本机设置 + 主页本地项目并加密，请稍候（约 5~30 秒）…');
@@ -694,6 +705,8 @@
                     msg('⏳ ' + text + (typeof pct === 'number' && pct >= 0 ? '（' + Math.round(pct * 100) + '%）' : ''));
                 });
                 setBusy(false);
+                // 🔴 上传成功才记冷却起点(失败不计时，避免失败后还要等3分钟)
+                try { localStorage.setItem('tfjl_priv_last_upload_at', String(Date.now())); } catch (e) {}
                 const nPro = (s.lineups && s.lineups.projects) ? s.lineups.projects.length : 0;
                 const kb = Math.round((s.bytes || 0) / 1024);
                 const usedPwd = pwd();

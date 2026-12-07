@@ -668,11 +668,15 @@ class PrivateSync {
                         final p = ctrl.text.trim();
                         final err = checkPwd(p);
                         if (err != null) { setD(() => msg = '❌ $err'); return; }
+                        // 🔴 上传冷却3分钟
+                        final cool = await PrivateSync.uploadCooldownLeft();
+                        if (cool != null) { setD(() => msg = '⏳ $cool'); return; }
                         setD(() { busy = true; msg = '⏳ 正在上传改动…'; });
                         try {
                           final done = await uploadChangedProjects(p, onProgress: (s) {
                             setD(() => msg = '⏳ $s');
                           });
+                          await PrivateSync.markUploaded(); // 成功才计冷却
                           setD(() { busy = false; msg = '✅ 已同步 $done 个项目到云端。PC 端点「下载并覆盖」即可拿到。'; });
                         } catch (e) {
                           setD(() { busy = false; msg = '❌ $e'; });
@@ -703,6 +707,9 @@ class PrivateSync {
                   final p = ctrl.text.trim();
                   final err = checkPwd(p);
                   if (err != null) { setD(() => msg = '❌ $err'); return; }
+                  // 🔴 上传冷却3分钟（选阵容前先检查，避免选完才被告知）
+                  final cool = await PrivateSync.uploadCooldownLeft();
+                  if (cool != null) { setD(() => msg = '⏳ $cool'); return; }
                   final lib = await ProjectLibrary.load();
                   if (lib.isEmpty) { setD(() => msg = '❌ 没有本地阵容可同步'); return; }
                   if (!ctx2.mounted) return;
@@ -717,6 +724,7 @@ class PrivateSync {
                     final done = await syncLocalProjectsToCloud(p, chosen, onProgress: (s) {
                       setD(() => msg = '⏳ $s');
                     });
+                    await PrivateSync.markUploaded(); // 成功才计冷却
                     setD(() { busy = false; msg = '✅ 已追加 $done 个本地阵容到云端（同名/同编号后者覆盖前者）。'; });
                     onApplied?.call();
                   } catch (e) {
@@ -752,6 +760,26 @@ class PrivateSync {
   }
 
   // ===== 🔴 双向同步：手机改云端项目后，增量回传单个项目文件（2026-12-08） =====
+  /// 上传冷却：两次上传间隔至少3分钟，避免短时间反复上传触发GitHub限流。
+  /// 返回 null=可以上传，否则返回剩余时间提示文字。
+  static const _lastUploadKey = 'tfjl_mobile_last_upload_at';
+  static const _uploadCooldownMs = 3 * 60 * 1000;
+  static Future<String?> uploadCooldownLeft() async {
+    final p = await SharedPreferences.getInstance();
+    final lastAt = p.getInt(_lastUploadKey) ?? 0;
+    if (lastAt == 0) return null;
+    final elapsed = DateTime.now().millisecondsSinceEpoch - lastAt;
+    if (elapsed >= _uploadCooldownMs) return null;
+    final left = ((_uploadCooldownMs - elapsed) / 1000).ceil();
+    return '上传太频繁：距上次上传不足 3 分钟，请再等 ${left ~/ 60} 分 ${left % 60} 秒。短时间反复上传会触发云端限流。';
+  }
+
+  /// 上传成功后调用，记录冷却起点（失败不调用）
+  static Future<void> markUploaded() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt(_lastUploadKey, DateTime.now().millisecondsSinceEpoch);
+  }
+
   static const pendingEditsKey = 'tfjl_cloud_pending_edits'; // 待上传的 _pNNNN.json 列表
 
   /// 递归清洗参考图（与PC端stripImages一致）：referenceImages/img/image/base64/dataUrl 字段全剔除
