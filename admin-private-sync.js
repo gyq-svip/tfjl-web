@@ -27,7 +27,24 @@
                 return await r.json();
             }
             if ((r.status === 403 || r.status === 429) && attempt < 4) {
-                const wait = 2000 * (attempt + 1);
+                // 🔴 2026-12-09：区分「主配额耗尽」和「次要限流」。两者都是403 rate limit，
+                //    主配额要等1小时(退避没用)，次要限流要等几分钟。读 x-ratelimit-reset 算恢复时间，
+                //    给明确提示，别让用户以为代码坏了狂点删除(越点越限流)。
+                const resetH = r.headers.get('x-ratelimit-reset');
+                const msg = (await r.clone().text()).slice(0, 200);
+                const isRate = /rate limit/i.test(msg);
+                if (isRate && attempt >= 2) {
+                    let waitMin = '';
+                    if (resetH) {
+                        const sec = Math.max(0, Number(resetH) - Date.now() / 1000);
+                        if (sec > 0 && sec < 7200) waitMin = '约 ' + Math.ceil(sec / 60) + ' 分钟后';
+                    }
+                    const e = new Error(waitMin ? ('⏳ GitHub 请求限流，' + waitMin + '自动恢复。请稍后再删，连续点击会延长限流。') : '⏳ GitHub 请求限流，请等 5~10 分钟后再删（连续点击会延长限流）。');
+                    e.rateLimit = true;
+                    throw e;
+                }
+                // 次要限流/偶发403：退避重试（等待逐级加大）
+                const wait = (isRate ? 8000 : 2000) * (attempt + 1);
                 await new Promise(function (res) { setTimeout(res, wait); });
                 continue;
             }
@@ -147,7 +164,7 @@
             catch (e) { if (!/422/.test(e.message || '')) throw e; }
             st.textContent = '✅ 已删除 ' + done + ' 个文件（' + key + '）';
             await window.privSyncAdminRefresh();
-        } catch (e) { st.textContent = '❌ ' + (e.message || e); }
+        } catch (e) { st.textContent = (e.rateLimit ? '⏳ ' : '❌ ') + (e.message || e); }
     };
 
     // 🔴 2026-12-09 修复「删除整组删不掉」：改为一次 PATCH 删整组。
@@ -165,7 +182,9 @@
             await api('/gists/' + GID, { method: 'PATCH', noParse: true, body: JSON.stringify({ files: files }) });
             return { done: names.length, failed: 0 };
         } catch (e) {
-            // 一次删失败（可能部分成功）：逐个重试兜底，仍按 manifest 最后
+            // 🔴 限流时绝不逐个重试（会追加几十次请求、越删越锁）；直接抛出让用户等恢复
+            if (e.rateLimit) throw e;
+            // 一次删失败(非限流，可能部分成功)：逐个重试兜底，仍按 manifest 最后
             if (st) st.textContent = '⚠️ 批量删除失败，逐个重试…';
             const ordered = names.filter(function (n) { return n !== manifestName; }).concat(names.indexOf(manifestName) >= 0 ? [manifestName] : []);
             let done = 0, failed = 0;
@@ -193,7 +212,7 @@
             }
             st.textContent = (failed ? '⚠️ ' + failed + ' 个失败（限流），请稍后重试：' : '✅ ') + '已删除 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
-        } catch (e) { st.textContent = '❌ ' + (e.message || e); }
+        } catch (e) { st.textContent = (e.rateLimit ? '⏳ ' : '❌ ') + (e.message || e); }
     };
 
     window.privSyncAdminClean = async function () {
@@ -211,6 +230,6 @@
             }
             st.textContent = (failed ? '⚠️ ' + failed + ' 个失败（限流），请稍后重试：' : '✅ ') + '已清理 ' + list.length + ' 份数据（' + done + ' 个文件）';
             await window.privSyncAdminRefresh();
-        } catch (e) { st.textContent = '❌ ' + (e.message || e); }
+        } catch (e) { st.textContent = (e.rateLimit ? '⏳ ' : '❌ ') + (e.message || e); }
     };
 })();
