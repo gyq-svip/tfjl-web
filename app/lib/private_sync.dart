@@ -146,7 +146,7 @@ class PrivateSync {
 
   /// 更新明文活跃索引：只记哈希文件名 + 时间，不记密码/昵称
   /// raw 直链读取单文件（绝不走 API：API 会返回整个 gist 含 3MB 文件，国内常被截断）
-  static Future<String?> _rawRead(String name, {void Function(String)? onProgress, bool silent = false}) async {
+  static Future<String?> _rawRead(String name, {void Function(String)? onProgress, bool silent = false, bool allowApiFallback = false}) async {
     void tip(String s) { if (!silent) onProgress?.call(s); }
     // 🔴 实测：源1约1.3秒、源3(raw.githubusercontent)国内20秒超时失败 → 源1优先，超时缩到25秒快速失败
     final urls = [
@@ -163,6 +163,12 @@ class PrivateSync {
       } catch (e) {
         tip('直链 ${i + 1} 失败：${e.toString().contains('Timeout') ? '超时' : '连接错误'}，换下一个…');
       }
+    }
+    // 🔴 2026-12-09 两个 raw 直链都失败才退回 API（仅目录/manifest读取开启，普通项目读取不用）：
+    //    API 拉整个 gist(~1MB/300文件)国内不开代理要2~9秒，raw直链只要1~2秒；但raw域名偶发不稳，留API保底。
+    if (allowApiFallback) {
+      tip('直链都失败，改用 API 兜底（可能较慢）…');
+      try { return await GistClient.readFileApiFirst(gistId, name); } catch (_) {}
     }
     return null;
   }
@@ -217,7 +223,7 @@ class PrivateSync {
     } catch (_) {} // 其它异常(网络/解析)忽略，不阻断绑定
 
     onProgress?.call('正在读取云端目录（几KB，很快）…');
-    final txt = await GistClient.readFileApiFirst(gistId, name);
+    final txt = await _rawRead(name, allowApiFallback: true);
     if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
     final trimmed = txt.trimRight();
     if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
@@ -335,8 +341,8 @@ class PrivateSync {
   static Future<Map<String, dynamic>> download(String pwd, {void Function(String)? onProgress}) async {
     final name = fileNameFor(pwd);
     onProgress?.call('正在读取云端（与图库相同链路）…');
-    // 🔴 与阵容图库走完全同一条老路：readFileApiFirst（API+token → raw 兜底）
-    final txt = await GistClient.readFileApiFirst(gistId, name);
+    // 🔴 2026-12-09 改为 raw 直链优先（国内不开代理时 API 拉整个gist要2~9秒，raw只要1~2秒）
+    final txt = await _rawRead(name, allowApiFallback: true);
     if (txt == null || txt.isEmpty) throw const FormatException('没有找到该密码对应的云端数据，请检查网络和密码');
     final trimmed = txt.trimRight();
     if (!trimmed.endsWith('}') || !trimmed.contains('"ct"')) {
@@ -440,7 +446,7 @@ class PrivateSync {
       final last = prefs.getInt('cloud_index_refresh_at') ?? 0;
       if (DateTime.now().millisecondsSinceEpoch - last < 24 * 3600 * 1000) return null;
       final name = fileNameFor(pwd);
-      final txt = await GistClient.readFileApiFirst(gistId, name);
+      final txt = await _rawRead(name, allowApiFallback: true);
       if (txt == null || txt.isEmpty) return null;
       final env = jsonDecode(txt) as Map<String, dynamic>;
       final m = decrypt(env, pwd);
@@ -468,7 +474,7 @@ class PrivateSync {
     (() async {
       try {
         final name = fileNameFor(pwd);
-        final txt = await GistClient.readFileApiFirst(gistId, name);
+        final txt = await _rawRead(name, allowApiFallback: true);
         if (txt == null || txt.isEmpty) return;
         final env = jsonDecode(txt) as Map<String, dynamic>;
         final m = decrypt(env, pwd);
@@ -485,7 +491,7 @@ class PrivateSync {
   /// 强制刷新索引（点「刷新」按钮）：忽略缓存直接拉新
   static Future<List<Map<String, dynamic>>> refreshIndex(String pwd) async {
     final name = fileNameFor(pwd);
-    final txt = await GistClient.readFileApiFirst(gistId, name);
+    final txt = await _rawRead(name, allowApiFallback: true);
     if (txt == null || txt.isEmpty) return [];
     final env = jsonDecode(txt) as Map<String, dynamic>;
     final m = decrypt(env, pwd);
@@ -862,9 +868,9 @@ class PrivateSync {
     if (projects.isEmpty) return 0;
     final name = fileNameFor(pwd);
 
-    // 1) 读 manifest（API优先，失败退raw）
+    // 1) 读 manifest（raw直链优先，失败才退API）
     onProgress?.call('读取云端目录…');
-    final mtxt = await GistClient.readFileApiFirst(gistId, name);
+    final mtxt = await _rawRead(name, allowApiFallback: true);
     if (mtxt == null || mtxt.isEmpty) throw const FormatException('读不到云端目录，请先绑定/上传一次');
     final env = jsonDecode(mtxt) as Map<String, dynamic>;
     final manifest = decrypt(env, pwd);
