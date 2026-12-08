@@ -105,33 +105,18 @@ class MobileHeartbeat {
     }
   }
 
-  /// 🔴 2026-12-03 构造 entries 并合并旧文件（与网页 _mergeDiagEntries 同口径）:
-  ///   手机埋点 actionCounts/pageViews → entries {fn, gistId:'feature', count}（非写入本地操作）
-  ///   这样管理端「全量上报文件」的总操作数/非写入列不再全是0。
+  /// 🔴 2026-12-08 修复埋点次数虚高：直接上报本地累计值，不再叠加旧文件。
+  ///   旧逻辑：本地累计值(从安装以来，如app_open=300) + 旧诊断文件entries里的值 → 覆盖写回，
+  ///   每次心跳 = 上次文件值 + 本地累计 → 翻倍滚到几千。
+  ///   新逻辑：手机端 writeFile 是整体覆盖(非PATCH累加)，直接上报本地累计值即可，
+  ///   文件里永远是当前真实总数，面板 count+= 只对真正的写Gist埋点生效(feature不累加)。
   Future<List<Map<String, dynamic>>> _mergedEntries(String anonId, Map<String, dynamic> tel) async {
     final acc = <String, int>{};
-    // 本次埋点：操作名→次数 + 页面浏览→次数
     final ac = tel['actionCounts'];
-    if (ac is Map) ac.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc[k.toString()] = (acc[k.toString()] ?? 0) + n; });
+    if (ac is Map) ac.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc[k.toString()] = n; });
     final pv = tel['pageViews'];
-    if (pv is Map) pv.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc['页面:$k'] = (acc['页面:$k'] ?? 0) + n; });
-    // 读旧文件的 entries 累加（防止每次心跳覆盖历史）
-    try {
-      final old = await GistClient.readFileApiFirst(diagGistId, 'diag-$anonId.json')
-          .timeout(const Duration(seconds: 10));
-      if (old != null && old.isNotEmpty) {
-        final p = jsonDecode(old);
-        final es = (p is Map ? p['entries'] : null);
-        if (es is List) {
-          for (final e in es) {
-            if (e is! Map) continue;
-            final fn = e['fn']?.toString() ?? '';
-            final n = e['count'] is int ? e['count'] as int : (int.tryParse(e['count']?.toString() ?? '') ?? 0);
-            if (fn.isNotEmpty && n > 0) acc[fn] = (acc[fn] ?? 0) + n;
-          }
-        }
-      }
-    } catch (_) {}
+    if (pv is Map) pv.forEach((k, v) { final n = v is int ? v : int.tryParse(v.toString()) ?? 0; if (n > 0) acc['页面:$k'] = n; });
+    // 🔴 关键：不再读旧文件累加。本地 Telemetry 累计值本身就是真实总数，直接上报。
     return acc.entries.map((e) => <String, dynamic>{'fn': e.key, 'gistId': 'feature', 'count': e.value}).toList();
   }
 

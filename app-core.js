@@ -611,6 +611,12 @@
         // gid 用于配合 _gistLabel 拿到房间/脚本中文名，让「其他」归并成可读标签
         function _fnZh(gid, fn) {
             if (!fn) return '未知操作';
+            // 🔴 2026-12-08 页面埋点「页面:xxx」要先翻译（含中文"页面"会被下面的中文判断提前返回）
+            if (fn.indexOf('页面:') === 0) {
+                const PM = { home: '主页', chat: '聊天', library: '图库', dr: 'Boss减伤', tools: '工具箱', coll: '收藏', dri: 'Boss减伤', settings: '设置', tool: '工具' };
+                const pg = fn.substring(3);
+                return '浏览页面-' + (PM[pg] || pg);
+            }
             // 🔴 2026-08-30 修复「功能使用 TOP 全是未知操作」：__recordFeatureUse 记录的 fn 本身就是
             //    人类可读的中文功能名（如「计算器」「记事本」「保存项目」「APP设置开关:autoBackup」），
             //    不在下方英文内部函数名 MAP 里 → 此前全部落入兜底被显示成「未知操作」。
@@ -641,9 +647,19 @@
                 'other': '其他操作',
                 'pullDiag': '读取诊断',
                 'diag': '诊断操作',
-                'feature': '功能使用'
+                'feature': '功能使用',
+                // 🔴 2026-12-08 手机端埋点名翻译成中文（此前英文内部名不在表里，面板裸显示英文）
+                'app_open': '打开App', 'app_resume': 'App回到前台', 'app_background': 'App退到后台',
+                'quick': '快捷操作', 'tab': '切换主页Tab', 'tool': '使用工具', 'library_open': '打开图库',
+                'update_check': '检查更新', 'dr_cfg_save': '保存Boss减伤配置', 'dr_import': '导入Boss减伤',
+                'backup_export': '备份导出', 'backup_import': '备份导入', 'bg_set': '设置背景',
+                'card_default_change': '修改卡牌默认设置', 'chat_import': '聊天导入阵容', 'chat_post': '聊天发消息',
+                'featured_use': '使用精选阵容', 'script_apply': '应用脚本', 'share_import': '分享导入'
             };
             if (MAP[fn]) return MAP[fn];
+            // 动态埋点带参数（如 quick:xxx / tab:xxx / tool:xxx）：拆前缀翻译
+            const dyn = /^(quick|tab|tool|card_default_change|bg_set)[:：](.+)$/.exec(fn);
+            if (dyn && MAP[dyn[1]]) return MAP[dyn[1]] + '(' + dyn[2] + ')';
             // 兜底（2026-09-05 用户要求"杜绝不明写入"）：宁可原样显示内部函数名，也绝不显示笼统"未知操作"
             return fn;
         }
