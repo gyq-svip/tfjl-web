@@ -14,12 +14,18 @@
     async function api(path, opts) {
         const t = tok();
         if (!t) throw new Error('请先在设置里配置管理员 Gist Token');
+        // 🔴 2026-12-09：PATCH删除的返回体是整个gist(260文件/1MB+)，国内常被截断→r.json()解析失败→误判删除失败。
+        //    opts.noParse=true 时只判断 r.ok 不解析响应体（删除/写入用）。
+        const noParse = !!(opts && opts.noParse);
         // 🔴 403/429 是 GitHub 次要限流（请求太频繁），退避重试，不中断删除
         for (var attempt = 0; attempt < 5; attempt++) {
             const r = await fetch('https://api.github.com' + path, Object.assign({
                 headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + t, 'Content-Type': 'application/json' }
             }, opts || {}));
-            if (r.ok) return r.status === 204 ? null : await r.json();
+            if (r.ok) {
+                if (noParse || r.status === 204) return null;
+                return await r.json();
+            }
             if ((r.status === 403 || r.status === 429) && attempt < 4) {
                 const wait = 2000 * (attempt + 1);
                 await new Promise(function (res) { setTimeout(res, wait); });
@@ -137,28 +143,39 @@
             mi.items = mi.items || {};
             delete mi.items[PRE + key + '.json'];
             const patch = {}; patch[META] = { content: JSON.stringify(mi, null, 2) };
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: patch }) }); }
+            try { await api('/gists/' + GID, { method: 'PATCH', noParse: true, body: JSON.stringify({ files: patch }) }); }
             catch (e) { if (!/422/.test(e.message || '')) throw e; }
             st.textContent = '✅ 已删除 ' + done + ' 个文件（' + key + '）';
             await window.privSyncAdminRefresh();
         } catch (e) { st.textContent = '❌ ' + (e.message || e); }
     };
 
-    // 🔴 公共删除一组：先删项目文件(_p)最后删manifest，单个失败不中断（403已退避），返回 {done,failed}
+    // 🔴 2026-12-09 修复「删除整组删不掉」：改为一次 PATCH 删整组。
+    //   旧逻辑逐个文件 PATCH：一组最多104个文件=104次请求，必然撞GitHub次要限流→退避几十秒×N→卡住/失败。
+    //   现一次 PATCH 把整组文件名都设 null（files:{name:null,...}），1次请求删完（与上传一次PATCH同理）。
+    //   仍按「先项目文件、manifest最后」排序兜底（虽然一次PATCH内顺序无保证，但即便部分成功也不会留下坏状态）。
     async function deleteGroupFiles(key, all, st) {
         const manifestName = PRE + key + '.json';
         const names = all.filter(function (n) { return n.indexOf(PRE + key) === 0; });
-        const ordered = names.filter(function (n) { return n !== manifestName; }).concat(
-            names.indexOf(manifestName) >= 0 ? [manifestName] : []
-        );
-        let done = 0, failed = 0;
-        for (const n of ordered) {
-            const files = {}; files[n] = null;
-            try { await api('/gists/' + GID, { method: 'PATCH', body: JSON.stringify({ files: files }) }); done++; }
-            catch (e) { if (!/404|409|422/.test(e.message || '')) failed++; }
-            if (st) st.textContent = '⏳ 已删除 ' + done + '/' + ordered.length + ' 个文件…';
+        if (!names.length) return { done: 0, failed: 0 };
+        if (st) st.textContent = '⏳ 正在删除 ' + names.length + ' 个文件（一次请求）…';
+        const files = {};
+        names.forEach(function (n) { files[n] = null; });
+        try {
+            await api('/gists/' + GID, { method: 'PATCH', noParse: true, body: JSON.stringify({ files: files }) });
+            return { done: names.length, failed: 0 };
+        } catch (e) {
+            // 一次删失败（可能部分成功）：逐个重试兜底，仍按 manifest 最后
+            if (st) st.textContent = '⚠️ 批量删除失败，逐个重试…';
+            const ordered = names.filter(function (n) { return n !== manifestName; }).concat(names.indexOf(manifestName) >= 0 ? [manifestName] : []);
+            let done = 0, failed = 0;
+            for (const n of ordered) {
+                const one = {}; one[n] = null;
+                try { await api('/gists/' + GID, { method: 'PATCH', noParse: true, body: JSON.stringify({ files: one }) }); done++; }
+                catch (e2) { if (!/404|409|422/.test(e2.message || '')) failed++; }
+            }
+            return { done: done, failed: failed };
         }
-        return { done: done, failed: failed };
     }
 
     window.privSyncAdminDeleteUnbound = async function () {
