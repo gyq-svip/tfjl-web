@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.027';
-const DEPLOY_TAG = 's20261209-0510';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.028';
+const DEPLOY_TAG = 's20261211-2340';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -507,7 +507,19 @@ self.addEventListener('fetch', (event) => {
 
     // 🔴 2026-09-22 内容哈希版 JS/CSS：cacheFirst（URL 即内容指纹 → 缓存不可能过期）。
     //    这是"打开秒开 + 小更新只下变化文件"的关键；其余 JS/CSS 维持 networkFirst（旧行为）。
+    // 带内容hash的JS/CSS：cacheFirst（URL即内容指纹→缓存不可能过期）。
+    // 升级时的保留由 _preserveCurrentHashedAssets() 负责（从旧runtime搬到新runtime），无需跨版本永久缓存(会膨胀)。
     if (_isHashedAsset(url)) {
+        event.respondWith(cacheFirst(request, CACHE_RUNTIME, _offline));
+        return;
+    }
+
+    // 🔴 2026-12-11 修复「不开VPN时主页右下角阵容识别入口消失」：
+    //    recognize.js/app-deepsea.js/app-skinmaker.js 由 loader.js 空闲懒加载，URL是?v=8(非内容hash)，
+    //    旧逻辑落进 networkFirst 8秒超时→不开VPN加载失败→recognize.js没执行→它创建的📷浮窗按钮就没了。
+    //    这三个是独立功能模块(不参与首屏渲染)，缓存旧的顶多功能略旧、不会白屏 → 用 cacheFirst 秒回。
+    //    注意：用 CACHE_RUNTIME(会随版本清)，避免真更新后永久卡旧版；无缓存时照常联网拉新的。
+    if (/\/(recognize|app-deepsea|app-skinmaker)\.js(\?|$)/.test(url.pathname)) {
         event.respondWith(cacheFirst(request, CACHE_RUNTIME, _offline));
         return;
     }
@@ -544,7 +556,7 @@ self.addEventListener('fetch', (event) => {
     // 不再 staleWhileRevalidate 先返回可能损坏的旧缓存（旧缓存 app-core.js 缺失 HB_JITTER 导致白屏）。
     // 网络优先 + 超时(8s)回退缓存，保证用户永远拿到线上正确文件。
     if (request.mode === 'navigate' || request.destination === 'document') {
-        event.respondWith(networkFirst(request, CACHE_RUNTIME, _offline));
+        event.respondWith(networkFirst(request, CACHE_RUNTIME, _offline, NAV_TIMEOUT));
         return;
     }
     if (['script', 'style'].includes(request.destination)) {
@@ -566,9 +578,12 @@ self.addEventListener('fetch', (event) => {
 // ============================================================
 // 网络请求超时保护：超过 TIMEOUT 毫秒放弃线上，避免 SW 被慢网络卡死（之前无超时 → 缓存清空后无限等线上 → 白屏/卡死）
 const NET_TIMEOUT = 8000;
-function _timeoutFetch(request) {
+// 🔴 2026-12-11 导航HTML专用短超时3秒：不开VPN时GitHub Pages连接要卡满8秒才回退缓存→EXE打开费劲。
+//    JS/CSS都是内容哈希版(cacheFirst秒开)，HTML缓存旧一点无妨(它只是壳，真正内容由hash JS决定)。
+const NAV_TIMEOUT = 3000;
+function _timeoutFetch(request, timeoutMs) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), NET_TIMEOUT);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || NET_TIMEOUT);
     return fetch(request, { cache: 'no-store', signal: ctrl.signal })
         .finally(() => clearTimeout(timer));
 }
@@ -634,12 +649,12 @@ async function _matchNavFallback(cache, request) {
     return undefined;
 }
 
-function networkFirst(request, cacheName, offline) {
+function networkFirst(request, cacheName, offline, timeoutMs) {
     return caches.open(cacheName).then((cache) => {
         // 🔴 2026-09-22 离线快速通道：系统明确离线时跳过必然失败的网络尝试，直接回退缓存（0 秒）
         if (offline) return _matchNavFallback(cache, request);
         const isNav = (request.mode === 'navigate' || request.destination === 'document');
-        return _timeoutFetch(request).then((networkResponse) => {
+        return _timeoutFetch(request, timeoutMs).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
                 // 仅更新缓存，不比较文本、不弹气泡
                 cache.put(request, networkResponse.clone()).catch(() => {});
