@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.030';
-const DEPLOY_TAG = 's20261212-2332';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.031';
+const DEPLOY_TAG = 's20261212-2340';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -484,6 +484,14 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    // 🔴 2026-12-12「仅一次走网络」：forceRefreshLatest发来FORCE_NETWORK_ONCE后，本次加载所有同源静态资源
+    //    强制回源(networkFirst)+把新版写进CACHE_ASSETS。不清缓存→皮肤/未变文件保留→不开VPN也不会全量重下。
+    //    只对本站资源生效；30秒后标记自动失效(消息监听里设的定时器)。
+    if (self.__forceNetOnce && url.origin === self.location.origin && request.method === 'GET') {
+        event.respondWith(networkFirst(request, CACHE_ASSETS, false));
+        return;
+    }
+
     // 🔴 内置背景图（bg/…）：走"跨版本保留"的 CACHE_ASSETS —— 首拉后无论多少次部署/升级都不再重下。
     if (url.pathname.indexOf('/bg/') >= 0) {
         event.respondWith(staleWhileRevalidate(request, CACHE_ASSETS, _offline));
@@ -738,6 +746,17 @@ function networkFirst(request, cacheName, offline, timeoutMs) {
 // 消息通信
 // ============================================================
 self.addEventListener('message', (event) => {
+    // 🔴 2026-12-12「仅一次走网络」：双击右下角/升级时发此消息，本次加载所有资源强制回源+更新缓存，
+    //    不清缓存/不注销SW；30秒自动失效(防止标记卡住)，也可由FORCE_NETWORK_DONE提前清。
+    if (event.data === 'FORCE_NETWORK_ONCE') {
+        self.__forceNetOnce = true;
+        try { clearTimeout(self.__forceNetTimer); } catch (e) {}
+        self.__forceNetTimer = setTimeout(function () { self.__forceNetOnce = false; }, 60000);
+    }
+    if (event.data === 'FORCE_NETWORK_DONE') {
+        self.__forceNetOnce = false;
+        try { clearTimeout(self.__forceNetTimer); } catch (e) {}
+    }
     if (event.data === 'SKIP_WAITING') {
         self.skipWaiting();
     }

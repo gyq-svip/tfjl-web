@@ -4544,95 +4544,34 @@
 
         // 菜单「刷新最新资源」：清理所有缓存并强制重新加载，确保拿到最新前端
         // 核心优化：用时间戳 URL 强刷，彻底绕过浏览器/SW/WebView 各级缓存
+        // 🔴 2026-12-12 重写为「仅一次强制走网络」：不清缓存、不注销SW。
+        //    双击右下角/升级气泡等都走这里——只让下次加载从网络拉最新资源并更新缓存，
+        //    其余缓存(皮肤/动画/未变hash文件)全部保留→不开VPN也不会全量重下卡死。
         async function forceRefreshLatest() {
-            // 🔴 2026-09-04：强刷前把阵容输入框内容存草稿，刷新后自动恢复（防止编辑内容丢失）
+            // 保存编辑中的草稿/项目，防止刷新丢失（原逻辑保留）
             try { if (typeof window.__tfjlSaveEditorDraft === 'function') window.__tfjlSaveEditorDraft(); } catch (e) {}
-            // 🔴 关键修复：升级/强刷前，先把当前编辑中的项目、记事本等数据落盘，
-            // 避免「编辑一半突然自动升级」导致未保存内容丢失（用户明确要求：自动升级绝不能丢数据）。
             try {
                 if (typeof window.__tfjlSaveAllProjects === 'function') {
-                    const list = (typeof window.__tfjlLoadProjectList === 'function')
-                        ? await window.__tfjlLoadProjectList() : null;
+                    const list = (typeof window.__tfjlLoadProjectList === 'function') ? await window.__tfjlLoadProjectList() : null;
                     if (list) await window.__tfjlSaveAllProjects(list);
                 }
-            } catch (e) { console.warn('[升级前落盘] 失败（不阻塞升级）:', e); }
-            // 不弹"清理缓存/跳过SW"提示框（用户要求静默强刷）
-            const t = { success() {} };
+            } catch (e) { console.warn('[刷新前落盘] 失败（不阻塞）:', e); }
+            try { localStorage.setItem('TFJL_ReloadRedDotSuppress', String(Date.now())); } catch (e) {}
             try {
-                // 1. 通知 Service Worker 清缓存
-                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                    await new Promise((resolve) => {
-                        let done = false;
-                        const onMsg = (e) => {
-                            if (e.data === 'CACHE_CLEARED' && !done) {
-                                done = true;
-                                navigator.serviceWorker.removeEventListener('message', onMsg);
-                                resolve();
-                            }
-                        };
-                        navigator.serviceWorker.addEventListener('message', onMsg);
-                        navigator.serviceWorker.controller.postMessage('CLEAR_CACHE');
-                        setTimeout(() => { if (!done) { done = true; resolve(); } }, 2500);
-                    });
-                }
-                // 2. 双保险：直接清空 CacheStorage
-                if (window.caches) {
-                    const names = await caches.keys();
-                    await Promise.all(names.map((n) => caches.delete(n)));
-                }
-                // 🔴 2026-08-29 标记：双击刷新/强制刷新后 60 秒内抑制需求墙红点闪烁
-                // reload 后 scheduleWallAttention 会读到 localStorage 标记, 60 秒内强制清空红点
-                // （改 localStorage 而非 sessionStorage：Tauri WebView reload 时 sessionStorage 可能丢，导致刷新完立刻闪红点）
-                try { localStorage.setItem('TFJL_ReloadRedDotSuppress', String(Date.now())); } catch (e) {}
-                // 2.5 🔴 关键修复：sw.js 改为"安装后 waiting 不自动激活"，
-                // 仅删缓存+reload 不足以让新 SW 接管（旧 SW 仍按旧 CACHE_VERSION 重新缓存旧文件 → 永远拿不到新版）。
-                // 必须显式让处于 waiting 的新 SW 立即激活(skipWaiting)，否则强制刷新后仍是旧版。
-                if ('serviceWorker' in navigator) {
-                    try {
-                        const reg = await navigator.serviceWorker.getRegistration();
-                        if (reg && reg.waiting) {
-                            reg.waiting.postMessage('SKIP_WAITING');
-                        }
-                        // 也尝试直接给当前 controller 发（兼容某些状态）
-                        if (navigator.serviceWorker.controller) {
-                            navigator.serviceWorker.controller.postMessage('SKIP_WAITING');
-                        }
-                    } catch (e) {}
-                }
-                // 3. 清除 localStorage 标记 + 启动动画标记
-                try {
-                    localStorage.removeItem('TFJL_NotFirst');
-                    localStorage.removeItem('TFJL_CachedHTML');
-                    // 🔴 修复：静默强刷(小版本自动升级)后声望面板状态被重置的 bug。
-                    // 声望面板：把当前真实显示状态再固化一次（关=0 保持关，开=1 保持开），强刷后初始化读取不回退默认开启。
-                    // 注：消息墙红点已改为「已读指纹集合」(TFJL_WallReadKeys) 持久化，强刷自动保留，无需在此处理；
-                    //     此前基于时间戳(TFJL_WallLastSeen)的方案会因跨设备时钟不一致误判未读，已废弃。
-                    try {
-                        const rp = document.getElementById('reputationPanel');
-                        if (rp) localStorage.setItem('TFJL_RepPanelOpen', (rp.style.display === 'flex') ? '1' : '0');
-                    } catch (e) {}
-                } catch(e) {}
-                // 4. 🔴 强制注销当前所有 SW 注册（无条件）。
-                // 之前只在"无 waiting SW"时才 unregister，但线上已部署新 SW(228)、旧 SW(225) 仍
-                // controlling + 新 SW 处于 waiting 时，skipWaiting 异步未生效 → reload 后仍被旧 SW 接管，
-                // 页面一直显示 HTML 写死的 fallback "s1.0.225" 拿不到 228。
-                // 直接 unregister 全部 + 清空 cache，reload 后浏览器重新 install 最新 228 SW，干净彻底。
-                if ('serviceWorker' in navigator) {
-                    try {
-                        const regs = await navigator.serviceWorker.getRegistrations();
-                        await Promise.all(regs.map(r => r.unregister()));
-                    } catch (e) {}
-                }
-            } catch (e) { /* 清理阶段出错不阻塞，继续强刷 */ }
-            // 强刷：带时间戳 URL + hard reload，彻底绕过各级缓存
-            try { if (typeof showToast === 'function') showToast('🔄 正在强制刷新获取最新版...'); } catch (e) {}
-            setTimeout(() => {
+                const rp = document.getElementById('reputationPanel');
+                if (rp) localStorage.setItem('TFJL_RepPanelOpen', (rp.style.display === 'flex') ? '1' : '0');
+            } catch (e) {}
+            // 关键：告诉SW"下一次加载强制走网络拉新"(SW收到后对本次所有资源networkFirst+更新缓存，30秒后自动失效)
+            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                try { navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_ONCE'); } catch (e) {}
+            }
+            try { localStorage.setItem('TFJL_NetworkOnce', String(Date.now())); } catch (e) {}
+            try { if (typeof showToast === 'function') showToast('🔄 正在联网获取最新版（仅此次，不清缓存）...'); } catch (e) {}
+            setTimeout(function () {
                 const url = new URL(location.href);
                 url.search = url.search.replace(/[?&]_t=\d+/, '') + '&_t=' + Date.now();
-                // 🔴 改用 location.reload(true) 硬刷新：比 location.replace 更可靠，
-                // 不受 SW 重新注册的异步时序影响（Tauri WebView 下 replace 偶发"点了没反应"）。
                 try { window.location.href = url.toString(); } catch (e) { location.reload(true); }
-            }, 600);
+            }, 300);
         }
 
         // 菜单「更新皮肤资源」：优先从 Gitee 发行版下载皮肤包解压到本地（本地化，无网可用）；

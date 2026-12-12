@@ -96,6 +96,14 @@
         //    看到 mainContent.visible 或 passwordOverlay 可见才收；超时 12 秒显示慢网提示+重试。
         window.addEventListener('load', function () {
             try { window._pageLoaded = true; } catch (e) {}
+            // 🔴 2026-12-12：若本次是「双击右下角强制走网络」触发的加载，资源已全部联网拉新完成，
+            //    立刻通知SW清除一次性网络标记→恢复缓存优先(否则要等60秒自动过期，期间正常操作也走网络)。
+            try {
+                if (localStorage.getItem('TFJL_NetworkOnce') && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_DONE');
+                    localStorage.removeItem('TFJL_NetworkOnce');
+                }
+            } catch (e) {}
             // 🔴 2026-12-06「界面优先」兜底：脚本已下载完，最多再等 3 秒就主动显示界面，
             //    app-core 的 async 初始化（IndexedDB/默认项目/网络统计）继续在后台跑，不让人盯黑屏。
             setTimeout(function () {
@@ -1048,7 +1056,7 @@
             </div>
         </div>
 
-        <script defer src="app-features.js?v=h29a9c161"></script>
+        <script defer src="app-features.js?v=had2ce4b6"></script>
 
         <!-- 项目操作菜单（折叠） -->
         <div id="projectMenu" style="display:none;position:fixed;z-index:9998;background:rgba(40,40,70,0.98);border:1px solid rgba(255,215,0,0.3);border-radius:10px;padding:10px;min-width:200px;max-height:85vh;overflow-y:auto;box-shadow:0 4px 15px rgba(0,0,0,0.4);">
