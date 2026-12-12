@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.029';
-const DEPLOY_TAG = 's20261212-2310';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.030';
+const DEPLOY_TAG = 's20261212-2332';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -305,9 +305,14 @@ async function _preserveCurrentHashedAssets() {
         //    这里用"干净合成 Response"存两种键（/index.html 与目录根），断网回退时任意一个都能打开。
         //    activate 一定发生在联网时（SW 更新本身就要联网下载）→ 每次升级都会刷新这份 HTML。
         try {
-            for (const k of new Set([idxUrl.href, new URL('./', self.registration.scope).href])) {
+            const htmlKeys = new Set([idxUrl.href, new URL('./', self.registration.scope).href]);
+            const durableHtml = await caches.open(CACHE_ASSETS);
+            for (const k of htmlKeys) {
                 try {
-                    await dst.put(k, new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+                    const htmlResp = new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+                    await dst.put(k, htmlResp.clone());
+                    // 🔴 2026-12-12：HTML也镜像到持久缓存，导航走CACHE_ASSETS → 升级清runtime也不丢 → 永远秒开
+                    await durableHtml.put(k, htmlResp.clone());
                 } catch (e) {}
             }
         } catch (e) {}
@@ -441,7 +446,8 @@ self.addEventListener('fetch', (event) => {
     // 🔴 调试模式：同源静态资源(js/css/html)强制 networkFirst，不读缓存。网络失败才回退缓存。
     try {
         const u = new URL(request.url);
-        if (_devMode && u.origin === self.location.origin && /\.(js|css|html?)$/i.test(u.pathname)) {
+        const _isDocReq = request.mode === 'navigate' || request.destination === 'document';
+        if (_devMode && u.origin === self.location.origin && (/\.(js|css|html?)$/i.test(u.pathname) || _isDocReq)) {
             // 加时间戳绕开 Pages CDN 缓存，确保拿到刚推的最新内容
             u.searchParams.set('_dev', String(Date.now()));
             const freshReq = new Request(u.toString(), { cache: 'no-store', headers: request.headers });
@@ -565,15 +571,20 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 🔴 P0 修复（2026-08-27 白屏事故）：HTML/JS/CSS 改为 networkFirst，
-    // 不再 staleWhileRevalidate 先返回可能损坏的旧缓存（旧缓存 app-core.js 缺失 HB_JITTER 导致白屏）。
-    // 网络优先 + 超时(8s)回退缓存，保证用户永远拿到线上正确文件。
+    // 🔴 2026-12-12 改为真正的"缓存优先秒开 + 后台更新"（用户明确要求）：
+    //    HTML/JS/CSS 全部 staleWhileRevalidate —— 先返回缓存立即显示，后台静默拉新。
+    //    为什么现在安全(2026-08-27白屏事故不再复发)：① 所有JS/CSS都带内容hash(?v=h<8位>)，
+    //    旧HTML引用的旧hash JS整套都在CACHE_ASSETS永久缓存里，是一套完整配套版本，缺函数的错配不可能发生；
+    //    ② 新版HTML引用新hash→缓存没有→后台拉新存好→下次打开即新版。
+    //    管理员调试模式(上面_devMode)仍强制走网络不读缓存，便于测试。
+    // 🔴 HTML本体也放CACHE_ASSETS持久缓存(与它引用的hash JS同一份永久缓存)——activate清runtime时HTML不被清，
+    //    保证升级后首次打开仍命中旧HTML秒开(旧HTML配旧hash JS是完整配套版本，不会白屏)。
     if (request.mode === 'navigate' || request.destination === 'document') {
-        event.respondWith(networkFirst(request, CACHE_RUNTIME, _offline, NAV_TIMEOUT));
+        event.respondWith(staleWhileRevalidate(request, CACHE_ASSETS, _offline));
         return;
     }
     if (['script', 'style'].includes(request.destination)) {
-        event.respondWith(networkFirst(request, CACHE_RUNTIME, _offline));
+        event.respondWith(staleWhileRevalidate(request, CACHE_RUNTIME, _offline));
         return;
     }
     // 图片/字体等静态资源：StaleWhileRevalidate（缓存秒开 + 后台更新）
@@ -601,9 +612,38 @@ function _timeoutFetch(request, timeoutMs) {
         .finally(() => clearTimeout(timer));
 }
 
+// 🔴 2026-12-12：后台拉到新HTML后，把新HTML引用的hash资源也预取进CACHE_ASSETS。
+//    否则下次打开命中新HTML→引用新hash JS→缓存没有→又要联网→不开VPN又卡。
+//    静默预取、失败不影响使用（资源访问时cacheFirst会再拉一次）。
+async function _prefetchHashedAssets(htmlText, baseUrl) {
+    try {
+        const re = /(?:src|href)="([^"?]+\.(?:js|css))\?v=h[0-9a-f]{8}"/g;
+        const urls = new Set();
+        let m;
+        while ((m = re.exec(htmlText))) urls.add(new URL(m[1], baseUrl).href);
+        if (!urls.size) return;
+        const durable = await caches.open(CACHE_ASSETS);
+        await Promise.all([...urls].map(async function (u) {
+            try {
+                if (await durable.match(u)) return;              // 已有缓存跳过
+                const r = await _timeoutFetch(new Request(u, { cache: 'no-store' }));
+                if (r && r.ok) await durable.put(u, r.clone());  // 静默存好，下次秒开
+            } catch (e) {}
+        }));
+        console.log('[SW] 后台预取新版本hash资源 ' + urls.size + ' 个完成');
+    } catch (e) {}
+}
+
 function staleWhileRevalidate(request, cacheName, offline) {
     return caches.open(cacheName).then((cache) => {
-        return cache.match(request).then((cachedResponse) => {
+        // 🔴 导航请求带查询串(?t=强刷)时精确匹配会落空 → ignoreSearch兜底，保证秒开不失效
+        const isDoc = request.mode === 'navigate' || request.destination === 'document';
+        const doMatch = function () {
+            return cache.match(request).then(function (hit) {
+                return hit || (isDoc ? cache.match(request.url.split('?')[0], { ignoreSearch: true }) : undefined);
+            });
+        };
+        return doMatch().then((cachedResponse) => {
             // 🔴 2026-09-22 离线快速通道：有缓存直接回；没有也不空耗网络（undefined → 浏览器报 404/失败，属正常）
             if (offline) return cachedResponse;
             // 有缓存：立即返回秒开，后台静默更新（不阻塞页面）
@@ -620,6 +660,10 @@ function staleWhileRevalidate(request, cacheName, offline) {
                                 statusText: networkResponse.statusText,
                                 headers: networkResponse.headers
                             }));
+                            // 🔴 2026-12-12 新HTML后台预取其引用的新hash资源，保证下次打开真正秒开
+                            if (request.mode === 'navigate' || request.destination === 'document' || /\.html?$/i.test(new URL(request.url).pathname)) {
+                                _prefetchHashedAssets(networkText, request.url);
+                            }
                             // 🔴 2026-08-30 修复：图片/字体更新不再发 NEW_VERSION_READY，
                             //   避免皮肤图片更新触发版本气泡反复弹出。只有 HTML/JS/CSS（networkFirst）
                             //   的变化才需要提示用户刷新，图片静默更新即可。
