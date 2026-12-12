@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.028';
-const DEPLOY_TAG = 's20261211-2340';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
+const CACHE_VERSION = 's1.2.029';
+const DEPLOY_TAG = 's20261212-2310';  // 邀请码每天5→3个 + 台账页加APK/iOS下载按钮
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
@@ -318,10 +318,20 @@ async function _preserveCurrentHashedAssets() {
         if (!urls.size) return;
         const oldNames = (await caches.keys()).filter((n) => n.endsWith('-runtime') && n !== CACHE_RUNTIME);
         let copied = 0;
+        // 🔴 2026-12-12：hash文件已改走跨版本持久缓存 CACHE_ASSETS，activate时顺手把当前版本引用
+        //    的hash文件镜像进去(优先新runtime，其次旧runtime)，避免改版后首次打开还要全量重下。
+        const durable = await caches.open(CACHE_ASSETS);
         for (const u of urls) {
-            for (const n of oldNames) {
-                const hit = await (await caches.open(n)).match(u);
-                if (hit) { try { await dst.put(u, hit.clone()); copied++; } catch (e) {} break; }
+            let hit = await dst.match(u);                    // 新runtime(本次activate前已可能预置)
+            if (!hit) {
+                for (const n of oldNames) {
+                    hit = await (await caches.open(n)).match(u);
+                    if (hit) break;
+                }
+            }
+            if (hit) {
+                try { await dst.put(u, hit.clone()); copied++; } catch (e) {}
+                try { await durable.put(u, hit.clone()); } catch (e) {}  // 镜像到持久缓存
             }
         }
         console.log('[SW] activate：从旧缓存保留当前版本引用的哈希文件 ' + copied + '/' + urls.size + ' + index.html（断网可开）');
@@ -507,10 +517,13 @@ self.addEventListener('fetch', (event) => {
 
     // 🔴 2026-09-22 内容哈希版 JS/CSS：cacheFirst（URL 即内容指纹 → 缓存不可能过期）。
     //    这是"打开秒开 + 小更新只下变化文件"的关键；其余 JS/CSS 维持 networkFirst（旧行为）。
-    // 带内容hash的JS/CSS：cacheFirst（URL即内容指纹→缓存不可能过期）。
-    // 升级时的保留由 _preserveCurrentHashedAssets() 负责（从旧runtime搬到新runtime），无需跨版本永久缓存(会膨胀)。
+    // 🔴 2026-12-12 根治「不开VPN时EXE卡在16/22文件」：带内容hash的JS/CSS改用跨版本持久缓存 CACHE_ASSETS。
+    //    URL带内容指纹(?v=h<8位>)，内容变hash必变→缓存里的旧文件永不过期；新版用新URL自动拉新，
+    //    hash没变的旧文件直接命中缓存→版本更新不再全量重下22个文件→不开VPN也不卡。
+    //    activate只删*-runtime缓存，CACHE_ASSETS永久保留(22个文件约5.9MB，可控)。
+    //    历史：2026-08-27白屏事故的根因是"旧缓存JS缺新函数"，内容hash机制正是为解决它而生，故cacheFirst安全。
     if (_isHashedAsset(url)) {
-        event.respondWith(cacheFirst(request, CACHE_RUNTIME, _offline));
+        event.respondWith(cacheFirst(request, CACHE_ASSETS, _offline));
         return;
     }
 
