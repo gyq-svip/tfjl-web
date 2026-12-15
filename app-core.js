@@ -11603,6 +11603,10 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             const mohuaCard = document.createElement('div')
             mohuaCard.style.cssText = 'margin-top:2%;background:rgba(40,10,46,0.92);border:1px solid rgba(192,132,252,0.6);border-radius:10px;padding:8px 10px;color:#f3e8ff;font-size:clamp(10px,1.1vw,13px);line-height:1.55;display:none;'
             left.appendChild(mohuaCard)
+            // 🌈 圣化属性卡（开启圣化时显示，紧跟魔化属性下面一行）
+            const shenghuaCard = document.createElement("div")
+            shenghuaCard.style.cssText = "margin-top:2%;background:rgba(60,45,10,0.92);border:1px solid rgba(255,215,107,0.6);border-radius:10px;padding:8px 10px;color:#fff3cc;font-size:clamp(10px,1.1vw,13px);line-height:1.55;display:none;"
+            left.appendChild(shenghuaCard)
             // 皮肤属性卡（当前皮肤（非默认）的专属属性文案，位于魔化属性上方）
             const skinAttrCard = document.createElement('div')
             skinAttrCard.style.cssText = 'margin-top:2%;background:rgba(8,38,66,0.85);border:1px solid rgba(126,240,184,0.4);border-radius:10px;padding:8px 10px;color:#e3f6ff;font-size:clamp(10px,1.1vw,13px);line-height:1.55;display:none;'
@@ -12824,6 +12828,22 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         mohuaCard.style.display = 'none'
                     }
                 } catch (e) { mohuaCard.style.display = 'none' }
+                // 🌈 圣化属性：开启圣化时展示（魔化属性下面一行）
+                try {
+                    const shOn = (typeof getCardShengHua === "function") && getCardShengHua(cardId, handType)
+                    if (shOn && (typeof hasShengHuaData === "function") && hasShengHuaData(mainName)) {
+                        shenghuaCard.style.display = ""
+                        const _cl = window.skinAttributesCloud
+                        let shTxt = ""
+                        if (SKIN_ATTRIBUTES[mainName] && SKIN_ATTRIBUTES[mainName]["圣化"]) shTxt = SKIN_ATTRIBUTES[mainName]["圣化"].desc || ""
+                        else if (customSkinAttributes[mainName] && customSkinAttributes[mainName]["圣化"]) shTxt = customSkinAttributes[mainName]["圣化"].desc || ""
+                        else if (_cl && _cl[mainName] && _cl[mainName]["圣化"]) shTxt = _cl[mainName]["圣化"].desc || ""
+                        shTxt = String(shTxt || "").replace(/^【圣化(被动)?】\s*/, "")
+                        shenghuaCard.innerHTML = '<span style="color:#ffd76b;font-weight:900;">圣化属性：</span>' + esc(shTxt || "—")
+                    } else {
+                        shenghuaCard.style.display = "none"
+                    }
+                } catch (e) { shenghuaCard.style.display = "none" }
                 // 皮肤属性：只显示当前皮肤的「额外被动」一句话（🟢 2026-10-23 用户口径：技能/被动/等级上方已有，重复无意义）
                 try {
                     const skName = curSkin || '默认'
