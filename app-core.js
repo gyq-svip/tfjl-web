@@ -12035,6 +12035,33 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 paintMohuaBtn()
             }
 
+            // 🌈 圣化（魔化下一阶）：官方彩虹图标圆形按钮，点击即开/关（需先魔化）
+            if ((typeof hasShengHuaData === "function") && hasShengHuaData(mainName)) {
+                const shWrap = document.createElement("div")
+                shWrap.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;"
+                const sb = roundBtn("skins/icons/shenghua-icon.png", "圣化", async () => {
+                    if (!getCardMoHua(cardId, handType)) return // 需先魔化
+                    const on = !getCardShengHua(cardId, handType)
+                    setCardShengHua(cardId, on, handType)
+                    paintShengHuaBtn()
+                    paintAll()
+                    if (libSlot && typeof window._llReapplySlot === "function") { try { await window._llReapplySlot(libSlot) } catch (e) {} }
+                    else { try { updateAllCardLevelBadges() } catch (e) {} }
+                })
+                sb.dataset.shenghua = "1"
+                shWrap.appendChild(sb)
+                actions.appendChild(shWrap)
+                const paintShengHuaBtn = () => {
+                    const on = getCardShengHua(cardId, handType)
+                    const mhOn = getCardMoHua(cardId, handType)
+                    sb.style.borderColor = on ? "#ffd76b" : "rgba(180,220,255,0.55)"
+                    sb.style.boxShadow = on ? "0 0 12px 3px rgba(255,120,180,0.6),0 3px 8px rgba(0,0,0,0.5)" : "0 3px 8px rgba(0,0,0,0.5)"
+                    sb.style.opacity = mhOn ? "1" : "0.4"
+                    sb.title = mhOn ? (on ? "圣化已开启(点击关闭)" : "点击开启圣化") : "需先开启魔化"
+                }
+                paintShengHuaBtn()
+            }
+
             // 融合变体（卡池/收藏也能用：选中的形态会存为该基础卡的「默认融合形态」，加入手牌时自动套用）
             const baseHero = (typeof getBaseHeroName === 'function') ? getBaseHeroName(mainName).heroName : mainName
             const variants = (typeof getFusionVariantsForBase === 'function') ? getFusionVariantsForBase(baseHero) : []
