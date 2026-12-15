@@ -10857,12 +10857,31 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
         }
         
         // 获取皮肤属性描述（含魔化）
-        function getSkinAttribute(cardName, skinName, includeMoHua = false, level) {
+        function getSkinAttribute(cardName, skinName, includeMoHua = false, level, includeShengHua = false) {
             const mainCardName = getMainCardName(cardName);
             // 🔴 2026-09-29 优先使用 CSV 转换的动态属性数据（按等级/皮肤/魔化），有则直接返回完整文本，不走旧静态 skin-attributes
             const dynamicText = window.getHeroAttrText && window.getHeroAttrText(mainCardName, { level, skinName, hasMohua: includeMoHua });
             if (dynamicText) {
-                return { name: skinName, desc: dynamicText, hasSkinAttr: true };
+                // 🌈 圣化态：圣化是魔化的升级 → 魔化属性 + 圣化属性两段都要在
+                let extraDesc = "";
+                if (includeShengHua) {
+                    try {
+                        const _cl = window.skinAttributesCloud;
+                        const pick = (key) => {
+                            for (const _tb of [SKIN_ATTRIBUTES, customSkinAttributes, _cl]) {
+                                if (_tb && _tb[mainCardName] && _tb[mainCardName][key] && _tb[mainCardName][key].desc) {
+                                    const d = String(_tb[mainCardName][key].desc).trim();
+                                    if (d && d !== "无") return d;
+                                }
+                            }
+                            return "";
+                        };
+                        const mhDesc = pick("魔化"), shDesc = pick("圣化");
+                        if (mhDesc) extraDesc += "\n\n【魔化】\n" + mhDesc;
+                        if (shDesc) extraDesc += "\n\n【圣化】\n" + shDesc;
+                    } catch (e) {}
+                }
+                return { name: skinName, desc: dynamicText + extraDesc, hasSkinAttr: true };
             }
             const cloud = (typeof window !== 'undefined' && window.skinAttributesCloud) ? window.skinAttributesCloud : null;
             let defaultAttr = null;
@@ -10907,6 +10926,17 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 }
                 if (mohuaAttr) {
                     descParts.push(`【魔化】\n${mohuaAttr.desc}`);
+                }
+            }
+            
+            // 🌈 圣化属性（圣化是魔化的升级：圣化态魔化属性已在上面，这里追加圣化专属）
+            if (includeShengHua) {
+                let sancAttr = null;
+                if (SKIN_ATTRIBUTES[mainCardName] && SKIN_ATTRIBUTES[mainCardName]["圣化"]) sancAttr = SKIN_ATTRIBUTES[mainCardName]["圣化"];
+                else if (customSkinAttributes[mainCardName] && customSkinAttributes[mainCardName]["圣化"]) sancAttr = customSkinAttributes[mainCardName]["圣化"];
+                else if (cloud && cloud[mainCardName] && cloud[mainCardName]["圣化"]) sancAttr = cloud[mainCardName]["圣化"];
+                if (sancAttr && sancAttr.desc && String(sancAttr.desc).trim() !== "无") {
+                    descParts.push(`【圣化】\n${sancAttr.desc}`);
                 }
             }
             
@@ -11495,9 +11525,13 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             // 魔化态同步光环显示
             function paintMoHuaAura() {
                 try {
-                    const on = (typeof getCardMoHua === 'function') ? getCardMoHua(cardId, handType) : false
-                    auraEl.style.display = on ? 'block' : 'none'
-                } catch (e) { auraEl.style.display = 'none' }
+                    const on = (typeof getCardMoHua === "function") ? getCardMoHua(cardId, handType) : false
+                    // 🌈 圣化是魔化的升级：圣化态用官方金色符文光环，魔化态用暗色旋涡光环
+                    const sh = on && (typeof getCardShengHua === "function") && getCardShengHua(cardId, handType)
+                    auraEl.style.backgroundImage = sh ? "url(hero-ui/aura-shenghua.png)" : "url(hero-ui/aura.png)"
+                    auraEl.style.filter = sh ? "drop-shadow(0 0 8px rgba(255,200,60,0.6))" : "drop-shadow(0 0 6px rgba(140,0,0,0.55))"
+                    auraEl.style.display = on ? "block" : "none"
+                } catch (e) { auraEl.style.display = "none" }
             }
             paintMoHuaAura()
 
@@ -12043,6 +12077,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     if (!getCardMoHua(cardId, handType)) return // 需先魔化
                     const on = !getCardShengHua(cardId, handType)
                     setCardShengHua(cardId, on, handType)
+                    paintMoHuaAura() // 光环随即切换为金色圣化圈
                     paintShengHuaBtn()
                     paintAll()
                     if (libSlot && typeof window._llReapplySlot === "function") { try { await window._llReapplySlot(libSlot) } catch (e) {} }
@@ -14387,6 +14422,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
 
             const skin = getCardSkin(cardId, cardName, handType);
             const hasMoHua = getCardMoHua(cardId, handType);
+            const hasShengHua = (typeof getCardShengHua === "function") && getCardShengHua(cardId, handType);
             // 🔴 2026-10-14 以当前卡等级为主：直接从等级存储 getCardLevel 读当前等级（不再从角标文本猜——
             //    悬停魔化图标(.card-mohua-icon 是<img>无文本)或文本异常时会退成1级，导致显示的不是当前等级信息）；
             //    读不到再回落角标文本；最终兜底1（getHeroAttrText 对无 talents 数据的卡会显示 base 原始信息=兜底）。
@@ -14394,7 +14430,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             try { if (typeof getCardLevel === 'function') level = getCardLevel(cardId, undefined, handType) || 0; } catch (e) {}
             if (!level) { try { level = parseInt((event.target && event.target.textContent || '').trim(), 10) || 0; } catch (e2) {} }
             if (!level) level = 1;
-            const skinAttr = getSkinAttribute(cardName, skin, hasMoHua, level);
+            const skinAttr = getSkinAttribute(cardName, skin, hasMoHua, level, hasShengHua);
             const mainCardName = getMainCardName(cardName);
             const displayCardName = mainCardName !== cardName ? `${cardName} (${mainCardName})` : cardName;
             // 云端卡（cards.json）的卡牌描述：整合进统一 tooltip，避免去掉 native title 后描述丢失
