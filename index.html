@@ -100,8 +100,16 @@
             //    立刻通知SW清除一次性网络标记→恢复缓存优先(否则要等60秒自动过期，期间正常操作也走网络)。
             try {
                 if (localStorage.getItem('TFJL_NetworkOnce') && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                    navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_DONE');
-                    localStorage.removeItem('TFJL_NetworkOnce');
+                    // 🔴 2026-12-16：延迟 6 秒再清标记——load 事件只代表 HTML+同步脚本加载完，
+                    //    丢包严重时后台资源/懒加载模块还在回源，立刻 DONE 会让这些资源退回缓存 → 拉新不完整。
+                    setTimeout(function () {
+                        try {
+                            if (localStorage.getItem('TFJL_NetworkOnce') && navigator.serviceWorker.controller) {
+                                navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_DONE');
+                                localStorage.removeItem('TFJL_NetworkOnce');
+                            }
+                        } catch (e) {}
+                    }, 6000);
                 }
             } catch (e) {}
             // 🔴 2026-12-06「界面优先」兜底：脚本已下载完，最多再等 3 秒就主动显示界面，

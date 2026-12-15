@@ -4563,7 +4563,7 @@
                 const resp = await fetch(p.url + (p.url.includes("?") ? "&" : "?") + "_probe=" + Date.now(), { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
                 const ms = Date.now() - t0;
                 let remoteVer = "";
-                try { const j = await resp.json(); remoteVer = (j && (j.tag_name || j.version || j.frontVersion || j.package)) || ""; } catch (e) {}
+                try { const j = await resp.json(); remoteVer = (j && (j.frontVersion ? ('前端' + j.frontVersion) : (j.tag_name || j.version || j.package))) || ""; } catch (e) {}
                 return { key: p.key, label: p.label, status: resp.status, ok: resp.ok, ms: ms, remoteVer: String(remoteVer).slice(0, 40) };
             } catch (e) {
                 const msg = String(e && e.name === "AbortError" ? "超时(8秒)" : (e && e.message) || e);
@@ -4596,13 +4596,14 @@
         }
         window.probeSiteStatus = probeSiteStatus;
         window.showSiteStatus = async function () {
+            const _esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; }); };
             const t = showLoadingToast("🌐 正在探测各拉取源...");
             const out = await probeSiteStatus();
             try { t.remove(); } catch (e) {}
             const rows = (out.results || []).map(function (r) {
                 const c = r.ok ? "#81c784" : "#ef5350";
                 const st = r.ok ? ("HTTP " + r.status + " · " + r.ms + "ms" + (r.remoteVer ? " · 远端 " + r.remoteVer : "")) : ((r.status ? "HTTP " + r.status : r.err || "失败") + " · " + r.ms + "ms");
-                return "<div style=\"padding:7px 9px;margin-bottom:6px;background:rgba(0,0,0,0.25);border-radius:7px;font-size:0.78rem;\"><span style=\"color:" + c + ";font-weight:700;\">" + (r.ok ? "✅" : "❌") + "</span> " + esc(r.label) + "<br><span style=\"color:rgba(255,255,255,0.65);\">" + st + "</span></div>";
+                return "<div style=\"padding:7px 9px;margin-bottom:6px;background:rgba(0,0,0,0.25);border-radius:7px;font-size:0.78rem;\"><span style=\"color:" + c + ";font-weight:700;\">" + (r.ok ? "✅" : "❌") + "</span> " + _esc(r.label) + "<br><span style=\"color:rgba(255,255,255,0.65);\">" + st + "</span></div>";
             }).join("");
             const hint = out.summary.indexOf("全部失败") >= 0
                 ? "<div style=\"color:#ffb74d;font-size:0.75rem;line-height:1.6;margin-top:8px;\">全失败=网络/代理不通。当前用缓存运行，不会拉到新版。请检查代理是否指向能访问 github.com 与 github.io 的节点。</div>"
@@ -4614,8 +4615,23 @@
                 box.style.cssText = "position:fixed;right:14px;top:60px;width:320px;max-height:80vh;overflow:auto;background:rgba(24,28,48,0.97);border:1px solid rgba(255,215,0,0.4);border-radius:10px;padding:12px;z-index:2147483647;box-shadow:0 8px 30px rgba(0,0,0,0.6);color:#fff;font-size:0.82rem;";
                 document.body.appendChild(box);
             }
+
+            // 当前加载的前端版本 vs 线上版本：让用户一眼看出「是不是还停在旧版」
+            let _verHtml = "";
+            try {
+                const gp = (out.results || []).find(function (r) { return r.key === "githubPages"; });
+                const remote = (gp && gp.remoteVer) || "";
+                const tag = document.getElementById("versionTag");
+                const localV = (tag && (tag.dataset.swVersion || tag.textContent.replace("●", "").trim())) || "未知";
+                const same = remote && localV && (String(localV).indexOf(String(remote).replace("前端", "")) >= 0);
+                _verHtml = "<div style=\"padding:7px 9px;margin-bottom:8px;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.25);border-radius:7px;font-size:0.76rem;line-height:1.6;\">" +
+                  "<div><span style=\"color:#9fc7ff;\">当前版本：</span>" + _esc(localV) + "</div>" +
+                  "<div><span style=\"color:#9fc7ff;\">线上版本：</span>" + _esc(remote || "拉取失败，未知") + "</div>" +
+                  (remote ? "<div style=\"color:" + (same ? "#81c784" : "#ffb74d") + ";font-weight:700;\">" + (same ? "✅ 已是最新" : "⚠️ 当前可能不是最新版（缓存中）") + "</div>" : "") +
+                  "</div>";
+            } catch (e) {}
             box.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;\"><b style=\"color:#ffd700;\">🌐 拉取状态</b><span style=\"cursor:pointer;color:#aaa;\" onclick=\"this.closest('#siteStatusBox').remove()\">✕</span></div>" +
-              "<div style=\"color:rgba(255,255,255,0.6);font-size:0.72rem;margin-bottom:8px;\">探测时间：" + out.time + " · 结论：" + out.summary + "</div>" + rows + hint +
+              "<div style=\"color:rgba(255,255,255,0.6);font-size:0.72rem;margin-bottom:8px;\">探测时间：" + out.time + " · 结论：" + out.summary + "</div>" + rows + hint + _verHtml +
               "<button onclick=\"window.probeSiteStatus().then(window.showSiteStatus)\" style=\"margin-top:6px;padding:6px 12px;background:rgba(255,215,0,0.15);color:#ffd700;border:1px solid rgba(255,215,0,0.4);border-radius:6px;cursor:pointer;font-size:0.75rem;\">🔄 重新探测</button>";
         };
         // 启动后台探测一次（延迟 3 秒，不阻塞首屏）
@@ -4636,16 +4652,29 @@
                 if (rp) localStorage.setItem('TFJL_RepPanelOpen', (rp.style.display === 'flex') ? '1' : '0');
             } catch (e) {}
             // 关键：告诉SW"下一次加载强制走网络拉新"(SW收到后对本次所有资源networkFirst+更新缓存，30秒后自动失效)
-            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-                try { navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_ONCE'); } catch (e) {}
-            }
-            try { localStorage.setItem('TFJL_NetworkOnce', String(Date.now())); } catch (e) {}
-            try { if (typeof showToast === 'function') showToast('🔄 正在联网获取最新版（仅此次，不清缓存）...'); } catch (e) {}
-            setTimeout(function () {
+            // 🔴 2026-12-16 修复竞态：等 SW 回 ACK 再 reload（原来固定 300ms，丢包/WebView 慢时消息可能还没送达就 reload →
+            //    SW 标记没置位 → 本次仍走缓存 → 表现为「双击拉新没反应/拉不到新版」）。ACK 超时 1200ms 兜底仍 reload。
+            let _ackDone = false;
+            const _doReload = function () {
+                if (_ackDone) return;
+                _ackDone = true;
+                try { navigator.serviceWorker.removeEventListener('message', _onAck); } catch (e) {}
                 const url = new URL(location.href);
                 url.search = url.search.replace(/[?&]_t=\d+/, '') + '&_t=' + Date.now();
                 try { window.location.href = url.toString(); } catch (e) { location.reload(true); }
-            }, 300);
+            };
+            const _onAck = function (e) {
+                if (e && e.data && e.data.type === 'FORCE_NETWORK_ACK') _doReload();
+            };
+            try {
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.addEventListener('message', _onAck);
+                    navigator.serviceWorker.controller.postMessage('FORCE_NETWORK_ONCE');
+                }
+            } catch (e) {}
+            try { localStorage.setItem('TFJL_NetworkOnce', String(Date.now())); } catch (e) {}
+            try { if (typeof showToast === 'function') showToast('🔄 正在联网获取最新版（仅此次，不清缓存）...'); } catch (e) {}
+            setTimeout(_doReload, 1200); // ACK 没来也要走，避免卡死
         }
 
         // 菜单「更新皮肤资源」：优先从 Gitee 发行版下载皮肤包解压到本地（本地化，无网可用）；

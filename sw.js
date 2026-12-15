@@ -620,6 +620,68 @@ function _timeoutFetch(request, timeoutMs) {
         .finally(() => clearTimeout(timer));
 }
 
+// 🔴 2026-12-16 断点续传：国内丢包严重时，2.6MB 的 app-core.js 单次完整请求几乎必然超时
+//    （实测 30 秒仍失败），导致 SW 回退旧缓存 → 用户永远拿不到新功能（如圣化）。
+//    解法：HTTP Range 分块下载（GitHub Pages 支持 206 + Accept-Ranges: bytes），
+//    每块 256KB、失败重试 3 次，只重传失败块，最后拼成完整 Response。
+const CHUNK_SIZE = 128 * 1024; // 实测 256KB 在 50% 丢包下仍有块必失败，降到 128KB
+async function _fetchChunked(url, timeoutMs) {
+    const headers = {};
+    // 先 HEAD 拿总大小（轻量，丢包下也能过）
+    let total = 0;
+    try {
+        const hr = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+        if (hr.ok) {
+            const len = Number(hr.headers.get('Content-Length') || 0);
+            const ar = hr.headers.get('Accept-Ranges') || '';
+            if (len > CHUNK_SIZE && ar.indexOf('bytes') >= 0) total = len;
+        }
+    } catch (e) {}
+    if (!total) return null; // 不支持 Range 或文件小 → 交给普通逻辑
+    const parts = [];
+    // 构造所有块任务，但串行分批执行（并发 2）——并发过高在丢包网络上互相抢带宽反而全失败
+    const tasks = [];
+    for (let start = 0; start < total; start += CHUNK_SIZE) {
+        const end = Math.min(start + CHUNK_SIZE, total) - 1;
+        tasks.push({ start: start, end: end });
+    }
+    const _downloadOne = async function (task) {
+        let lastErr = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(function () { ctrl.abort(); }, 15000);
+            try {
+                const rr = await fetch(url, { headers: { Range: 'bytes=' + task.start + '-' + task.end }, cache: 'no-store', signal: ctrl.signal });
+                if (!rr.ok && rr.status !== 206) throw new Error('HTTP ' + rr.status);
+                const ab = await rr.arrayBuffer();
+                if (ab.byteLength !== task.end - task.start + 1) throw new Error('块大小不符 ' + ab.byteLength);
+                clearTimeout(timer);
+                return { start: task.start, buf: ab };
+            } catch (e) {
+                clearTimeout(timer);
+                lastErr = e;
+            }
+        }
+        throw lastErr || new Error('块下载失败');
+    };
+    try {
+        const results = [];
+        for (let i = 0; i < tasks.length; i += 2) {
+            const batch = tasks.slice(i, i + 2);
+            const batchRes = await Promise.all(batch.map(_downloadOne));
+            batchRes.forEach(function (r) { results.push(r); });
+        }
+        results.sort(function (a, b) { return a.start - b.start; });
+        results.forEach(function (r) { parts.push(new Uint8Array(r.buf)); });
+        let out = new Uint8Array(total), off = 0;
+        parts.forEach(function (part) { out.set(part, off); off += part.length; });
+        return new Response(out, { status: 200, headers: { 'Content-Type': 'application/javascript; charset=utf-8' } });
+    } catch (e) {
+        console.warn('[SW] 分块下载失败，回退普通请求:', url, e && e.message);
+        return null;
+    }
+}
+
 // 🔴 2026-12-12：后台拉到新HTML后，把新HTML引用的hash资源也预取进CACHE_ASSETS。
 //    否则下次打开命中新HTML→引用新hash JS→缓存没有→又要联网→不开VPN又卡。
 //    静默预取、失败不影响使用（资源访问时cacheFirst会再拉一次）。
@@ -719,7 +781,14 @@ function networkFirst(request, cacheName, offline, timeoutMs) {
         // 🔴 2026-09-22 离线快速通道：系统明确离线时跳过必然失败的网络尝试，直接回退缓存（0 秒）
         if (offline) return _matchNavFallback(cache, request);
         const isNav = (request.mode === 'navigate' || request.destination === 'document');
-        return _timeoutFetch(request, timeoutMs).then((networkResponse) => {
+        // 🔴 2026-12-16：本站大 JS（app-core.js 等）在丢包下单次请求必超时 → 先走 Range 分块
+        const _url = new URL(request.url);
+        const _isBigJs = _url.origin === self.location.origin && /\.js($|\?)/.test(_url.pathname);
+        const _chunkPromise = _isBigJs ? _fetchChunked(request.url, 12000) : Promise.resolve(null);
+        return _chunkPromise.then(function (chunkedResp) {
+            if (chunkedResp) return chunkedResp;
+            return _timeoutFetch(request, timeoutMs);
+        }).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
                 // 仅更新缓存，不比较文本、不弹气泡
                 cache.put(request, networkResponse.clone()).catch(() => {});
@@ -752,6 +821,8 @@ self.addEventListener('message', (event) => {
         self.__forceNetOnce = true;
         try { clearTimeout(self.__forceNetTimer); } catch (e) {}
         self.__forceNetTimer = setTimeout(function () { self.__forceNetOnce = false; }, 60000);
+        // 🔴 2026-12-16 ACK：回执给页面，确认标记已置位——页面收到后才 reload（消除 postMessage→reload 竞态）
+        try { event.source && event.source.postMessage({ type: 'FORCE_NETWORK_ACK', ok: true }); } catch (e) {}
     }
     if (event.data === 'FORCE_NETWORK_DONE') {
         self.__forceNetOnce = false;
