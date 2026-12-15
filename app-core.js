@@ -9912,7 +9912,8 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "默认": { desc: "技能:对大范围目标造成130%攻击伤害\n初始被动 每1银币攻击+7\n满星被动 每1银币攻击+100" },
                 "UFO·飞机": { desc: "额外被动：每100银币攻速+1.5%" },
                 "深海魔鬼·飞机": { desc: "额外被动：每100银币攻速+1.5%，且PVE附加伤害+80000" },
-                "魔化": { desc: "光环：自身基础攻速+80%" }
+                "魔化": { desc: "光环：自身基础攻速+80%" },
+                "圣化": { desc: "每有1银币，附加伤害+2" }
             },
             "炎魔": {
                 "默认": { desc: "技能:对范围目标造成100%攻击伤害，且点燃目标(每秒造成2%生命上限伤害，持续6秒)\n初始被动 光环：敌方魔抗-40%\n满星被动 光环：敌方魔抗-60%" },
@@ -10021,7 +10022,8 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "齐天·大圣": { desc: "额外被动：伤害加成+25%，且所在战车的同层英雄伤害加成+25%" },
                 "至尊宝·大圣": { desc: "额外被动：满星后，技能范围变为全屏且攻击+60%，己方上阵紫霞仙子时攻击额外+20%" },
                 "太平乐·大圣": { desc: "技能强化：自身连击次数+1" },
-                "魔化": { desc: "光环：攻击+120%" }
+                "魔化": { desc: "光环：攻击+120%" },
+                "圣化": { desc: "每次攻击后使所在战车攻击最高的英雄连击次数+1，持续6秒" }
             },
             "闪": {
                 "默认": { desc: "技能:对范围目标造成200%攻击伤害\n初始被动 上阵3术士时，战车闪避+30%，术士攻速+150%\n满星被动 上阵5术士时，战车闪避+40%，术士攻速+225%" },
@@ -10064,7 +10066,8 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "太平乐·悟空": { desc: "技能强化：成功召唤时有30%概率额外召唤1个空投宝箱" },
                 "二娃·悟空": { desc: "技能强化：攻速提升至6秒/次" },
                 "暗月·悟空": { desc: "额外被动：PVP技能额外在场中央召唤1只机械猴，且上阵5召唤时，全体PVE战斗中无视冰盾效果" },
-                "魔化": { desc: "上阵5召唤时，召唤攻速+60%，且敌方攻击-10%" }
+                "魔化": { desc: "上阵5召唤时，召唤攻速+60%，且敌方攻击-10%" },
+                "圣化": { desc: "己方召唤物附加伤害+100000，且无视反伤效果" }
             },
             "冰骑": {
                 "默认": { desc: "技能:召唤1只小骷髅，小骷髅造成100%攻击物理伤害\n初始被动 光环：纯粹减免+60%\n满星被动 光环：纯粹减免+80%" },
@@ -10394,6 +10397,10 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 delete cardMoHua[key];
             }
             saveCardMoHua();
+            // 🌈 魔化关闭时联动关闭圣化（圣化是魔化的下一阶，不能脱离魔化存在）
+            if (!enabled && typeof setCardShengHua === "function" && typeof getCardShengHua === "function" && getCardShengHua(cardId, handType)) {
+                try { setCardShengHua(cardId, false, handType); } catch (e) {}
+            }
             if (typeof autoSaveProject === 'function') autoSaveProject();
         }
         
@@ -10409,6 +10416,51 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 cardMoHua = JSON.parse(saved);
             }
         }
+        
+        // ========== 圣化（魔化的下一阶，链式：默认→魔化→圣化）==========
+        // 每张卡的圣化开关 { "my_47": true }；圣化要求该卡魔化已开。
+        let cardShengHua = {};
+        try { cardShengHua = JSON.parse(localStorage.getItem("tdjl_cardShengHua") || "{}") || {}; } catch (e) { cardShengHua = {}; }
+        function getCardShengHua(cardId, handType = "my") {
+            const key = handType + "_" + cardId;
+            return cardShengHua[key] === true;
+        }
+        function setCardShengHua(cardId, enabled, handType = "my") {
+            const key = handType + "_" + cardId;
+            if (enabled) {
+                if (!getCardMoHua(cardId, handType)) return false; // 圣化是魔化的下一阶
+                cardShengHua[key] = true;
+            } else {
+                delete cardShengHua[key];
+            }
+            saveCardShengHua();
+            if (typeof autoSaveProject === "function") autoSaveProject();
+            return true;
+        }
+        function saveCardShengHua() {
+            try { localStorage.setItem("tdjl_cardShengHua", JSON.stringify(cardShengHua)); } catch (e) {}
+        }
+        function loadCardShengHua() {
+            try {
+                const saved = localStorage.getItem("tdjl_cardShengHua");
+                if (saved) cardShengHua = JSON.parse(saved) || {};
+            } catch (e) { cardShengHua = {}; }
+        }
+        // 该英雄是否有圣化数据（三源合并）：属性表存在「圣化」且描述非"无"
+        function hasShengHuaData(cardName) {
+            const mainCardName = (typeof getMainCardName === "function") ? getMainCardName(cardName) : cardName;
+            const cloud = (typeof window !== "undefined" && window.skinAttributesCloud) ? window.skinAttributesCloud : null;
+            const has = (tb) => {
+                if (!tb || !tb[mainCardName] || !tb[mainCardName]["圣化"]) return false;
+                const d = tb[mainCardName]["圣化"].desc || "";
+                return !!d && String(d).trim() !== "无";
+            };
+            return has(SKIN_ATTRIBUTES) || has(customSkinAttributes) || has(cloud);
+        }
+        window.getCardShengHua = getCardShengHua;
+        window.setCardShengHua = setCardShengHua;
+        window.hasShengHuaData = hasShengHuaData;
+
         
         // 获取卡牌当前皮肤
         function getCardSkin(cardId, cardName, handType = 'my') {
@@ -11247,9 +11299,13 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             const level = getCardLevel(cardId, cardType, handType);
             const skin = getCardSkin(cardId, cardName, handType);
             const hasMoHua = getCardMoHua(cardId, handType);
+            const hasShengHua = (typeof getCardShengHua === "function") && getCardShengHua(cardId, handType);
             const levelBadge = `<span class="card-level-badge card-level-number card-level-q-${cardType}" data-card-id="${cardId}" data-card-type="${cardType}" data-hand-type="${handType}" data-card-name="${cardName}" data-skin="${skin}">${level}</span>`;
             // 使用用户提供的恶魔/鬼面魔化图标（红色发光风格），尺寸由 CSS 控制在 18px
-            const mohuaIcon = hasMoHua ? `<img class="card-level-badge card-mohua-icon" data-card-id="${cardId}" data-card-type="${cardType}" data-hand-type="${handType}" data-card-name="${cardName}" src="skins/icons/mohua-icon.png" alt="" title="已魔化">` : '';
+            // 🌈 圣化是魔化的下一阶：圣化开启时显示彩虹图标，否则魔化显示红色图标
+            const mohuaIcon = hasShengHua
+                ? `<img class="card-level-badge card-mohua-icon card-shenghua-icon" data-card-id="${cardId}" data-card-type="${cardType}" data-hand-type="${handType}" data-card-name="${cardName}" src="skins/icons/shenghua-icon.png" alt="" title="已圣化">`
+                : (hasMoHua ? `<img class="card-level-badge card-mohua-icon" data-card-id="${cardId}" data-card-type="${cardType}" data-hand-type="${handType}" data-card-name="${cardName}" src="skins/icons/mohua-icon.png" alt="" title="已魔化">` : '');
             return levelBadge + mohuaIcon;
         }
 
@@ -13504,6 +13560,53 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 box.appendChild(mhBtn);
                 box.appendChild(mhInfo);
             }
+
+            // 🌈 圣化（主卡）——魔化的下一阶，需先开启魔化
+            const canShengHua = (typeof hasShengHuaData === "function") && hasShengHuaData(cardName);
+            if (canShengHua) {
+                const shTitle = document.createElement("div");
+                shTitle.style.cssText = "color:#ffd76b;margin:12px 0 6px;";
+                shTitle.innerHTML = '<img src="skins/icons/shenghua-icon.png" alt="" style="width:20px;height:18px;vertical-align:middle;margin-right:4px;"> 圣化（主卡）';
+                box.appendChild(shTitle);
+                const shBtn = document.createElement("button");
+                const shInfo = document.createElement("div");
+                shInfo.id = "csShInfo";
+                shInfo.style.cssText = "margin-top:6px;font-size:0.72rem;line-height:1.55;color:rgba(255,255,255,0.75);";
+                function _renderShInfo(on) {
+                    try {
+                        let desc = "";
+                        const cloud = window.skinAttributesCloud;
+                        const tbls = [SKIN_ATTRIBUTES, customSkinAttributes, cloud];
+                        for (const tb of tbls) { if (tb && tb[mainName] && tb[mainName]["圣化"] && tb[mainName]["圣化"].desc) { desc = tb[mainName]["圣化"].desc; break; } }
+                        shInfo.innerHTML = on ? (desc ? '<div><span style="color:#ffd76b;font-weight:600;">圣化被动：</span>' + desc + "</div>" : '<span style="opacity:0.5">该英雄暂无圣化信息</span>') : "";
+                    } catch (e) { shInfo.innerHTML = ""; }
+                }
+                const curSh = (typeof getCardShengHua === "function") && getCardShengHua(cardId, handType);
+                const setSh = (on) => {
+                    shBtn.textContent = on ? "✅ 圣化已开启" : (currentMoHua ? "圣化未开启" : "需先开启魔化");
+                    shBtn.disabled = !currentMoHua;
+                    shBtn.style.opacity = currentMoHua ? "1" : "0.4";
+                    shBtn.style.background = on ? "linear-gradient(90deg,#ff7eb3,#ffd76b,#7bed9f)" : "transparent";
+                    shBtn.style.borderColor = on ? "#ffd76b" : "rgba(255,255,255,0.2)";
+                    _renderShInfo(on);
+                };
+                setSh(curSh);
+                shBtn.style.cssText = "padding:6px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);color:#fff;cursor:pointer;font-size:0.82rem;display:block;width:100%;";
+                shBtn.onclick = async () => {
+                    const on = !getCardShengHua(cardId, handType);
+                    if (!setCardShengHua(cardId, on, handType)) return;
+                    setSh(on);
+                    const _libSlot2 = badge.closest(".ll-slot");
+                    if (_libSlot2 && typeof window._llReapplySlot === "function") { await window._llReapplySlot(_libSlot2); }
+                    else { updateAllCardLevelBadges(); await _reapplyCard(); }
+                    if (typeof window.__recordFeatureUse === "function") window.__recordFeatureUse("卡牌设置-主卡圣化开关");
+                };
+                box.appendChild(shBtn);
+                box.appendChild(shInfo);
+                // 魔化关闭时联动关圣化并禁用
+                const _mhBtnRef = box.querySelector("#csMhInfo") && box.querySelector("#csMhInfo").previousElementSibling;
+            }
+
 
             // 🔴 2026-10-14 锚点：图库弹窗的「融合变体（选副卡）」由 lineup-library.js 在 showLevelDropdown 之后手动 append，
             //    此处提供一个稳定锚点，让融合变体插入到「魔化（主卡）」之下（而非弹窗最底部）。
@@ -18678,6 +18781,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             loadCardSkins();
             loadDefaultCardSkins();
             loadCardMoHua();
+            if (typeof loadCardShengHua === "function") loadCardShengHua();
             loadCustomSkins();
             // 同步融合卡显示开关初始状态（默认开启）
             try { const t = document.getElementById('fusionSkinSplitToggle'); if (t) t.checked = fusionSkinSplitEnabled; } catch (e) {}
