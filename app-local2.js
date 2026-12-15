@@ -7538,7 +7538,9 @@ async function runDiagnostics() {
         //    此前只测 raw.githubusercontent + gitee.com，『诊断说通但后台拉不到』就是漏测了这个域名。
         { label: 'GitHub Pages（版本/配置·实际使用）', url: 'https://gyq-svip.github.io/tfjl-web/version.json' },
         { label: 'GitHub raw（代码/皮肤源）', url: 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/version.json' },
-        { label: 'Gitee（安装包/下载源）', url: 'https://gitee.com/gyq-svip/tfjl-web' },
+        // 🔴 2026-12-16：原探针 gitee.com/gyq-svip/tfjl-web 是历史遗留的仓库主页（账号名都错），
+        //    Gitee 实际只存发行版附件（皮肤包/安装包），真实下载源是 dragon-soars-across-the-world_0 的 releases API。
+        { label: 'Gitee 发行版（皮肤/安装包）', url: 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-web/releases/latest' },
     ];
     for (const tg of targets) {
         const r = await _pingUrl(tg.url);
