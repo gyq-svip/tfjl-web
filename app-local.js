@@ -4583,7 +4583,10 @@ async function _pingUrl(url, timeoutMs = 8000) {
     try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        await fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: ctrl.signal });
+        // 真实读取探测：no-cors 的 opaque 响应只要 TCP 通就成功，会误报『网络通但拉不到』
+        const resp = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctrl.signal });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        await resp.text(); // 确认能真正读到内容（不是只有连接）
         clearTimeout(timer);
         const ms = Math.round(performance.now() - t0);
         return { ok: true, ms };
@@ -4696,7 +4699,10 @@ async function runDiagnostics() {
 
     // 7) 网络 / 远端资源延迟（通用）
     const targets = [
-        { label: 'GitHub（代码/皮肤源）', url: 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/index.html' },
+        // 🔴 2026-12-16：加入真正被程序使用的 GitHub Pages（版本/配置/图鉴数据源）——
+        //    此前只测 raw.githubusercontent + gitee.com，『诊断说通但后台拉不到』就是漏测了这个域名。
+        { label: 'GitHub Pages（版本/配置·实际使用）', url: 'https://gyq-svip.github.io/tfjl-web/version.json' },
+        { label: 'GitHub raw（代码/皮肤源）', url: 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/version.json' },
         { label: 'Gitee（安装包/下载源）', url: 'https://gitee.com/gyq-svip/tfjl-web' },
     ];
     for (const tg of targets) {

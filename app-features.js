@@ -4547,6 +4547,80 @@
         // 🔴 2026-12-12 重写为「仅一次强制走网络」：不清缓存、不注销SW。
         //    双击右下角/升级气泡等都走这里——只让下次加载从网络拉最新资源并更新缓存，
         //    其余缓存(皮肤/动画/未变hash文件)全部保留→不开VPN也不会全量重下卡死。
+        // 🌐 站点连接状态探测（2026-12-16）：分别探测各拉取源，返回状态码/耗时/错误类型。
+        //   目的：让所有人一眼看出「有没有在拉、拉成功没、是网络还是程序问题」。
+        const SITE_PROBES = [
+            // 真实拉取源：程序读版本/配置实际走 GitHub Pages 静态文件（不是 API）
+            { key: "githubPages", label: "GitHub Pages(版本/配置·实际使用)", url: "https://gyq-svip.github.io/tfjl-web/version.json" },
+            { key: "rawGithub", label: "raw.githubusercontent(代码/皮肤源·静态直链)", url: "https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/version.json" },
+            { key: "giteeApi", label: "Gitee 发行版(安装包·API方式)", url: "https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-web/releases/latest" }
+        ];
+        async function _probeOne(p) {
+            const t0 = Date.now();
+            const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+            try {
+                const resp = await fetch(p.url + (p.url.includes("?") ? "&" : "?") + "_probe=" + Date.now(), { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+                const ms = Date.now() - t0;
+                let remoteVer = "";
+                try { const j = await resp.json(); remoteVer = (j && (j.tag_name || j.version || j.frontVersion || j.package)) || ""; } catch (e) {}
+                return { key: p.key, label: p.label, status: resp.status, ok: resp.ok, ms: ms, remoteVer: String(remoteVer).slice(0, 40) };
+            } catch (e) {
+                const msg = String(e && e.name === "AbortError" ? "超时(8秒)" : (e && e.message) || e);
+                return { key: p.key, label: p.label, status: 0, ok: false, ms: Date.now() - t0, err: msg.slice(0, 80) };
+            } finally { if (timer) clearTimeout(timer); }
+        }
+        async function probeSiteStatus() {
+            const results = await Promise.all(SITE_PROBES.map(_probeOne));
+            const anyOk = results.some(function (r) { return r.ok; });
+            const github = results.find(function (r) { return r.key === "githubPages"; });
+            const rawGh = results.find(function (r) { return r.key === "rawGithub"; });
+            const mainOk = (github && github.ok) || (rawGh && rawGh.ok);
+            const summary = !anyOk ? "全部失败(网络/代理不通)"
+                : (mainOk ? "正常(静态源可拉取)" : "仅 API 可通(静态源不通，网页/配置拉不到)");
+            const out = { time: new Date().toLocaleString("zh-CN"), summary: summary, results: results };
+            try { localStorage.setItem("TFJL_SiteProbe_Last", JSON.stringify(out)); } catch (e) {}
+            try { window.__tfjlSiteProbe = out; } catch (e) {}
+            _paintSiteStatusMenu(out);
+            return out;
+        }
+        function _paintSiteStatusMenu(out) {
+            try {
+                const el = document.getElementById("menuSiteStatusItem");
+                if (!el) return;
+                const okCount = (out.results || []).filter(function (r) { return r.ok; }).length;
+                const color = okCount === 0 ? "#ef5350" : (okCount === (out.results || []).length ? "#81c784" : "#ffb74d");
+                el.textContent = "🌐 连接状态：" + okCount + "/" + (out.results || []).length + " 通";
+                el.style.color = color;
+            } catch (e) {}
+        }
+        window.probeSiteStatus = probeSiteStatus;
+        window.showSiteStatus = async function () {
+            const t = showLoadingToast("🌐 正在探测各拉取源...");
+            const out = await probeSiteStatus();
+            try { t.remove(); } catch (e) {}
+            const rows = (out.results || []).map(function (r) {
+                const c = r.ok ? "#81c784" : "#ef5350";
+                const st = r.ok ? ("HTTP " + r.status + " · " + r.ms + "ms" + (r.remoteVer ? " · 远端 " + r.remoteVer : "")) : ((r.status ? "HTTP " + r.status : r.err || "失败") + " · " + r.ms + "ms");
+                return "<div style=\"padding:7px 9px;margin-bottom:6px;background:rgba(0,0,0,0.25);border-radius:7px;font-size:0.78rem;\"><span style=\"color:" + c + ";font-weight:700;\">" + (r.ok ? "✅" : "❌") + "</span> " + esc(r.label) + "<br><span style=\"color:rgba(255,255,255,0.65);\">" + st + "</span></div>";
+            }).join("");
+            const hint = out.summary.indexOf("全部失败") >= 0
+                ? "<div style=\"color:#ffb74d;font-size:0.75rem;line-height:1.6;margin-top:8px;\">全失败=网络/代理不通。当前用缓存运行，不会拉到新版。请检查代理是否指向能访问 github.com 与 github.io 的节点。</div>"
+                : (out.summary.indexOf("部分") >= 0 ? "<div style=\"color:#ffd54f;font-size:0.75rem;line-height:1.6;margin-top:8px;\">GitHub Pages 不通=Gitee 能拉到更新包，但网页配置/皮肤索引拉不到；页面走缓存，功能可用但可能停在旧版。</div>" : "");
+            let box = document.getElementById("siteStatusBox");
+            if (!box) {
+                box = document.createElement("div");
+                box.id = "siteStatusBox";
+                box.style.cssText = "position:fixed;right:14px;top:60px;width:320px;max-height:80vh;overflow:auto;background:rgba(24,28,48,0.97);border:1px solid rgba(255,215,0,0.4);border-radius:10px;padding:12px;z-index:2147483647;box-shadow:0 8px 30px rgba(0,0,0,0.6);color:#fff;font-size:0.82rem;";
+                document.body.appendChild(box);
+            }
+            box.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;\"><b style=\"color:#ffd700;\">🌐 拉取状态</b><span style=\"cursor:pointer;color:#aaa;\" onclick=\"this.closest('#siteStatusBox').remove()\">✕</span></div>" +
+              "<div style=\"color:rgba(255,255,255,0.6);font-size:0.72rem;margin-bottom:8px;\">探测时间：" + out.time + " · 结论：" + out.summary + "</div>" + rows + hint +
+              "<button onclick=\"window.probeSiteStatus().then(window.showSiteStatus)\" style=\"margin-top:6px;padding:6px 12px;background:rgba(255,215,0,0.15);color:#ffd700;border:1px solid rgba(255,215,0,0.4);border-radius:6px;cursor:pointer;font-size:0.75rem;\">🔄 重新探测</button>";
+        };
+        // 启动后台探测一次（延迟 3 秒，不阻塞首屏）
+        setTimeout(function () { try { probeSiteStatus(); } catch (e) {} }, 3000);
+
         async function forceRefreshLatest() {
             // 保存编辑中的草稿/项目，防止刷新丢失（原逻辑保留）
             try { if (typeof window.__tfjlSaveEditorDraft === 'function') window.__tfjlSaveEditorDraft(); } catch (e) {}
@@ -4664,7 +4738,33 @@
         //   ③ GitHub Pages 兜底（你浏览器已验证可达，WebView 通常也行）
         // 成功返回 { url, version, fileName, fallbackUrl, source }；全失败返回 null
         async function fetchInstallerInfo() {
-            // —— 通道 ①：Gitee Open API —— //
+            // 🔴 2026-12-16 重写：静态文件优先，不用 API（用户明令）。
+            //    根因：Gitee releases/latest 返回 bg-themes（最后更新的非安装包 tag）→ 找不到 .exe；
+            //    而 updater.json 静态文件里写死了正确的 v2.2.1 Gitee exe 直链。
+            //    新顺序：① updater.json 静态直链（github.io / raw 双源）→ ② Gitee API 兜底。
+            const STATIC_UPDATER_URLS = [
+                'https://gyq-svip.github.io/tfjl-web/updater.json',
+                'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/updater.json'
+            ];
+            for (const u of STATIC_UPDATER_URLS) {
+                try {
+                    const ctrl = new AbortController();
+                    const tid = setTimeout(() => ctrl.abort(), 8000);
+                    try {
+                        const resp = await fetch(u + (u.includes('?') ? '&' : '?') + '_t=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+                        if (!resp.ok) { console.warn('[updater] 静态源 HTTP', resp.status, u); continue; }
+                        const data = await resp.json();
+                        const plat = data && data.platforms && (data.platforms.windows || data.platforms['windows-x86_64']);
+                        const url = plat && plat.url;
+                        if (!url) continue;
+                        const fileName = decodeURIComponent(url.split('?')[0].split('/').pop()) || 'tfjl-assistant-setup.exe';
+                        console.log('[updater] 静态 updater.json 命中:', u, '版本', data.version);
+                        return { url: url, version: data.version || '', fileName: fileName, fallbackUrl: '', source: 'static-updater' };
+                    } finally { clearTimeout(tid); }
+                } catch (e) { console.warn('[updater] 静态源失败:', u, e && e.message); }
+            }
+
+            // 兜底：Gitee Open API（注意 latest 可能是 bg-themes 等非安装包 tag，仅作最后尝试）
             try {
                 const ctrl = new AbortController();
                 const tid = setTimeout(() => ctrl.abort(), 8000);
@@ -4677,45 +4777,13 @@
                             const verRaw = (rel.tag_name || '').replace(/^v/i, '').trim();
                             if (verRaw) {
                                 const fileName = asset.name || 'tfjl-assistant-setup.exe';
-                                // fallback 自动推导：gitee releases url → github releases 同 tag/同名
-                                let fallbackUrl = '';
-                                const m = asset.browser_download_url.match(/gitee\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/(.+?)(?:\?|$)/);
-                                if (m) fallbackUrl = `https://github.com/${m[1]}/${m[2]}/releases/download/${m[3]}/${m[4]}`;
-                                console.log('[updater] 走 Gitee API 拿到:', verRaw, asset.browser_download_url);
-                                return { url: asset.browser_download_url, version: verRaw, fileName: fileName, fallbackUrl: fallbackUrl, source: 'gitee-api' };
+                                console.log('[updater] Gitee API 兜底命中:', verRaw);
+                                return { url: asset.browser_download_url, version: verRaw, fileName: fileName, fallbackUrl: '', source: 'gitee-api' };
                             }
                         }
-                    } else {
-                        console.warn('[updater] Gitee API HTTP', resp.status);
                     }
                 } finally { clearTimeout(tid); }
-            } catch (e) {
-                console.warn('[updater] Gitee API 失败:', e && e.message);
-            }
-
-            // —— 通道 ②：GitHub Pages 兜底（updater.json 原生托管处，WebView 拿不到时仍能回退）—— //
-            try {
-                const ctrl = new AbortController();
-                const tid = setTimeout(() => ctrl.abort(), 8000);
-                try {
-                    const resp = await fetch(UPDATER_DISCOVERY_URLS.github, { cache: 'no-cache', signal: ctrl.signal });
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        const plat = data && data.platforms && (data.platforms.windows || data.platforms['windows-x86_64']);
-                        const url = plat && plat.url;
-                        if (url) {
-                            const fileName = decodeURIComponent(url.split('?')[0].split('/').pop()) || 'tfjl-assistant-setup.exe';
-                            let fallbackUrl = '';
-                            const m = url.match(/gitee\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/(.+?)(?:\?|$)/);
-                            if (m) fallbackUrl = `https://github.com/${m[1]}/${m[2]}/releases/download/${m[3]}/${m[4]}`;
-                            console.log('[updater] 走 GitHub Pages 拿到:', UPDATER_DISCOVERY_URLS.github);
-                            return { url: url, version: data.version || '', fileName: fileName, fallbackUrl: fallbackUrl, source: 'github-pages' };
-                        }
-                    }
-                } finally { clearTimeout(tid); }
-            } catch (e) {
-                console.warn('[updater] GitHub Pages 失败:', e && e.message);
-            }
+            } catch (e) { console.warn('[updater] Gitee API 兜底失败:', e && e.message); }
 
             console.warn('[updater] 全部通道失败');
             return null;
