@@ -12052,7 +12052,17 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     const on = !getCardMoHua(cardId, handType)
                     setCardMoHua(cardId, on, handType)
                     paintMoHuaAura()
-                    paintMohuaBtn()
+                    paintMohuaBtn();
+                    // 🌈 魔化关闭会联动关圣化 → 同步圣化按钮视觉（数据已在 setCardMoHua 里清掉）
+                    (function () {
+                        const sb = [...actions.querySelectorAll("button")].find(function (x) { return x.dataset && x.dataset.shenghua === "1" });
+                        if (!sb) return;
+                        const shOn = getCardShengHua(cardId, handType);
+                        sb.style.borderColor = shOn ? "#ffd76b" : "rgba(180,220,255,0.55)";
+                        sb.style.boxShadow = shOn ? "0 0 12px 3px rgba(255,120,180,0.6),0 3px 8px rgba(0,0,0,0.5)" : "0 3px 8px rgba(0,0,0,0.5)";
+                        sb.style.opacity = on ? "1" : "0.4";
+                        sb.title = on ? (shOn ? "圣化已开启(点击关闭)" : "点击开启圣化") : "需先开启魔化";
+                    })();
                     paintAll()
                     if (libSlot && typeof window._llReapplySlot === 'function') { try { await window._llReapplySlot(libSlot) } catch (e) {} }
                     else { try { updateAllCardLevelBadges() } catch (e) {} }
@@ -13599,6 +13609,17 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                         if (on) {
                             if (mh && mh.desc) html = '<div><span style="color:#a855f7;font-weight:600;">魔化被动：</span>' + mh.desc + '</div>';
                             else html = '<span style="opacity:0.5">该英雄暂无魔化信息</span>';
+                            // 🌈 圣化被动直接显示在魔化下面一行（有圣化数据即显示）
+                            try {
+                                const _cl = window.skinAttributesCloud;
+                                for (const _tb of [SKIN_ATTRIBUTES, customSkinAttributes, _cl]) {
+                                    const _sa = _tb && _tb[mainName] && _tb[mainName]["圣化"];
+                                    if (_sa && _sa.desc && String(_sa.desc).trim() !== "无") {
+                                        html += '<div style="margin-top:2px;"><span style="color:#ffd76b;font-weight:600;">圣化被动：</span>' + _sa.desc + '</div>';
+                                        break;
+                                    }
+                                }
+                            } catch (e) {}
                         }
                         mhInfo.innerHTML = html;
                     } catch (e) { mhInfo.innerHTML = ''; }
@@ -14455,6 +14476,10 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             infoLines += `<div style="margin-bottom:6px;"><span style="color:#4ecdc4;">皮肤：</span><span style="color:#fff;">${skin}</span></div>`;
             if (hasMoHuaData(cardName)) {
                 infoLines += `<div style="margin-bottom:6px;"><span style="color:#a855f7;">魔化：</span><span style="color:${hasMoHua ? '#a855f7' : '#666'};">${hasMoHua ? '✅ 已开启' : '未开启'}</span></div>`;
+            // 🌈 圣化状态行：直接显示在魔化下面一行
+            if ((typeof hasShengHuaData === "function") && hasShengHuaData(cardName)) {
+                infoLines += `<div style="margin-bottom:6px;"><span style="color:#ffd76b;">圣化：</span><span style="color:${hasShengHua ? '#ffd76b' : '#666'};"><span>${hasShengHua ? '✅ 已开启' : '未开启'}</span></span></div>`;
+            }
             }
             
             skinTooltip.innerHTML = `
