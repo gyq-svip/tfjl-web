@@ -7413,10 +7413,15 @@ async function _pingUrl(url, timeoutMs = 8000) {
     try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-        // 真实读取探测：no-cors 的 opaque 响应只要 TCP 通就成功，会误报『网络通但拉不到』
-        const resp = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctrl.signal });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        await resp.text(); // 确认能真正读到内容（不是只有连接）
+                // 🔴 2026-12-16 修正：按目标类型选 mode——
+        //   JSON/API 源（github.io version.json 等）有 CORS 头 → 用 cors 真读内容；
+        //   网页 HTML（gitee.com 仓库主页）无 CORS 头 → cors 必然 Failed to fetch（假阴性！）→ 用 no-cors 只测连通。
+        const isApi = /\.json($|\?)|\/api\//i.test(url);
+        const resp = await fetch(url, { method: 'GET', mode: isApi ? 'cors' : 'no-cors', cache: 'no-store', signal: ctrl.signal });
+        if (isApi) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            await resp.text();
+        }
         clearTimeout(timer);
         const ms = Math.round(performance.now() - t0);
         return { ok: true, ms };
