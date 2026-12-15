@@ -4628,12 +4628,24 @@
                   "<div><span style=\"color:#9fc7ff;\">当前版本：</span>" + _esc(localV) + "</div>" +
                   "<div><span style=\"color:#9fc7ff;\">线上版本：</span>" + _esc(remote || "拉取失败，未知") + "</div>" +
                   (remote ? "<div style=\"color:" + (same ? "#81c784" : "#ffb74d") + ";font-weight:700;\">" + (same ? "✅ 已是最新" : "⚠️ 当前可能不是最新版（缓存中）") + "</div>" : "") +
+                  (function () { try { var c = JSON.parse(localStorage.getItem("TFJL_LastChunked") || "null"); return c ? "<div style=\"color:#4db6ac;margin-top:3px;\">🔧 最近断点续传：" + _esc(c.name) + " " + c.kb + "KB · " + new Date(c.at).toLocaleString("zh-CN") + "</div>" : ""; } catch (e) { return ""; } })() +
                   "</div>";
             } catch (e) {}
             box.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;\"><b style=\"color:#ffd700;\">🌐 拉取状态</b><span style=\"cursor:pointer;color:#aaa;\" onclick=\"this.closest('#siteStatusBox').remove()\">✕</span></div>" +
               "<div style=\"color:rgba(255,255,255,0.6);font-size:0.72rem;margin-bottom:8px;\">探测时间：" + out.time + " · 结论：" + out.summary + "</div>" + rows + hint + _verHtml +
               "<button onclick=\"window.probeSiteStatus().then(window.showSiteStatus)\" style=\"margin-top:6px;padding:6px 12px;background:rgba(255,215,0,0.15);color:#ffd700;border:1px solid rgba(255,215,0,0.4);border-radius:6px;cursor:pointer;font-size:0.75rem;\">🔄 重新探测</button>";
         };
+        // 🔴 2026-12-16：记录 SW 断点续传成功事件 → 连接状态面板可见（判断「这次快是运气还是修复生效」）
+        try {
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.addEventListener('message', function (e) {
+                    if (e && e.data && e.data.type === 'CHUNKED_OK') {
+                        try { localStorage.setItem('TFJL_LastChunked', JSON.stringify(e.data)); } catch (err) {}
+                    }
+                });
+            }
+        } catch (e) {}
+
         // 启动后台探测一次（延迟 3 秒，不阻塞首屏）
         setTimeout(function () { try { probeSiteStatus(); } catch (e) {} }, 3000);
 

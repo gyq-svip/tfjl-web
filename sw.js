@@ -675,6 +675,12 @@ async function _fetchChunked(url, timeoutMs) {
         results.forEach(function (r) { parts.push(new Uint8Array(r.buf)); });
         let out = new Uint8Array(total), off = 0;
         parts.forEach(function (part) { out.set(part, off); off += part.length; });
+        // 🔴 2026-12-16：通知页面记录「本次大JS走的是断点续传」→ 连接状态面板可见（判断运气还是修复生效）
+        try {
+            self.clients.matchAll({ type: "window", includeUncontrolled: false }).then(function (cls) {
+                cls.forEach(function (c) { c.postMessage({ type: "CHUNKED_OK", name: (url.split("/").pop() || "").split("?")[0], kb: Math.round(total / 1024), at: Date.now() }); });
+            }).catch(function () {});
+        } catch (e) {}
         return new Response(out, { status: 200, headers: { 'Content-Type': 'application/javascript; charset=utf-8' } });
     } catch (e) {
         console.warn('[SW] 分块下载失败，回退普通请求:', url, e && e.message);
