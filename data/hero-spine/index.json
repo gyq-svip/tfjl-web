@@ -138,11 +138,13 @@
   "pngs": 1,
   "models": {
    "千年蟠桃·小鹿": "xiaolupifu2",
-   "蟠桃·小鹿": "xiaolupifu"
+   "蟠桃·小鹿": "xiaolupifu",
+   "圣诞·小鹿": "shengdanxiaolu"
   },
   "modelPngs": {
    "xiaolupifu2": 1,
    "xiaolupifu": 1,
+   "shengdanxiaolu": 1,
    "xiaolu": 1
   },
   "updated": "2026-10-19",
