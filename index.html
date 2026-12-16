@@ -140,6 +140,15 @@
                 }
                 b.textContent = '⏳ ' + text;
                 b.style.display = 'block';
+                // 🔴 2026-12-16 修复横幅永久停留：_hideBgLoadBanner 定义了但全项目无人调用，
+                //    横幅一旦显示就永远不消失 → 用户误以为「一直卡在后台加载」。
+                //    这里加 8 秒自动消失兜底（提示只是告知，不该常驻遮挡界面）。
+                try {
+                    if (b._autoHideTimer) clearTimeout(b._autoHideTimer);
+                    b._autoHideTimer = setTimeout(function () {
+                        try { b.style.display = 'none'; } catch (e) {}
+                    }, 8000);
+                } catch (e) {}
             } catch (e) {}
         }
         window._hideBgLoadBanner = function () {

@@ -38869,6 +38869,9 @@ ${maSection}
             // 能执行到这里说明主逻辑已就绪，沿用原来的 3 秒放行（内联兜底仍有 8 秒硬限制）
             setTimeout(function() {
                 if (window._hideLoadingScreen) window._hideLoadingScreen('app-core就绪');
+                // 🔴 2026-12-16：主逻辑就绪时收掉「界面已就绪，卡组/公告正在后台加载」横幅
+                //    （此前 _hideBgLoadBanner 定义了全项目无人调用，横幅永久停留 → 误以为卡死）
+                try { if (window._hideBgLoadBanner) window._hideBgLoadBanner(); } catch (e) {}
             }, 3000);
         })();
 
