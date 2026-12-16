@@ -345,7 +345,18 @@ async function _preserveCurrentHashedAssets() {
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        _preserveCurrentHashedAssets()
+        (async function () {
+            try {
+                const durable = await caches.open(CACHE_ASSETS);
+                const flag = '__chunkbug_cleaned_20261216';
+                if (await durable.match(flag)) return;
+                const keys = await durable.keys();
+                const jsKeys = keys.filter(function (k) { return /\.js($|\?)/i.test(k.url); });
+                await Promise.all(jsKeys.map(function (k) { return durable.delete(k); }).concat([durable.put(flag, new Response('1'))]));
+                console.log('[SW] 已清理分块bug残缺JS缓存 ' + jsKeys.length + ' 条');
+            } catch (e) {}
+        })()
+        .then(() => _preserveCurrentHashedAssets())
             .catch(() => {})
             .then(() => caches.keys())
             .then((cacheNames) => {
@@ -787,14 +798,11 @@ function networkFirst(request, cacheName, offline, timeoutMs) {
         // 🔴 2026-09-22 离线快速通道：系统明确离线时跳过必然失败的网络尝试，直接回退缓存（0 秒）
         if (offline) return _matchNavFallback(cache, request);
         const isNav = (request.mode === 'navigate' || request.destination === 'document');
-        // 🔴 2026-12-16：本站大 JS（app-core.js 等）在丢包下单次请求必超时 → 先走 Range 分块
-        const _url = new URL(request.url);
-        const _isBigJs = _url.origin === self.location.origin && /\.js($|\?)/.test(_url.pathname);
-        const _chunkPromise = _isBigJs ? _fetchChunked(request.url, 12000) : Promise.resolve(null);
-        return _chunkPromise.then(function (chunkedResp) {
-            if (chunkedResp) return chunkedResp;
-            return _timeoutFetch(request, timeoutMs);
-        }).then((networkResponse) => {
+        // 🔴 2026-12-16 紧急撤销分块：GitHub Pages 对 JS 做 gzip，HEAD 的 Content-Length 是压缩后大小，
+        //    Range 返回的是解压后数据 → 按压缩大小分块拼出来的 JS 是残缺的 → 执行报错 → 全站卡死。
+        //    实测：正常 app-core.js 2.3M 字符，HEAD 报 636KB(压缩)，分块拼出 557KB 且尾部断在半个中文字符。
+        //    恢复普通请求（有超时兜底回退缓存），不再写坏缓存。
+        return _timeoutFetch(request, timeoutMs).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
                 // 仅更新缓存，不比较文本、不弹气泡
                 cache.put(request, networkResponse.clone()).catch(() => {});
