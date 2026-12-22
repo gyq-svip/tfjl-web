@@ -788,6 +788,8 @@
             // 检测上阵行10张卡里有没有光/魔精灵（精灵卡本身不占绿点上阵位，但会出现在上阵行/手牌里）
             //   光精灵 → 每张上阵卡加「光葫芦」（时间 00:00→00:01）；魔精灵 → 01:28起每5秒一魔
             const allBase = heroes.map(_baseName);
+            // 候选卡去重（同名卡只列一次）
+            const _dedup = function (arr) { const seen = {}; return arr.filter(function (n) { if (seen[n]) return false; seen[n] = 1; return true; }); };
             const hasGuang = allBase.some(function (n) { return n.indexOf('光精灵') >= 0; });
             const hasMo = allBase.some(function (n) { return n.indexOf('魔精灵') >= 0; });
             // 🔴 2026-12-09 冰精灵检测：有冰精灵才输出燃烧值89%/96%两行，没有就整行删掉
@@ -875,8 +877,8 @@
                     firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
-                    cardOpts: base.filter(function (n) { return !_isJl(n); }),  // 当前组非精灵卡（换卡候选）
-                    ballOpts: base.filter(_isJl),                              // 当前组精灵卡（扔球候选）
+                    cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
+                    ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
                     rules: []                          // 用户本地规则（本次弹窗内，不存云端）
                 };
                 out += window.__llNewRender();
