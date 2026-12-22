@@ -685,22 +685,25 @@
         if (ta) ta.value = body;
         const box = document.getElementById('llNewRuleList');
         if (box) {
-            const cards = c.cardOpts.map(function (x) { return '<option value="'+x+'">'+x+'</option>'; }).join('');
-            const balls = (c.ballOpts.length ? c.ballOpts : ['魔精灵']).map(function (x) { return '<option value="'+x+'">'+x+'</option>'; }).join('');
-            const equips = ['强袭','龙心','烟斗','圣剑'].map(function (x) { return '<option value="'+x+'">'+x+'</option>'; }).join('');
+            // 生成带 selected 的 option（必须按当前值回填，否则刷新后下拉全跳回第一项）
+            const _opts = function (arr, cur) {
+                return arr.map(function (x) { return '<option value="'+x+'"'+(String(cur)===String(x)?' selected':'')+'>'+x+'</option>'; }).join('');
+            };
+            const cardArr = c.cardOpts || [];
+            const ballArr = (c.ballOpts.length ? c.ballOpts : ['魔精灵']);
+            const equipArr = ['强袭','龙心','烟斗','圣剑'];
             let h = '';
             (c.rules || []).forEach(function (r, i) {
                 let ctl;
-                if (r.type === 'equip') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'eq\',this.value)" style="'+_SEL+'">'+equips+'</select>';
-                else if (r.type === 'ball') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'ball\',this.value)" style="'+_SEL+'">'+balls+'</select>'
+                if (r.type === 'equip') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'eq\',this.value)" style="'+_SEL+'">'+_opts(equipArr, r.eq)+'</select>';
+                else if (r.type === 'ball') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'ball\',this.value)" style="'+_SEL+'">'+_opts(ballArr, r.ball)+'</select>'
                     + ' 每<input type="number" min="1" value="'+(r.gap||5)+'" onchange="window.__llNewRuleEdit('+i+',\'gap\',this.value)" style="'+_NUM+'">秒共'
                     + '<input type="number" min="1" value="'+(r.times||8)+'" onchange="window.__llNewRuleEdit('+i+',\'times\',this.value)" style="'+_NUM+'">次';
-                else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>'
-                    + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'
-                    + ['满','1级','4级'].map(function(l){return '<option value="'+l+'"'+((r.lv||'满')===l?' selected':'')+'>'+l+'</option>';}).join('')+'</select>';
-                else if (r.type === 'down') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+cards+'</select>';
-                else ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+cards+'</select> → '
-                    + '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>';
+                else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>'
+                    + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'+_opts(['满','1级','4级'], r.lv||'满')+'</select>';
+                else if (r.type === 'down') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select>';
+                else ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select> → '
+                    + '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>';
                 let pv;
                 if (r.type === 'equip') pv = r.w+',换'+(r.eq||'')+',';
                 else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',';
