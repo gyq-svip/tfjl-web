@@ -646,6 +646,7 @@
             if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
             else if (r.type === 'ball') act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',';
             else if (r.type === 'up') act = '上' + (r.on || '') + (r.lv || '满') + ',';
+            else if (r.type === 'down') act = '下' + (r.off || '') + ',';
             else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
             add(w, act);
         });
@@ -678,12 +679,14 @@
                 else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>'
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'
                     + ['满','1级','4级'].map(function(l){return '<option value="'+l+'"'+((r.lv||'满')===l?' selected':'')+'>'+l+'</option>';}).join('')+'</select>';
+                else if (r.type === 'down') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+cards+'</select>';
                 else ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+cards+'</select> → '
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>';
                 let pv;
                 if (r.type === 'equip') pv = r.w+',换'+(r.eq||'')+',';
                 else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',';
                 else if (r.type === 'up') pv = r.w+',上'+(r.on||'')+(r.lv||'满')+',';
+                else if (r.type === 'down') pv = r.w+',下'+(r.off||'')+',';
                 else pv = r.w+',下'+(r.off||'')+',上'+(r.on||'')+'满,';
                 h += '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:5px;padding:5px;background:rgba(0,0,0,.25);border-radius:6px;">'
                     + '<input type="number" min="1" max="200" value="'+(r.w||1)+'" onchange="window.__llNewRuleEdit('+i+',\'w\',this.value)" style="'+_NUM+'" title="波数">'
@@ -691,7 +694,8 @@
                     + '<option value="card"'+(r.type==='card'?' selected':'')+'>换卡</option>'
                     + '<option value="equip"'+(r.type==='equip'?' selected':'')+'>换装备</option>'
                     + '<option value="ball"'+(r.type==='ball'?' selected':'')+'>扔球</option>'
-                    + '<option value="up"'+(r.type==='up'?' selected':'')+'>上卡</option></select>'
+                    + '<option value="up"'+(r.type==='up'?' selected':'')+'>上卡</option>'
+                    + '<option value="down"'+(r.type==='down'?' selected':'')+'>下卡</option></select>'
                     + ctl
                     + '<span style="color:#4ecdc4;font-size:.7rem;font-family:monospace;">'+pv+'</span>'
                     + '<button onclick="window.__llNewRuleDel('+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;">✕</button></div>';
@@ -931,7 +935,7 @@
                     + '<div id="llNewTip" style="color:rgba(255,255,255,.55);font-size:.7rem;line-height:1.6;margin-bottom:8px;background:rgba(255,193,7,.08);border-radius:6px;padding:6px 8px;">💡 第一波（1,上XX满…）来自你在阵容里点绿点选中要上的卡，按加速优先级排好自动上满。想改第一波，先关掉本窗口在阵容卡上重新点绿点，再点「📜生成脚本」。</div>'
                     + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">'
                     + '<b style="color:#7cfc9b;font-size:.82rem;">＋ 加规则</b>'
-                    + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/上卡/换装备/扔球 · 相同波数合并成一行</span>'
+                    + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/上卡/下卡/换装备/扔球 · 相同波数合并成一行</span>'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.74rem;cursor:pointer;margin-left:auto;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
                     + '<button onclick="window.__llNewRuleAdd()" style="padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div></div>'
