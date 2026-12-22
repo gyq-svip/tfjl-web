@@ -655,6 +655,26 @@
                 }
             }
         }
+        // 手动换装备的波数（手动优先：同波若手动加了换装备，智能换装跳过该波）
+        const manualEquipW = {};
+        (c.rules || []).forEach(function (r) {
+            if (r && r.type === 'equip' && r.w) manualEquipW[Math.max(1, Math.min(200, parseInt(r.w, 10) || 1))] = 1;
+        });
+        // 智能换装（每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备，两套装备按20波交替）
+        //   尾数 d（1~8，默认1）→ 换装波 = 10k + d；对应 BOSS = 10k + 9
+        //   BOSS 39/59/79…（k奇数）用 eqA，49/69/89…（k偶数）用 eqB
+        const se = c.smartEquip;
+        if (se && se.on) {
+            const tail = Math.max(1, Math.min(8, parseInt(se.tail, 10) || 1));
+            const from = Math.max(1, Math.min(200, parseInt(se.from, 10) || 31));
+            const to = Math.max(from, Math.min(200, parseInt(se.to, 10) || 199));
+            for (let w = from; w <= to; w++) {
+                if (w % 10 !== tail || manualEquipW[w]) continue;
+                const boss = w + (9 - tail);
+                const eq = (Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '龙心');
+                add(w, '换' + eq + ',');
+            }
+        }
         (c.rules || []).forEach(function (r) {
             if (!r || !r.w) return;
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
@@ -765,6 +785,17 @@
         else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
         else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
         else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
+        window.__llNewRefresh();
+    };
+    // 智能换装：每10波块交替换装；尾数1~8、起止波、两套装备可调
+    window.__llNewSetSmartEquip = function (k, v) {
+        const c = window.__llNewCtx; if (!c) return;
+        if (!c.smartEquip) c.smartEquip = { on: false, tail: 1, from: 31, to: 199, eqA: '强袭', eqB: '龙心' };
+        if (k === 'on') c.smartEquip.on = !!v;
+        else if (k === 'tail') c.smartEquip.tail = Math.max(1, Math.min(8, parseInt(v, 10) || 1));
+        else if (k === 'from') c.smartEquip.from = Math.max(1, Math.min(200, parseInt(v, 10) || 31));
+        else if (k === 'to') c.smartEquip.to = Math.max(1, Math.min(200, parseInt(v, 10) || 199));
+        else if (k === 'eqA' || k === 'eqB') c.smartEquip[k] = v;
         window.__llNewRefresh();
     };
     window.__llNewRuleAdd = function () {
@@ -935,6 +966,7 @@
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
                     mojiu: { on: false, from: 49, to: 199, times: 100, gap: 5 },  // 逢9魔自动打磨（起止波+间隔秒数+次数）
+                    smartEquip: { on: false, tail: 1, from: 31, to: 199, eqA: '强袭', eqB: '龙心' },  // 智能换装（每10波块交替，手动换装备优先）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
                     rules: []                          // 用户本地规则（本次弹窗内，不存云端）
@@ -1020,6 +1052,22 @@
                     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
                     + '<span id="llNewHint" style="color:#ff8a80;font-size:.7rem;"></span></div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ffd700;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewSmartEquip" onchange="window.__llNewSetSmartEquip(\'on\',this.checked)" style="cursor:pointer;">🔧 智能换装（每10波块交替）</label>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">每块第</span>'
+                    + '<input type="number" min="1" max="8" id="llNewSeTail" value="1" onchange="window.__llNewSetSmartEquip(\'tail\',this.value)" style="width:44px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="1~8，避开逢9 BOSS波">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波换（1~8，避开逢9 BOSS）</span>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>'
+                    + '<input type="number" min="1" max="200" id="llNewSeFrom" value="31" onchange="window.__llNewSetSmartEquip(\'from\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>'
+                    + '<input type="number" min="1" max="200" id="llNewSeTo" value="199" onchange="window.__llNewSetSmartEquip(\'to\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，39/59/79…换</span>'
+                    + '<select id="llNewSeEqA" onchange="window.__llNewSetSmartEquip(\'eqA\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + ['强袭','龙心','烟斗','圣剑'].map(function (e) { return '<option value="'+e+'">'+e+'</option>'; }).join('') + '</select>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">，49/69/89…换</span>'
+                    + '<select id="llNewSeEqB" onchange="window.__llNewSetSmartEquip(\'eqB\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + ['强袭','龙心','烟斗','圣剑'].map(function (e) { return '<option value="'+e+'"'+(e==='龙心'?' selected':'')+'>'+e+'</option>'; }).join('') + '</select>'
+                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">（手动换装备优先）</span></div>'
                     + '</div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:140px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
@@ -1073,6 +1121,12 @@
                 const mjTo = document.getElementById('llNewMojuTo'); if (mjTo) mjTo.value = 199;
                 const mjTimes = document.getElementById('llNewMojuTimes'); if (mjTimes) mjTimes.value = 100;
                 const mjGap = document.getElementById('llNewMojuGap'); if (mjGap) mjGap.value = 5;
+                const seBox = document.getElementById('llNewSmartEquip'); if (seBox) seBox.checked = false;
+                const seTail = document.getElementById('llNewSeTail'); if (seTail) seTail.value = 1;
+                const seFrom = document.getElementById('llNewSeFrom'); if (seFrom) seFrom.value = 31;
+                const seTo = document.getElementById('llNewSeTo'); if (seTo) seTo.value = 199;
+                const seEqA = document.getElementById('llNewSeEqA'); if (seEqA) seEqA.value = '强袭';
+                const seEqB = document.getElementById('llNewSeEqB'); if (seEqB) seEqB.value = '龙心';
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
