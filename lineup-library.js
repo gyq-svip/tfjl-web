@@ -631,7 +631,8 @@
         const c = window.__llNewCtx;
         if (!c) return '';
         const waveActs = {};
-        function add(w, act) { (waveActs[w] = waveActs[w] || []).push(act); }
+        // kind='ball' 的精灵动作在同波里排到最后（打魔精灵写在上下卡后面）
+        function add(w, act, kind) { (waveActs[w] = waveActs[w] || []).push({ act: act, kind: kind || '' }); }
         // 首波：有蛇女加「强制顺序上卡,」（搬自旧版，蛇女加速必需）；勾选光精灵时每张卡前加光葫芦，再跟上满
         let firstAct = c.firstAct;
         if (c.guang) {
@@ -648,7 +649,7 @@
             const times = Math.max(1, parseInt(mj.times, 10) || 100);
             for (let n = from; n <= to; n++) {
                 if (n % 10 === 9) {
-                    add(n, '每5秒共' + times + '次魔精灵,');
+                    add(n, '每5秒共' + times + '次魔精灵,', 'ball');
                     add(n + 1, '停球,');
                 }
             }
@@ -656,17 +657,21 @@
         (c.rules || []).forEach(function (r) {
             if (!r || !r.w) return;
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
-            let act;
+            let act, kind = '';
             if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
-            else if (r.type === 'ball') act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',';
+            else if (r.type === 'ball') { act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ','; kind = 'ball'; }
             else if (r.type === 'up') act = '上' + (r.on || '') + (r.lv || '满') + ',';
             else if (r.type === 'down') act = '下' + (r.off || '') + ',';
             else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
-            add(w, act);
+            add(w, act, kind);
         });
         let s = '';
         Object.keys(waveActs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
-            s += w + ',' + waveActs[w].join('') + '\n';
+            const acts = waveActs[w];
+            // 精灵动作（ball）排同波最后：上下卡在前，打魔精灵在后
+            const normal = acts.filter(function (x) { return x.kind !== 'ball'; }).map(function (x) { return x.act; }).join('');
+            const balls = acts.filter(function (x) { return x.kind === 'ball'; }).map(function (x) { return x.act; }).join('');
+            s += w + ',' + normal + balls + '\n';
         });
         return s;
     };
