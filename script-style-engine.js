@@ -1,0 +1,364 @@
+/* ============================================================================
+ * 阵容脚本生成引擎（独立模块，与 app-core.js / lineup-library.js 解耦）
+ * ----------------------------------------------------------------------------
+ * 用途：把「按波数生成脚本」这套规则做成可复用的纯引擎，供活动阵容（天下会）、
+ *       以及后续寒冰 / 暗月 / 漩涡等其它脚本生成器套用。
+ *
+ * 两种用法：
+ *   1) 纯生成（不依赖 DOM）：
+ *        const lines = ScriptStyleEngine.render(ctx);          // 波数行文本
+ *        const full  = ScriptStyleEngine.buildFull(ctx);       // 固定头 + 波数行 + 老马短名转换
+ *   2) 带弹窗编辑器（复用默认 DOM id，或传自定义 dom 映射）：
+ *        window.__llNewCtx = ScriptStyleEngine.createContext({ header, firstAct, ... });
+ *        ScriptStyleEngine.bindUI();                           // 挂 __llNew* 兼容别名
+ *
+ * ctx 结构（所有业务参数都可通过 ctx 覆写， Defaults 见 DEFAULTS）：
+ *   header        固定头（上阵/皮肤/魔化/战车…），不含波数行
+ *   firstAct      首波动作串（如 '上巫医满,上天使满,'）
+ *   firstCards    首波卡片数组（勾选光葫芦时逐张加光葫芦）
+ *   hasShe        首波是否带「强制顺序上卡,」前缀
+ *   guang         是否给首波全部卡加光葫芦
+ *   mojiu         { on, from, to, times, gap } 逢9波打磨 + 下一波停球
+ *   smartEquipOn  是否启用智能换装分段
+ *   smartEquips   [{ from, to, tail, eqA, eqB }] 分段换装
+ *   huanEquips    { 41:'强袭', 141:'龙心', 191:'龙心' } 有指定精灵时的固定装备
+ *   huanSprite    '幻精灵' 触发固定装备所需的精灵名
+ *   rules         [{ w, type:'card'|'equip'|'ball'|'up'|'down', ... }] 手动规则（最高优先）
+ *   cardOpts / ballOpts / equipOpts / lvOpts   编辑器下拉候选
+ *   laoma         [[正则, 替换], ...] 老马短名转换表
+ * ============================================================================ */
+(function () {
+    'use strict';
+
+    // 默认业务参数（新活动可整体复用，也可按需覆写）
+    const DEFAULTS = {
+        maxWave: 200,
+        ballKind: 'ball',                 // 打精灵动作标记，用于同波排到最后
+        jinglei: ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'],
+        equipOpts: ['强袭','龙心','烟斗','圣剑'],
+        lvOpts: ['满','1级','4级','不满'],
+        huanSprite: '幻精灵',
+        huanEquips: { 41: '强袭', 141: '龙心', 191: '龙心' },
+        smartEquipDefaults: function () {
+            return [{ from: 90, to: 189, tail: 1, eqA: '强袭', eqB: '烟斗' }];
+        },
+        mojiuDefaults: function () {
+            return { on: false, from: 49, to: 199, times: 100, gap: 5 };
+        },
+        laoma: [[/邪能火炮/g,'火炮'],[/地精宝库/g,'宝库'],[/侏儒射线/g,'射线'],[/微型潜艇/g,'潜艇']]
+    };
+
+    const _SEL = 'background:rgba(0,0,0,.4);border:1px solid rgba(124,252,155,.3);color:#7cfc9b;border-radius:5px;padding:3px 5px;font-size:.74rem;';
+    const _NUM = 'width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.3);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;';
+
+    function _cfg(c) {
+        const ctx = c || (typeof window !== 'undefined' && window.__llNewCtx) || {};
+        return ctx;
+    }
+    function _hasSprite(c, key) {
+        return ((c && c.ballOpts) || []).some(function (n) { return String(n).indexOf(key) >= 0; });
+    }
+    function _opts(arr, cur) {
+        return (arr || []).map(function (x) {
+            return '<option value="'+x+'"'+(String(cur)===String(x)?' selected':'')+'>'+x+'</option>';
+        }).join('');
+    }
+    function _clampWave(v, def, c) {
+        const max = (c && c.maxWave) || DEFAULTS.maxWave;
+        return Math.max(1, Math.min(max, parseInt(v, 10) || def));
+    }
+
+    /* ---------- 纯生成：波数行 ---------- */
+    function render(c0) {
+        const c = _cfg(c0);
+        if (!c) return '';
+        const waveActs = {};
+        const ballKind = c.ballKind || DEFAULTS.ballKind;
+        function add(w, act, kind) { (waveActs[w] = waveActs[w] || []).push({ act: act, kind: kind || '' }); }
+
+        // 首波：光葫芦勾选时所有卡先光葫芦再上满；有蛇女加「强制顺序上卡,」
+        let firstAct = c.firstAct || '';
+        if (c.guang) {
+            const cards = (c.firstCards || []).slice();
+            firstAct = cards.map(function (n) { return '光葫芦' + n; }).join(',') + ','
+                     + cards.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
+        }
+        if (c.hasShe) firstAct = '强制顺序上卡,' + firstAct;
+        add(1, firstAct);
+
+        // 逢9魔：从起始波到结束波，每个逢9波「每N秒共M次魔精灵,预备手牌魔精灵,」+ 下一波停球
+        const mj = c.mojiu;
+        if (mj && mj.on) {
+            const from = Math.max(1, parseInt(mj.from, 10) || 49);
+            const to = Math.max(from, parseInt(mj.to, 10) || 199);
+            const times = Math.max(1, parseInt(mj.times, 10) || 100);
+            const gap = Math.max(0.01, parseFloat(mj.gap) || 5);
+            for (let n = from; n <= to; n++) {
+                if (n % 10 === 9) {
+                    add(n, '每' + gap + '秒共' + times + '次魔精灵,预备手牌魔精灵,', ballKind);
+                    add(n + 1, '停球,');
+                }
+            }
+        }
+
+        // 手动换装备的波数 → 手动最高优先，智能/默认同波跳过
+        const manualEquipW = {};
+        (c.rules || []).forEach(function (r) {
+            if (r && r.type === 'equip' && r.w) manualEquipW[_clampWave(r.w, 1, c)] = 1;
+        });
+
+        // 智能换装分段：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
+        const smartEqMap = {};
+        if (c.smartEquipOn) {
+            (c.smartEquips || []).forEach(function (se) {
+                if (!se) return;
+                const tail = Math.max(1, Math.min(8, parseInt(se.tail, 10) || 1));
+                const from = _clampWave(se.from, 1, c);
+                const to = Math.max(from, _clampWave(se.to, 199, c));
+                for (let w = Math.max(2, from); w <= to; w++) {
+                    if (w === 1 || w % 10 !== tail) continue;
+                    const boss = w + (9 - tail);
+                    if (boss >= 190 && boss <= 199) continue;
+                    smartEqMap[w] = (boss >= 10 && boss <= 80) ? (se.eqA || '强袭')
+                        : ((Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗'));
+                }
+            });
+        }
+
+        // 有指定精灵（默认幻精灵）的组固定装备：不依赖智能换装开关，覆盖同波智能结果，手动仍优先
+        const huanSprite = c.huanSprite !== undefined ? c.huanSprite : DEFAULTS.huanSprite;
+        const huanEquips = c.huanEquips !== undefined ? c.huanEquips : DEFAULTS.huanEquips;
+        if (huanSprite && _hasSprite(c, huanSprite)) {
+            Object.keys(huanEquips).forEach(function (w) { smartEqMap[w] = huanEquips[w]; });
+        }
+        Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
+            if (!manualEquipW[w]) add(w, '换' + smartEqMap[w] + ',');
+        });
+
+        // 手动规则
+        (c.rules || []).forEach(function (r) {
+            if (!r || !r.w) return;
+            const w = _clampWave(r.w, 1, c);
+            let act, kind = '';
+            if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
+            else if (r.type === 'ball') {
+                act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',预备手牌' + (r.ball || '魔精灵') + ',';
+                kind = ballKind;
+            }
+            else if (r.type === 'up') act = '上' + (r.on || '') + (r.lv || '满') + ',';
+            else if (r.type === 'down') act = '下' + (r.off || '') + ',';
+            else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
+            add(w, act, kind);
+        });
+
+        // 波数升序输出，同波合并，精灵动作排同波最后
+        let s = '';
+        Object.keys(waveActs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
+            const acts = waveActs[w];
+            const normal = acts.filter(function (x) { return x.kind !== ballKind; }).map(function (x) { return x.act; }).join('');
+            const balls = acts.filter(function (x) { return x.kind === ballKind; }).map(function (x) { return x.act; }).join('');
+            s += w + ',' + normal + balls + '\n';
+        });
+        return s;
+    }
+
+    function buildFull(c0) {
+        const c = _cfg(c0);
+        if (!c) return '';
+        let body = (c.header || '') + render(c);
+        const laoma = c.laoma !== undefined ? c.laoma : DEFAULTS.laoma;
+        (laoma || []).forEach(function (p) { body = body.replace(p[0], p[1]); });
+        return body;
+    }
+
+    function createContext(opts) {
+        const o = opts || {};
+        return {
+            header: o.header || '',
+            firstCards: (o.firstCards || []).slice(),
+            firstAct: o.firstAct || '',
+            hasShe: !!o.hasShe,
+            guang: false,
+            mojiu: o.mojiu || DEFAULTS.mojiuDefaults(),
+            smartEquipOn: false,
+            smartEquips: o.smartEquips || DEFAULTS.smartEquipDefaults(),
+            huanSprite: o.huanSprite !== undefined ? o.huanSprite : DEFAULTS.huanSprite,
+            huanEquips: o.huanEquips !== undefined ? o.huanEquips : DEFAULTS.huanEquips,
+            cardOpts: o.cardOpts || [],
+            ballOpts: o.ballOpts || [],
+            equipOpts: o.equipOpts || DEFAULTS.equipOpts,
+            lvOpts: o.lvOpts || DEFAULTS.lvOpts,
+            laoma: o.laoma || DEFAULTS.laoma,
+            maxWave: o.maxWave || DEFAULTS.maxWave,
+            ballKind: o.ballKind || DEFAULTS.ballKind,
+            rules: []
+        };
+    }
+
+    /* ---------- UI 编辑器（可复用，DOM id 可自定义） ---------- */
+    function hint(msg, dom) {
+        const el = document.getElementById((dom && dom.hint) || 'llNewHint');
+        if (el) { el.textContent = msg || ''; if (msg) setTimeout(function () { if (el.textContent === msg) el.textContent = ''; }, 3500); }
+    }
+
+    function refresh(c0, dom) {
+        const c = _cfg(c0); if (!c) return;
+        const d = dom || {};
+        const body = buildFull(c);
+        const ta = document.getElementById(d.text || 'llGenScriptText');
+        if (ta) ta.value = body;
+        const box = document.getElementById(d.ruleList || 'llNewRuleList');
+        if (box) {
+            const cardArr = c.cardOpts || [];
+            const ballArr = (c.ballOpts && c.ballOpts.length) ? c.ballOpts : ['魔精灵'];
+            const equipArr = c.equipOpts || DEFAULTS.equipOpts;
+            const lvArr = c.lvOpts || DEFAULTS.lvOpts;
+            const fn = d.editFn || '__llNewRuleEdit';
+            const delFn = d.delFn || '__llNewRuleDel';
+            let h = '';
+            (c.rules || []).forEach(function (r, i) {
+                let ctl;
+                if (r.type === 'equip') ctl = '<select onchange="window.'+fn+'('+i+',\'eq\',this.value)" style="'+_SEL+'">'+_opts(equipArr, r.eq)+'</select>';
+                else if (r.type === 'ball') ctl = '<select onchange="window.'+fn+'('+i+',\'ball\',this.value)" style="'+_SEL+'">'+_opts(ballArr, r.ball)+'</select>'
+                    + ' 每<input type="number" min="0.01" step="0.1" value="'+(r.gap||5)+'" onchange="window.'+fn+'('+i+',\'gap\',this.value)" style="'+_NUM+'" title="间隔秒数，支持小数如0.1">秒共'
+                    + '<input type="number" min="1" value="'+(r.times||8)+'" onchange="window.'+fn+'('+i+',\'times\',this.value)" style="'+_NUM+'">次';
+                else if (r.type === 'up') ctl = '<select onchange="window.'+fn+'('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>'
+                    + '<select onchange="window.'+fn+'('+i+',\'lv\',this.value)" style="'+_SEL+'">'+_opts(lvArr, r.lv||'满')+'</select>';
+                else if (r.type === 'down') ctl = '<select onchange="window.'+fn+'('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select>';
+                else ctl = '<select onchange="window.'+fn+'('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select> → '
+                    + '<select onchange="window.'+fn+'('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>';
+                let pv;
+                if (r.type === 'equip') pv = r.w+',换'+(r.eq||'')+',';
+                else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',预备手牌'+(r.ball||'魔精灵')+',';
+                else if (r.type === 'up') pv = r.w+',上'+(r.on||'')+(r.lv||'满')+',';
+                else if (r.type === 'down') pv = r.w+',下'+(r.off||'')+',';
+                else pv = r.w+',下'+(r.off||'')+',上'+(r.on||'')+'满,';
+                h += '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:5px;padding:5px;background:rgba(0,0,0,.25);border-radius:6px;">'
+                    + '<input type="number" min="1" max="'+(c.maxWave||DEFAULTS.maxWave)+'" value="'+(r.w||1)+'" onchange="window.'+fn+'('+i+',\'w\',this.value)" style="'+_NUM+'" title="波数">'
+                    + '<select onchange="window.'+fn+'('+i+',\'type\',this.value)" style="'+_SEL+'">'
+                    + '<option value="card"'+(r.type==='card'?' selected':'')+'>换卡</option>'
+                    + '<option value="equip"'+(r.type==='equip'?' selected':'')+'>换装备</option>'
+                    + '<option value="ball"'+(r.type==='ball'?' selected':'')+'>扔球</option>'
+                    + '<option value="up"'+(r.type==='up'?' selected':'')+'>上卡</option>'
+                    + '<option value="down"'+(r.type==='down'?' selected':'')+'>下卡</option></select>'
+                    + ctl
+                    + '<span style="color:#4ecdc4;font-size:.7rem;font-family:monospace;">'+pv+'</span>'
+                    + '<button onclick="window.'+delFn+'('+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;">✕</button></div>';
+            });
+            if (!c.rules || !c.rules.length) h = '<div style="color:rgba(255,255,255,.35);font-size:.72rem;padding:6px;">还没有规则，点「＋ 加规则」。</div>';
+            box.innerHTML = h;
+        }
+    }
+
+    function renderSmartSegs(c0, dom) {
+        const box = document.getElementById((dom && dom.smartSegs) || 'llNewSmartSegs');
+        const c = _cfg(c0); if (!box || !c) return;
+        const equipArr = c.equipOpts || DEFAULTS.equipOpts;
+        const fn = (dom && dom.setSmartFn) || '__llNewSetSmartEquip';
+        const eqOpts = function (cur) { return _opts(equipArr, cur); };
+        const _in = function (idx, k, val, w) {
+            return '<input type="number" min="1" max="'+(c.maxWave||DEFAULTS.maxWave)+'" value="'+val+'" onchange="window.'+fn+'('+idx+',\''+k+'\',this.value)" style="width:48px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.3);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="'+w+'">';
+        };
+        let h = '';
+        (c.smartEquips || []).forEach(function (se, i) {
+            h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px;padding:5px 7px;background:rgba(255,215,0,.05);border-radius:6px;">'
+                + '<span style="color:#ffd700;font-size:.7rem;">段' + (i + 1) + '</span>'
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>' + _in(i, 'from', se.from, '起始波')
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>' + _in(i, 'to', se.to, '结束波')
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每块第</span>' + _in(i, 'tail', se.tail, '1~8，避开逢9 BOSS')
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波换：39/59/79…</span>'
+                + '<select onchange="window.'+fn+'('+i+',\'eqA\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">' + eqOpts(se.eqA) + '</select>'
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">，49/69/89…</span>'
+                + '<select onchange="window.'+fn+'('+i+',\'eqB\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">' + eqOpts(se.eqB) + '</select>'
+                + (c.smartEquips.length > 1 ? '<button onclick="window.'+fn+'(\'del\','+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:.7rem;">✕</button>' : '')
+                + '</div>';
+        });
+        box.innerHTML = h;
+    }
+
+    /* 绑定原有 __llNew* 兼容别名（lineup-library.js 弹窗直接沿用） */
+    function bindUI(dom) {
+        const d = dom || {};
+        window.__llNewRender = function () { return render(window.__llNewCtx); };
+        window.__llNewRefresh = function () { refresh(window.__llNewCtx, d); };
+        window.__llNewHint = function (msg) { hint(msg, d); };
+        window.__llNewSetGuang = function (on) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (on && !_hasSprite(c, '光精灵')) {
+                const box = document.getElementById(d.guang || 'llNewGuang'); if (box) box.checked = false;
+                hint('⚠ 当前阵容没有光精灵，光葫芦不可用', d); return;
+            }
+            c.guang = !!on; hint('', d); window.__llNewRefresh();
+        };
+        window.__llNewSetMojiu = function (k, v) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (!c.mojiu) c.mojiu = DEFAULTS.mojiuDefaults();
+            if (k === 'on') {
+                if (v && !_hasSprite(c, '魔精灵')) {
+                    const box = document.getElementById(d.moju || 'llNewMoju'); if (box) box.checked = false;
+                    hint('⚠ 当前阵容没有魔精灵，逢9魔不可用', d); return;
+                }
+                c.mojiu.on = !!v; hint('', d);
+            }
+            else if (k === 'from') c.mojiu.from = Math.max(1, parseInt(v, 10) || 49);
+            else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
+            else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
+            else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
+            window.__llNewRefresh();
+        };
+        window.__llNewSetSmartEquip = function (idx, k, v) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (!c.smartEquips) c.smartEquips = DEFAULTS.smartEquipDefaults();
+            if (idx === 'on') { c.smartEquipOn = (v === undefined) ? !!k : !!v; window.__llNewRefresh(); return; }
+            if (idx === 'add') {
+                const last = c.smartEquips[c.smartEquips.length - 1] || { to: 189, tail: 1, eqA: '强袭', eqB: '烟斗' };
+                c.smartEquips.push({ from: Math.min(c.maxWave||200, parseInt(last.to, 10) || 189), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
+                window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
+            }
+            if (idx === 'del') {
+                if (c.smartEquips.length <= 1) return;
+                c.smartEquips.splice(parseInt(k, 10), 1);
+                window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
+            }
+            const i = parseInt(idx, 10), se = c.smartEquips[i]; if (!se) return;
+            if (k === 'tail') se.tail = Math.max(1, Math.min(8, parseInt(v, 10) || 1));
+            else if (k === 'from') se.from = _clampWave(v, 1, c);
+            else if (k === 'to') se.to = _clampWave(v, 199, c);
+            else if (k === 'eqA' || k === 'eqB') se[k] = v;
+            window.__llNewRenderSmartSegs(); window.__llNewRefresh();
+        };
+        window.__llNewRenderSmartSegs = function () { renderSmartSegs(window.__llNewCtx, d); };
+        window.__llNewRuleAdd = function () {
+            const c = window.__llNewCtx; if (!c) return;
+            c.rules = c.rules || [];
+            const cards = c.cardOpts || [];
+            c.rules.push({ w: 199, type: 'card', off: cards[0] || '', on: cards[1] || cards[0] || '' });
+            window.__llNewRefresh();
+        };
+        window.__llNewRuleDel = function (i) {
+            const c = window.__llNewCtx; if (!c) return;
+            c.rules.splice(i, 1); window.__llNewRefresh();
+        };
+        window.__llNewRuleEdit = function (i, k, v) {
+            const c = window.__llNewCtx; if (!c || !c.rules[i]) return;
+            if (k === 'w') c.rules[i].w = _clampWave(v, 1, c);
+            else if (k === 'gap') c.rules[i].gap = Math.max(0.01, parseFloat(v)||5);
+            else if (k === 'times') c.rules[i].times = Math.max(1, parseInt(v,10)||8);
+            else c.rules[i][k] = v;
+            window.__llNewRefresh();
+        };
+    }
+
+    window.ScriptStyleEngine = {
+        DEFAULTS: DEFAULTS,
+        render: render,
+        buildFull: buildFull,
+        createContext: createContext,
+        refresh: refresh,
+        renderSmartSegs: renderSmartSegs,
+        hint: hint,
+        bindUI: bindUI
+    };
+    // 默认绑定一次，确保 lineup-library.js 打开弹窗时兼容别名已就绪
+    bindUI();
+})();
