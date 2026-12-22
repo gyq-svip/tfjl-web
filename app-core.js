@@ -30947,9 +30947,9 @@ ${maSection}
                 tpl: null   // null = 用 script_template.json 里的模板
             },
             new: {
-                name: '新打法（天下会 · 按波数换卡）',
-                note: '首波按加速优先级上满，其后每条规则一行：换卡 / 换装备（有幻精灵时）。按天+A/B组分别配置。',
-                rules: {},
+                name: '新打法（天下会 · 按波数）',
+                note: '首波按加速优先级上满，其后规则按波数升序、相同波数合并成一行：换卡 / 换装备 / 扔球。全站共用一套规则。',
+                rules: [],
                 equips: ['强袭','龙心','烟斗','圣剑']
             }
         };
@@ -30964,6 +30964,16 @@ ${maSection}
                 if (!c) return null;
                 const d = JSON.parse(c);
                 if (!d || !d.current) return null;
+                // 🔴 兼容旧结构：rules 曾是 {d1_my:[...], ...} 按天/组分；改为全局一套数组。
+                //    取第一条非空规则组迁移过来（活动规则每期都一样），保留原数据备份到 rulesLegacy。
+                if (d.new && d.new.rules && !Array.isArray(d.new.rules)) {
+                    const groups = Object.keys(d.new.rules);
+                    let picked = [];
+                    for (const g of groups) { if (Array.isArray(d.new.rules[g]) && d.new.rules[g].length) { picked = d.new.rules[g]; break; } }
+                    d.new.rulesLegacy = d.new.rules;
+                    d.new.rules = picked;
+                }
+                if (d.new && !Array.isArray(d.new.rules)) d.new.rules = [];
                 _actStylesCache = d;
                 return d;
             } catch (e) { return null; }
@@ -30982,12 +30992,11 @@ ${maSection}
             window.__ACT_SCRIPT_STYLE = (d && d.current) || 'old';
             return window.__ACT_SCRIPT_STYLE;
         };
-        // 取某组（第N天 + A/B）的规则行
-        window.__getActScriptRules = function (day, side) {
+        // 取全局唯一的规则行（活动每期共用一套，不分天/组）
+        window.__getActScriptRules = function () {
             const d = _actStylesCache;
-            if (!d || !d.new || !d.new.rules) return [];
-            const key = 'd' + day + '_' + side;
-            return Array.isArray(d.new.rules[key]) ? d.new.rules[key] : [];
+            if (!d || !d.new || !Array.isArray(d.new.rules)) return [];
+            return d.new.rules;
         };
         // 当前打法配置（供用户端生成用）
         window.__getActScriptStyles = function () { return _actStylesCache; };
@@ -31000,8 +31009,6 @@ ${maSection}
             const curEl = document.getElementById('adminActStyleCur');
             const infoEl = document.getElementById('adminActStyleInfo');
             const rulesEl = document.getElementById('adminActStyleRules');
-            const dayEl = document.getElementById('adminActStyleDay');
-            const sideEl = document.getElementById('adminActStyleSide');
             if (!curEl || !rulesEl) return;
             let d = null;
             try { d = await window.__loadActScriptStyles(true); } catch (e) {}
@@ -31011,40 +31018,28 @@ ${maSection}
             } else if (infoEl) {
                 infoEl.textContent = '☁ 云端已生效 · 当前=' + (d.current === 'new' ? '新打法' : '旧打法') + ' · 更新于 ' + new Date(d.ts || Date.now()).toLocaleString('zh-CN');
             }
+            // 兼容：d.new.rules 迁移为数组（若从旧对象结构读来）
+            if (!d.new) d.new = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT.new));
+            if (!Array.isArray(d.new.rules)) d.new.rules = [];
             window._actStylesDraft = d;
             curEl.value = d.current || 'old';
-            _actStyleTabHighlight(curEl.value);
-            const day = dayEl ? parseInt(dayEl.value || '1', 10) : 1;
-            const side = sideEl ? sideEl.value : 'my';
-            _renderActStyleRules(day, side);
+            _renderActStyleRules();
         };
-        function _actStyleTabHighlight(cur) {
-            const o = document.getElementById('adminActStyleTabOld');
-            const n = document.getElementById('adminActStyleTabNew');
-            if (o) { o.style.background = cur === 'old' ? 'linear-gradient(135deg,#ffc107,#ff8f00)' : 'rgba(0,0,0,0.3)'; o.style.color = cur === 'old' ? '#1a1a2e' : '#fff'; o.style.fontWeight = cur === 'old' ? '700' : '400'; }
-            if (n) { n.style.background = cur === 'new' ? 'linear-gradient(135deg,#7cfc9b,#2f80ed)' : 'rgba(0,0,0,0.3)'; n.style.color = cur === 'new' ? '#07231f' : '#fff'; n.style.fontWeight = cur === 'new' ? '700' : '400'; }
-        }
-        window._actStylePick = function (cur) {
-            const el = document.getElementById('adminActStyleCur');
-            if (el) el.value = cur;
-            _actStyleTabHighlight(cur);
-        };
-        function _renderActStyleRules(day, side) {
+        function _renderActStyleRules() {
             const rulesEl = document.getElementById('adminActStyleRules');
             if (!rulesEl || !window._actStylesDraft) return;
             const d = window._actStylesDraft;
-            const key = 'd' + day + '_' + side;
-            const rules = (d.new.rules && d.new.rules[key]) || [];
+            const rules = Array.isArray(d.new.rules) ? d.new.rules : [];
             const equips = (d.new.equips || ACT_SCRIPT_STYLES_DEFAULT.new.equips);
-            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">第 ' + day + ' 天 · ' + (side === 'my' ? 'A组' : 'B组') + '（' + key + '）· 共 ' + rules.length + ' 条（按波数升序，相同波数合并成一行）</div>';
+            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">全站共用一套规则 · 共 ' + rules.length + ' 条（按波数升序，相同波数合并成一行）</div>';
             // 按波数升序显示（保留原索引供编辑/删除）
             const _idx = rules.map(function (r, i) { return i; }).sort(function (a, b) {
                 return (parseInt(rules[a].w, 10) || 1) - (parseInt(rules[b].w, 10) || 1);
             });
             _idx.forEach(function (i) {
                 const r = rules[i];
-                const cardOpts = _actStyleCardOpts(day, side);
-                const ballOpts = _actStyleBallOpts(day, side);
+                const cardOpts = _actStyleCardOpts();
+                const ballOpts = _actStyleBallOpts();
                 h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;padding:6px;background:rgba(0,0,0,0.25);border-radius:6px;">'
                     + '<span style="color:#ffd700;font-size:0.7rem;">#' + (i + 1) + '</span>'
                     + '<input type="number" min="1" max="200" value="' + (r.w || 1) + '" onchange="window._actStyleRuleEdit(' + i + ',\'w\',this.value)" style="width:64px;background:rgba(0,0,0,0.4);border:1px solid rgba(255,215,0,0.3);color:#fff;border-radius:5px;padding:4px 6px;font-size:0.78rem;" title="波数1-200">'
@@ -31081,59 +31076,48 @@ ${maSection}
             if (!rules.length) h += '<div style="color:rgba(255,255,255,0.35);font-size:0.74rem;padding:8px;">还没有规则，点下方「＋ 添加规则」。</div>';
             rulesEl.innerHTML = h;
         }
-        function _actStyleCardOpts(day, side) {
-            // 当前活动阵容该组10张卡（从 LINEUP_LIBRARY.activity 取）
+        function _actStyleCardOpts() {
+            // 活动阵容所有天 A/B 组出现过的卡（去重）。规则全站共用一套，换卡候选取全部。
             let opts = [];
             try {
-                const row = ((window.LINEUP_LIBRARY || {}).activity || []).filter(function (x) { return parseInt(x.day, 10) === day; })[0];
-                if (row) opts = (side === 'teammate' ? row.B : row.A) || [];
+                const act = ((window.LINEUP_LIBRARY || {}).activity || []);
+                const seen = {};
+                act.forEach(function (row) {
+                    ['A', 'B'].forEach(function (k) {
+                        (row[k] || []).forEach(function (n) { if (n && !seen[n]) { seen[n] = 1; opts.push(n); } });
+                    });
+                });
             } catch (e) {}
             if (!opts.length) opts = ['巫医','天使','死神','小野','圣骑','钢鬃','冰骑','海妖','火炮','魔精灵'];
             return opts;
         }
-        function _actStyleBallOpts(day, side) {
-            // 当前组里的精灵卡（扔球=打精灵，只列阵容内精灵）
+        function _actStyleBallOpts() {
+            // 阵容里出现过的精灵卡（扔球=打精灵）
             const JINGLING = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
-            try {
-                const opts = _actStyleCardOpts(day, side);
-                const balls = opts.filter(function (n) { return JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
-                if (balls.length) return balls;
-            } catch (e) {}
-            return ['魔精灵'];
-        }
-        function _actStyleCurKey() {
-            return 'd' + (parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10)) + '_' + ((document.getElementById('adminActStyleSide') || {}).value || 'my');
+            const balls = _actStyleCardOpts().filter(function (n) { return JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
+            return balls.length ? balls : ['魔精灵'];
         }
         window._actStyleRuleEdit = function (i, k, v) {
             const d = window._actStylesDraft; if (!d) return;
-            const rules = (d.new.rules[_actStyleCurKey()] = d.new.rules[_actStyleCurKey()] || []);
+            const rules = d.new.rules;
             if (!rules[i]) return;
             if (k === 'w') rules[i].w = Math.max(1, Math.min(200, parseInt(v, 10) || 1));
             else if (k === 'gap') rules[i].gap = Math.max(1, parseInt(v, 10) || 5);
             else if (k === 'times') rules[i].times = Math.max(1, parseInt(v, 10) || 8);
             else rules[i][k] = v;
-            _renderActStyleRules(parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10), (document.getElementById('adminActStyleSide') || {}).value || 'my');
+            _renderActStyleRules();
         };
         window._actStyleRuleDel = function (i) {
             const d = window._actStylesDraft; if (!d) return;
-            const key = _actStyleCurKey();
-            if (d.new.rules[key]) { d.new.rules[key].splice(i, 1); }
-            _renderActStyleRules(parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10), (document.getElementById('adminActStyleSide') || {}).value || 'my');
+            d.new.rules.splice(i, 1);
+            _renderActStyleRules();
         };
         window._actStyleRuleAdd = function () {
             const d = window._actStylesDraft; if (!d) return;
-            const day = parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10);
-            const side = (document.getElementById('adminActStyleSide') || {}).value || 'my';
-            const key = 'd' + day + '_' + side;
-            const rules = (d.new.rules[key] = d.new.rules[key] || []);
-            const opts = _actStyleCardOpts(day, side);
-            rules.push({ w: 199, type: 'card', off: opts[0] || '', on: opts[1] || opts[0] || '' });
-            _renderActStyleRules(day, side);
-        };
-        window._actStyleDaySideChange = function () {
-            const day = parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10);
-            const side = (document.getElementById('adminActStyleSide') || {}).value || 'my';
-            _renderActStyleRules(day, side);
+            if (!Array.isArray(d.new.rules)) d.new.rules = [];
+            const opts = _actStyleCardOpts();
+            d.new.rules.push({ w: 199, type: 'card', off: opts[0] || '', on: opts[1] || opts[0] || '' });
+            _renderActStyleRules();
         };
         window.saveActScriptStylesAdmin = async function () {
             const curEl = document.getElementById('adminActStyleCur');

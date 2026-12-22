@@ -742,9 +742,8 @@
                 // 首波（波数1）：绿点选中的卡按加速优先级上满，作为波数1的第一个动作
                 //   用户例子：1,上巫医满,上天使满,上死神满,上小野满,上圣骑满,上海妖满,上火炮满,
                 _addWaveAct(1, ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',');
-                // 其后规则：按天+A/B组从云端取，每条动作并入对应波数
-                const dayNum = parseInt(String(lid).replace(/\D/g, ''), 10);
-                const rules = (typeof window.__getActScriptRules === 'function') ? window.__getActScriptRules(dayNum, side) : [];
+                // 其后规则：全站共用一套（活动每期规则一样），每条动作并入对应波数
+                const rules = (typeof window.__getActScriptRules === 'function') ? window.__getActScriptRules() : [];
                 rules.forEach(function (r) {
                     if (!r || !r.w) return;
                     const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));

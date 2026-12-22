@@ -2435,32 +2435,23 @@
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupFillLocal()" style="flex:0 0 auto;">📥 载入本地内置</button>
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupPreview()" style="flex:0 0 auto;">🧪 校验格式</button>
                 </div>
-                <!-- 🔴 2026-12-22 活动脚本打法：旧打法存档 + 新打法切换 + 每组每天换卡规则 -->
+                <!-- 🔴 2026-12-22 活动脚本打法：打法切换（下拉）+ 全局一套规则 -->
                 <div style="margin-top:16px;padding:12px 14px;border:1px solid rgba(255,193,7,0.45);border-radius:12px;background:rgba(255,193,7,0.05);">
-                    <b style="color:#ffc107;font-size:0.95rem;">⚔️ 活动脚本打法（旧打法存档 · 新打法切换）</b>
+                    <b style="color:#ffc107;font-size:0.95rem;">⚔️ 活动脚本打法（切换）</b>
                     <div style="color:rgba(255,255,255,0.6);font-size:0.72rem;line-height:1.7;margin:7px 0;">
-                        <b style="color:#ffd700;">旧打法</b>=火麒麟模板那套（永久存档，随时切回）；<b style="color:#7cfc9b;">新打法</b>=首波按加速优先级上满，其后每组每天自定义规则。规则三种：<b style="color:#f0932b;">换卡</b>（第N波 下X上Y满）、<b style="color:#ffd700;">换装备</b>（强袭/龙心/烟斗/圣剑）、<b style="color:#ce93d8;">扔球</b>（第N波 每5秒共8次魔精灵，间隔/次数/精灵自选）。切换后所有人点「📜生成脚本」即按当前打法生成。
+                        <b style="color:#ffd700;">旧打法</b>=时间轴那套（火麒麟，永久存档，随时切回）；<b style="color:#7cfc9b;">新打法</b>=天下会·按波数：首波按加速优先级上满，其后规则按波数升序、相同波数合并成一行。规则三种：<b style="color:#f0932b;">换卡</b>（第N波 下X上Y满）、<b style="color:#ffd700;">换装备</b>（强袭/龙心/烟斗/圣剑）、<b style="color:#ce93d8;">扔球</b>（第N波 每5秒共8次魔精灵，间隔/次数/精灵自选）。每期活动规则一样，全站共用这一套；切到哪套所有人点「📜生成脚本」就用哪套。
                     </div>
                     <div id="adminActStyleInfo" style="font-size:0.72rem;color:#ffc107;margin-bottom:8px;">加载中…</div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
                         <span style="font-size:0.72rem;color:rgba(255,255,255,0.6);">当前启用打法：</span>
-                        <div style="display:inline-flex;border:1px solid rgba(255,193,7,0.35);border-radius:8px;overflow:hidden;">
-                            <button id="adminActStyleTabOld" onclick="window._actStylePick('old')" style="padding:6px 14px;font-size:0.8rem;border:none;cursor:pointer;background:rgba(0,0,0,0.3);color:#fff;">旧打法（火麒麟 · 存档）</button>
-                            <button id="adminActStyleTabNew" onclick="window._actStylePick('new')" style="padding:6px 14px;font-size:0.8rem;border:none;cursor:pointer;background:rgba(0,0,0,0.3);color:#fff;">新打法（按波数换卡）</button>
-                        </div>
-                        <input type="hidden" id="adminActStyleCur" value="old">
+                        <select id="adminActStyleCur" style="background:rgba(0,0,0,0.4);border:1px solid rgba(255,193,7,0.45);color:#ffd700;border-radius:6px;padding:6px 10px;font-size:0.8rem;font-weight:700;">
+                            <option value="old">旧打法（时间轴 · 火麒麟存档）</option>
+                            <option value="new">新打法（天下会 · 按波数）</option>
+                        </select>
                         <span style="font-size:0.68rem;color:rgba(255,255,255,0.4);">换装备4选1：强袭 / 龙心 / 烟斗 / 圣剑（有幻精灵才用）</span>
                     </div>
-                    <div style="font-size:0.8rem;color:#7cfc9b;font-weight:700;margin:10px 0 6px;">新打法 · 每组每天换卡规则</div>
+                    <div style="font-size:0.8rem;color:#7cfc9b;font-weight:700;margin:10px 0 6px;">新打法 · 规则（全站共用一套）</div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-                        <span style="font-size:0.7rem;color:rgba(255,255,255,0.5);">第</span>
-                        <select id="adminActStyleDay" onchange="window._actStyleDaySideChange()" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:6px;padding:5px 8px;font-size:0.78rem;">
-                            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option>
-                        </select>
-                        <span style="font-size:0.7rem;color:rgba(255,255,255,0.5);">天</span>
-                        <select id="adminActStyleSide" onchange="window._actStyleDaySideChange()" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:6px;padding:5px 8px;font-size:0.78rem;">
-                            <option value="my">A组</option><option value="teammate">B组</option>
-                        </select>
                         <button class="admin-btn admin-btn-secondary" onclick="window._actStyleRuleAdd()" style="padding:5px 12px;font-size:0.76rem;">＋ 添加规则</button>
                     </div>
                     <div id="adminActStyleRules" style="margin-bottom:10px;"></div>
