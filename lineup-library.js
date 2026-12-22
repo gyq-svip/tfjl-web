@@ -660,10 +660,10 @@
         (c.rules || []).forEach(function (r) {
             if (r && r.type === 'equip' && r.w) manualEquipW[Math.max(1, Math.min(200, parseInt(r.w, 10) || 1))] = 1;
         });
-        // 智能换装（可多段，默认1段 40-190）：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
+        // 智能换装（可多段，默认1段 40-199）：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
         //   尾数 d（1~8，默认1）→ 换装波 = 10k + d；对应 BOSS = 10k + 9
-        //   BOSS 39/59/79…（k奇数）用 eqA，49/69/89…（k偶数）用 eqB
-        //   段与段重叠时后段覆盖前段；手动换装备优先级最高
+        //   BOSS 39/59/79…（k奇数）用 eqA（默认强袭），49/69/89…（k偶数）用 eqB（默认烟斗）
+        //   190~199 这段定死龙心；段与段重叠时后段覆盖前段；手动换装备优先级最高
         if (c.smartEquipOn) {
             const smartEqMap = {};
             (c.smartEquips || []).forEach(function (se) {
@@ -674,7 +674,9 @@
                 for (let w = Math.max(2, from); w <= to; w++) {
                     if (w === 1 || w % 10 !== tail) continue;
                     const boss = w + (9 - tail);
-                    smartEqMap[w] = (Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗');
+                    // 190~199 这段（BOSS 199）定死龙心，不参与强袭/烟斗交替
+                    smartEqMap[w] = (boss >= 190 && boss <= 199) ? '龙心'
+                        : ((Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗'));
                 }
             });
             Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
@@ -793,17 +795,17 @@
         else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
         window.__llNewRefresh();
     };
-    // 智能换装：多段（默认1段 40-190，需要时自己加段），每段独立尾数/起止/两套装备；后段覆盖前段，手动优先
+    // 智能换装：多段（默认1段 40-199，需要时自己加段），每段独立尾数/起止/两套装备；190~199定死龙心；后段覆盖前段，手动优先
     function _seDefaults() {
-        return [{ from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' }];
+        return [{ from: 40, to: 199, tail: 1, eqA: '强袭', eqB: '烟斗' }];
     }
     window.__llNewSetSmartEquip = function (idx, k, v) {
         const c = window.__llNewCtx; if (!c) return;
         if (!c.smartEquips) c.smartEquips = _seDefaults();
         if (idx === 'on') { c.smartEquipOn = (v === undefined) ? !!k : !!v; window.__llNewRefresh(); return; }
         if (idx === 'add') {
-            const last = c.smartEquips[c.smartEquips.length - 1] || { to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' };
-            c.smartEquips.push({ from: Math.min(200, parseInt(last.to, 10) || 190), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
+            const last = c.smartEquips[c.smartEquips.length - 1] || { to: 199, tail: 1, eqA: '强袭', eqB: '烟斗' };
+            c.smartEquips.push({ from: Math.min(200, parseInt(last.to, 10) || 199), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
             window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
         }
         if (idx === 'del') {
@@ -1011,8 +1013,8 @@
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
                     mojiu: { on: false, from: 49, to: 199, times: 100, gap: 5 },  // 逢9魔自动打磨（起止波+间隔秒数+次数）
                     smartEquipOn: false,               // 智能换装总开关
-                    smartEquips: [                     // 智能换装分段（默认1段 40-190，可自己加段；后段覆盖前段，手动优先）
-                        { from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' }
+                    smartEquips: [                     // 智能换装分段（默认1段 40-199，可自己加段；190~199定死龙心；后段覆盖前段，手动优先）
+                        { from: 40, to: 199, tail: 1, eqA: '强袭', eqB: '烟斗' }
                     ],
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
@@ -1102,7 +1104,7 @@
                     + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ffd700;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewSmartEquip" onchange="window.__llNewSetSmartEquip(\'on\',\'\',this.checked)" style="cursor:pointer;">🔧 智能换装（每10波块交替 · 可分段）</label>'
                     + '<button onclick="window.__llNewSetSmartEquip(\'add\')" style="margin-left:auto;padding:3px 9px;background:rgba(255,215,0,.14);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;cursor:pointer;font-size:.72rem;">＋ 加一段</button>'
-                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">尾数1~8避开逢9 BOSS · 后段覆盖前段 · 手动换装备优先</span></div>'
+                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">尾数1~8避开逢9 BOSS · 190~199定死龙心 · 后段覆盖前段 · 手动换装备优先</span></div>'
                     + '<div id="llNewSmartSegs"></div></div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:140px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
