@@ -2452,6 +2452,13 @@
                     </div>
                     <div style="font-size:0.8rem;color:#7cfc9b;font-weight:700;margin:10px 0 6px;">新打法 · 规则（全站共用一套）</div>
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+                        <span style="font-size:0.7rem;color:rgba(255,255,255,0.5);">候选卡参考组（只列该组非精灵卡）：</span>
+                        <select id="adminActStyleRefDay" onchange="window._actStyleRefChange()" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:6px;padding:5px 8px;font-size:0.78rem;">
+                            <option value="1">第1天</option><option value="2">第2天</option><option value="3">第3天</option><option value="4">第4天</option><option value="5">第5天</option><option value="6">第6天</option><option value="7">第7天</option>
+                        </select>
+                        <select id="adminActStyleRefSide" onchange="window._actStyleRefChange()" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:6px;padding:5px 8px;font-size:0.78rem;">
+                            <option value="my">A组</option><option value="teammate" selected>B组</option>
+                        </select>
                         <button class="admin-btn admin-btn-secondary" onclick="window._actStyleRuleAdd()" style="padding:5px 12px;font-size:0.76rem;">＋ 添加规则</button>
                     </div>
                     <div id="adminActStyleRules" style="margin-bottom:10px;"></div>

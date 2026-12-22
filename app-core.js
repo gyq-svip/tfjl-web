@@ -31031,7 +31031,7 @@ ${maSection}
             const d = window._actStylesDraft;
             const rules = Array.isArray(d.new.rules) ? d.new.rules : [];
             const equips = (d.new.equips || ACT_SCRIPT_STYLES_DEFAULT.new.equips);
-            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">全站共用一套规则 · 共 ' + rules.length + ' 条（按波数升序，相同波数合并成一行）</div>';
+            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">全站共用一套规则 · 共 ' + rules.length + ' 条（按波数升序，相同波数合并成一行）· 候选卡取自下方选定的参考组（非精灵）</div>';
             // 按波数升序显示（保留原索引供编辑/删除）
             const _idx = rules.map(function (r, i) { return i; }).sort(function (a, b) {
                 return (parseInt(rules[a].w, 10) || 1) - (parseInt(rules[b].w, 10) || 1);
@@ -31076,27 +31076,35 @@ ${maSection}
             if (!rules.length) h += '<div style="color:rgba(255,255,255,0.35);font-size:0.74rem;padding:8px;">还没有规则，点下方「＋ 添加规则」。</div>';
             rulesEl.innerHTML = h;
         }
-        function _actStyleCardOpts() {
-            // 活动阵容所有天 A/B 组出现过的卡（去重）。规则全站共用一套，换卡候选取全部。
+        const _ACT_JINGLING = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
+        function _actStyleRefGroup() {
+            // 管理员配规则时选的参考组（第几天 + A/B），候选卡取自这里
+            const day = parseInt((document.getElementById('adminActStyleRefDay') || {}).value || '1', 10);
+            const side = (document.getElementById('adminActStyleRefSide') || {}).value || 'teammate';
+            return { day: day, side: side };
+        }
+        function _actStyleRefCards() {
+            // 参考组的卡（原样，含精灵）
+            const g = _actStyleRefGroup();
             let opts = [];
             try {
-                const act = ((window.LINEUP_LIBRARY || {}).activity || []);
-                const seen = {};
-                act.forEach(function (row) {
-                    ['A', 'B'].forEach(function (k) {
-                        (row[k] || []).forEach(function (n) { if (n && !seen[n]) { seen[n] = 1; opts.push(n); } });
-                    });
-                });
+                const row = ((window.LINEUP_LIBRARY || {}).activity || []).filter(function (x) { return parseInt(x.day, 10) === g.day; })[0];
+                if (row) opts = (g.side === 'teammate' ? row.B : row.A) || [];
             } catch (e) {}
             if (!opts.length) opts = ['巫医','天使','死神','小野','圣骑','钢鬃','冰骑','海妖','火炮','魔精灵'];
             return opts;
         }
+        function _actStyleCardOpts() {
+            // 换卡候选：参考组里的非精灵卡（巫医/天使/…/火炮，不含魔精灵）
+            const cards = _actStyleRefCards().filter(function (n) { return !_ACT_JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
+            return cards.length ? cards : ['巫医','天使','死神','小野','圣骑','钢鬃','冰骑','海妖','火炮'];
+        }
         function _actStyleBallOpts() {
-            // 阵容里出现过的精灵卡（扔球=打精灵）
-            const JINGLING = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
-            const balls = _actStyleCardOpts().filter(function (n) { return JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
+            // 扔球候选：参考组里的精灵卡
+            const balls = _actStyleRefCards().filter(function (n) { return _ACT_JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
             return balls.length ? balls : ['魔精灵'];
         }
+        window._actStyleRefChange = function () { _renderActStyleRules(); };
         window._actStyleRuleEdit = function (i, k, v) {
             const d = window._actStylesDraft; if (!d) return;
             const rules = d.new.rules;
