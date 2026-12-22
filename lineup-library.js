@@ -626,19 +626,26 @@
     function _baseName(n) { return (typeof getMainCardName === 'function') ? getMainCardName(n) : n; }
 
     // ===== 新打法（天下会·按波数）：用户在弹窗里加的规则 → 实时生成脚本行 =====
-    // 规则行：{w,type:'card'|'equip'|'ball',off,on,eq,ball,gap,times}
+    // 规则行：{w,type:'card'|'equip'|'ball'|'up',off,on,eq,ball,gap,times,lv}
     window.__llNewRender = function () {
         const c = window.__llNewCtx;
         if (!c) return '';
         const waveActs = {};
         function add(w, act) { (waveActs[w] = waveActs[w] || []).push(act); }
-        add(1, c.firstAct);  // 首波固定
+        // 首波：勾选光精灵时，每张卡前加「光葫芦」（模仿旧版 00:01 那波），再跟上满
+        let firstAct = c.firstAct;
+        if (c.guang) {
+            const cards = (c.firstCards || []).slice();
+            firstAct = cards.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + cards.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
+        }
+        add(1, firstAct);
         (c.rules || []).forEach(function (r) {
             if (!r || !r.w) return;
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
             let act;
             if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
             else if (r.type === 'ball') act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',';
+            else if (r.type === 'up') act = '上' + (r.on || '') + (r.lv || '满') + ',';
             else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
             add(w, act);
         });
@@ -668,18 +675,23 @@
                 else if (r.type === 'ball') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'ball\',this.value)" style="'+_SEL+'">'+balls+'</select>'
                     + ' 每<input type="number" min="1" value="'+(r.gap||5)+'" onchange="window.__llNewRuleEdit('+i+',\'gap\',this.value)" style="'+_NUM+'">秒共'
                     + '<input type="number" min="1" value="'+(r.times||8)+'" onchange="window.__llNewRuleEdit('+i+',\'times\',this.value)" style="'+_NUM+'">次';
+                else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>'
+                    + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'
+                    + ['满','1级','4级'].map(function(l){return '<option value="'+l+'"'+((r.lv||'满')===l?' selected':'')+'>'+l+'</option>';}).join('')+'</select>';
                 else ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+cards+'</select> → '
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+cards+'</select>';
                 let pv;
                 if (r.type === 'equip') pv = r.w+',换'+(r.eq||'')+',';
                 else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',';
+                else if (r.type === 'up') pv = r.w+',上'+(r.on||'')+(r.lv||'满')+',';
                 else pv = r.w+',下'+(r.off||'')+',上'+(r.on||'')+'满,';
                 h += '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:5px;padding:5px;background:rgba(0,0,0,.25);border-radius:6px;">'
                     + '<input type="number" min="1" max="200" value="'+(r.w||1)+'" onchange="window.__llNewRuleEdit('+i+',\'w\',this.value)" style="'+_NUM+'" title="波数">'
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'type\',this.value)" style="'+_SEL+'">'
                     + '<option value="card"'+(r.type==='card'?' selected':'')+'>换卡</option>'
                     + '<option value="equip"'+(r.type==='equip'?' selected':'')+'>换装备</option>'
-                    + '<option value="ball"'+(r.type==='ball'?' selected':'')+'>扔球</option></select>'
+                    + '<option value="ball"'+(r.type==='ball'?' selected':'')+'>扔球</option>'
+                    + '<option value="up"'+(r.type==='up'?' selected':'')+'>上卡</option></select>'
                     + ctl
                     + '<span style="color:#4ecdc4;font-size:.7rem;font-family:monospace;">'+pv+'</span>'
                     + '<button onclick="window.__llNewRuleDel('+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;">✕</button></div>';
@@ -690,6 +702,11 @@
     };
     const _SEL = 'background:rgba(0,0,0,.4);border:1px solid rgba(124,252,155,.3);color:#7cfc9b;border-radius:5px;padding:3px 5px;font-size:.74rem;';
     const _NUM = 'width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.3);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;';
+    window.__llNewSetGuang = function (on) {
+        const c = window.__llNewCtx; if (!c) return;
+        c.guang = !!on;
+        window.__llNewRefresh();
+    };
     window.__llNewRuleAdd = function () {
         const c = window.__llNewCtx; if (!c) return;
         c.rules = c.rules || [];
@@ -851,7 +868,9 @@
                 // 把生成上下文存到全局，供弹窗里"加/改规则"时实时重算脚本
                 window.__llNewCtx = {
                     header: out,                       // 上阵/皮肤/魔化/战车 固定头
-                    firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作
+                    firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
+                    firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
+                    guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
                     cardOpts: base.filter(function (n) { return !_isJl(n); }),  // 当前组非精灵卡（换卡候选）
                     ballOpts: base.filter(_isJl),                              // 当前组精灵卡（扔球候选）
                     rules: []                          // 用户本地规则（本次弹窗内，不存云端）
@@ -909,10 +928,12 @@
                     + '<h3 style="color:#7cfc9b;margin:0;font-size:1rem;">📜 阵容脚本 <span id="llGenTplName" style="color:rgba(255,255,255,.4);font-size:.72rem;font-weight:400;"></span></h3>'
                     + '<span onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.5rem;line-height:1;">×</span></div>'
                     + '<div id="llNewRuleArea" style="display:none;margin-bottom:12px;padding:10px;border:1px solid rgba(124,252,155,.3);border-radius:9px;background:rgba(124,252,155,.04);">'
-                    + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;">'
+                    + '<div id="llNewTip" style="color:rgba(255,255,255,.55);font-size:.7rem;line-height:1.6;margin-bottom:8px;background:rgba(255,193,7,.08);border-radius:6px;padding:6px 8px;">💡 第一波（1,上XX满…）来自你在阵容里点绿点选中要上的卡，按加速优先级排好自动上满。想改第一波，先关掉本窗口在阵容卡上重新点绿点，再点「📜生成脚本」。</div>'
+                    + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">'
                     + '<b style="color:#7cfc9b;font-size:.82rem;">＋ 加规则</b>'
-                    + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/换装备/扔球 · 相同波数合并成一行</span>'
-                    + '<button onclick="window.__llNewRuleAdd()" style="margin-left:auto;padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
+                    + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/上卡/换装备/扔球 · 相同波数合并成一行</span>'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.74rem;cursor:pointer;margin-left:auto;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
+                    + '<button onclick="window.__llNewRuleAdd()" style="padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div></div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;height:300px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:vertical;font-family:monospace;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
@@ -947,6 +968,8 @@
                 // 新打法：显示规则编辑区，用本地 ctx 初始化（__llNewRefresh 会重算脚本+老马转换）
                 if (ruleArea) ruleArea.style.display = 'block';
                 if (saveMaBtn) saveMaBtn.style.display = 'block';
+                const guangBox = document.getElementById('llNewGuang');
+                if (guangBox) guangBox.checked = false;
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
