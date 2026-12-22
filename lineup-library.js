@@ -952,11 +952,19 @@
             if (!ov) {
                 ov = document.createElement('div');
                 ov.id = 'llGenScriptOverlay';
-                ov.style.cssText = 'position:fixed;inset:0;z-index:100050;background:rgba(4,6,14,.92);display:flex;align-items:center;justify-content:center;padding:20px;';
-                ov.innerHTML = '<div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:2px solid rgba(124,252,155,.4);border-radius:14px;padding:20px;width:100%;max-width:640px;">'
-                    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">'
+                // 悬浮窗：拖标题栏移动 + 右下角 resize:both 缩放（复用阵容图库的成熟模式）
+                const _gw = Math.min(680, window.innerWidth - 16);
+                const _gh = Math.min(620, window.innerHeight - 16);
+                const _gl = Math.max(8, Math.round((window.innerWidth - _gw) / 2));
+                const _gt = Math.max(8, Math.round((window.innerHeight - _gh) / 2));
+                ov.style.cssText = 'position:fixed;left:' + _gl + 'px;top:' + _gt + 'px;width:' + _gw + 'px;height:' + _gh + 'px;min-width:min(420px,90vw);min-height:280px;z-index:100050;display:flex;flex-direction:column;background:linear-gradient(160deg,#1a1a2e,#16213e);border:2px solid rgba(124,252,155,.4);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.6);resize:both;overflow:hidden;';
+                ov.innerHTML = ''
+                    + '<div id="llGenDrag" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(135deg,#0f3d3a,#123c5c);border-radius:12px 12px 0 0;cursor:move;user-select:none;flex:0 0 auto;">'
                     + '<h3 style="color:#7cfc9b;margin:0;font-size:1rem;">📜 阵容脚本 <span id="llGenTplName" style="color:rgba(255,255,255,.4);font-size:.72rem;font-weight:400;"></span></h3>'
-                    + '<span onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.5rem;line-height:1;">×</span></div>'
+                    + '<span style="flex:1;"></span>'
+                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">拖标题栏移动 · 右下角可缩放</span>'
+                    + '<span onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.5rem;line-height:1;padding:0 4px;">×</span></div>'
+                    + '<div style="flex:1 1 auto;overflow:auto;padding:14px;display:flex;flex-direction:column;">'
                     + '<div id="llNewRuleArea" style="display:none;margin-bottom:12px;padding:10px;border:1px solid rgba(124,252,155,.3);border-radius:9px;background:rgba(124,252,155,.04);">'
                     + '<div id="llNewTip" style="color:rgba(255,255,255,.55);font-size:.7rem;line-height:1.6;margin-bottom:8px;background:rgba(255,193,7,.08);border-radius:6px;padding:6px 8px;">💡 第一波（1,上XX满…）来自你在阵容里点绿点选中要上的卡，按加速优先级排好自动上满。想改第一波，先关掉本窗口在阵容卡上重新点绿点，再点「📜生成脚本」。</div>'
                     + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">'
@@ -975,14 +983,25 @@
                     + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:56px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢9打磨，下一波自动停球）</span></div>'
                     + '</div>'
-                    + '<textarea id="llGenScriptText" readonly style="width:100%;height:300px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:vertical;font-family:monospace;"></textarea>'
+                    + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:140px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
                     + '<button id="llGenCopyBtn" style="flex:1;min-width:120px;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
                     + '<button id="llGenSaveMaBtn" onclick="window.__llGenSaveMa()" style="display:none;flex:1;min-width:140px;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#e65100,#bf360c);color:#fff;font-weight:700;cursor:pointer;" title="保存到老马合作脚本目录">💾 保存到老马合作</button>'
                     + '<button onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="padding:10px 20px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">关闭</button></div>'
                     + '</div>';
                 document.body.appendChild(ov);
-                ov.addEventListener('click', function (e) { if (e.target === ov) ov.style.display = 'none'; });
+                // 标题栏拖动（复用阵容图库模式）
+                const _gBar = ov.querySelector('#llGenDrag');
+                if (_gBar) _gBar.addEventListener('pointerdown', function (e) {
+                    if (e.target.tagName === 'SPAN' && e.target.getAttribute('onclick')) return; // 点关闭不拖
+                    const r = ov.getBoundingClientRect();
+                    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+                    ov.style.left = r.left + 'px'; ov.style.top = r.top + 'px'; ov.style.right = 'auto';
+                    const mv = function (e2) { ov.style.left = Math.max(0, e2.clientX - dx) + 'px'; ov.style.top = Math.max(0, e2.clientY - dy) + 'px'; };
+                    const up = function () { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); };
+                    document.addEventListener('pointermove', mv);
+                    document.addEventListener('pointerup', up);
+                });
                 document.getElementById('llGenCopyBtn').addEventListener('click', function () {
                     const ta = document.getElementById('llGenScriptText');
                     let ok = false;
