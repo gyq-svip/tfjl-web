@@ -736,24 +736,27 @@
 
             // ========== 🔴 新打法（2026-12-22）：首波按加速优先级上满 + 每组每天自定义规则行 ==========
             if (_styleNow === 'new') {
-                // 首波：绿点选中的卡（ordered 已按加速优先级排好，含工程卡），每张上满，结尾补逗号
+                // 波数 → 动作串数组：相同波数的多条规则合并到同一行，最后按波数从小到大输出
+                const waveActs = {};
+                function _addWaveAct(w, act) { (waveActs[w] = waveActs[w] || []).push(act); }
+                // 首波（波数1）：绿点选中的卡按加速优先级上满，作为波数1的第一个动作
                 //   用户例子：1,上巫医满,上天使满,上死神满,上小野满,上圣骑满,上海妖满,上火炮满,
-                const firstLine = ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
-                out += '1,' + firstLine + '\n';
-                // 其后规则行：按天+A/B组从云端取
+                _addWaveAct(1, ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',');
+                // 其后规则：按天+A/B组从云端取，每条动作并入对应波数
                 const dayNum = parseInt(String(lid).replace(/\D/g, ''), 10);
                 const rules = (typeof window.__getActScriptRules === 'function') ? window.__getActScriptRules(dayNum, side) : [];
                 rules.forEach(function (r) {
                     if (!r || !r.w) return;
                     const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
-                    if (r.type === 'equip') {
-                        out += w + ',换' + (r.eq || '') + ',\n';
-                    } else if (r.type === 'ball') {
-                        // 扔球/打精灵：每N秒共M次<精灵>，间隔/次数用户自定义
-                        out += w + ',每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',\n';
-                    } else {
-                        out += w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,\n';
-                    }
+                    let act;
+                    if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
+                    else if (r.type === 'ball') act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',';
+                    else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
+                    _addWaveAct(w, act);
+                });
+                // 按波数升序输出，相同波数合并成一行：122,换强袭,每5秒共8次魔精灵,
+                Object.keys(waveActs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
+                    out += w + ',' + waveActs[w].join('') + '\n';
                 });
             } else {
             // ========== 旧打法（火麒麟模板 + 占位符）—— 原样保留，永久存档可切回 ==========

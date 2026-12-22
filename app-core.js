@@ -31036,8 +31036,13 @@ ${maSection}
             const key = 'd' + day + '_' + side;
             const rules = (d.new.rules && d.new.rules[key]) || [];
             const equips = (d.new.equips || ACT_SCRIPT_STYLES_DEFAULT.new.equips);
-            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">第 ' + day + ' 天 · ' + (side === 'my' ? 'A组' : 'B组') + '（' + key + '）· 共 ' + rules.length + ' 条</div>';
-            rules.forEach(function (r, i) {
+            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">第 ' + day + ' 天 · ' + (side === 'my' ? 'A组' : 'B组') + '（' + key + '）· 共 ' + rules.length + ' 条（按波数升序，相同波数合并成一行）</div>';
+            // 按波数升序显示（保留原索引供编辑/删除）
+            const _idx = rules.map(function (r, i) { return i; }).sort(function (a, b) {
+                return (parseInt(rules[a].w, 10) || 1) - (parseInt(rules[b].w, 10) || 1);
+            });
+            _idx.forEach(function (i) {
+                const r = rules[i];
                 const cardOpts = _actStyleCardOpts(day, side);
                 const ballOpts = _actStyleBallOpts(day, side);
                 h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;padding:6px;background:rgba(0,0,0,0.25);border-radius:6px;">'
