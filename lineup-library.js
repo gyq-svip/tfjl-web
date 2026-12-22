@@ -7,7 +7,7 @@
 // ============================================================
 (function () {
     const LS_KEY = 'tfjl_lineup_local_v1';
-    const state = { tab: 'featured', q: '', page: 1, open: {}, menuFor: null };   // 🔴 2026-09-29 用户要求：默认打开「精选」tab
+    const state = { tab: 'act', q: '', page: 1, open: {}, menuFor: null };   // 🔴 2026-12-22 用户要求：默认打开「🏆活动阵容」tab（原为精选）
 
     function _load() { let o; try { o = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { o = {}; } _migrateScripts(o); return o; }
     // 🔴 2026-12-02 exe(桌面)磁盘兜底：WebView localStorage 关掉软件可能丢 → 同时写一份 D 盘 JSON
