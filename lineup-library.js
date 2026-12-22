@@ -650,7 +650,7 @@
             const gap = Math.max(0.01, parseFloat(mj.gap) || 5);   // 间隔秒数，支持小数（如0.1）
             for (let n = from; n <= to; n++) {
                 if (n % 10 === 9) {
-                    add(n, '每' + gap + '秒共' + times + '次魔精灵,', 'ball');
+                    add(n, '每' + gap + '秒共' + times + '次魔精灵,预备手牌魔精灵,', 'ball');
                     add(n + 1, '停球,');
                 }
             }
@@ -686,7 +686,7 @@
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
             let act, kind = '';
             if (r.type === 'equip') act = '换' + (r.eq || '') + ',';
-            else if (r.type === 'ball') { act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ','; kind = 'ball'; }
+            else if (r.type === 'ball') { act = '每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',预备手牌' + (r.ball || '魔精灵') + ','; kind = 'ball'; }
             else if (r.type === 'up') act = '上' + (r.on || '') + (r.lv || '满') + ',';
             else if (r.type === 'down') act = '下' + (r.off || '') + ',';
             else act = '下' + (r.off || '') + ',上' + (r.on || '') + '满,';
@@ -727,13 +727,13 @@
                     + ' 每<input type="number" min="0.01" step="0.1" value="'+(r.gap||5)+'" onchange="window.__llNewRuleEdit('+i+',\'gap\',this.value)" style="'+_NUM+'" title="间隔秒数，支持小数如0.1">秒共'
                     + '<input type="number" min="1" value="'+(r.times||8)+'" onchange="window.__llNewRuleEdit('+i+',\'times\',this.value)" style="'+_NUM+'">次';
                 else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>'
-                    + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'+_opts(['满','1级','4级'], r.lv||'满')+'</select>';
+                    + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'+_opts(['满','1级','4级','不满'], r.lv||'满')+'</select>';
                 else if (r.type === 'down') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select>';
                 else ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'off\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.off)+'</select> → '
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>';
                 let pv;
                 if (r.type === 'equip') pv = r.w+',换'+(r.eq||'')+',';
-                else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',';
+                else if (r.type === 'ball') pv = r.w+',每'+(r.gap||5)+'秒共'+(r.times||8)+'次'+(r.ball||'魔精灵')+',预备手牌'+(r.ball||'魔精灵')+',';
                 else if (r.type === 'up') pv = r.w+',上'+(r.on||'')+(r.lv||'满')+',';
                 else if (r.type === 'down') pv = r.w+',下'+(r.off||'')+',';
                 else pv = r.w+',下'+(r.off||'')+',上'+(r.on||'')+'满,';
