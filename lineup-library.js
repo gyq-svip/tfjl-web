@@ -709,6 +709,26 @@
         else c.rules[i][k] = v;
         window.__llNewRefresh();
     };
+    // 保存当前生成的脚本到老马「合作脚本目录」（成功后 saveScriptToMaDir 会弹完整路径）
+    window.__llGenSaveMa = async function () {
+        const ta = document.getElementById('llGenScriptText');
+        const content = ta ? ta.value : '';
+        if (!content) { alert('没有可保存的脚本内容'); return; }
+        if (typeof window.saveScriptToMaDir !== 'function') {
+            alert('此功能仅在桌面应用中可用\n\n需要先配置老马目录（左上角「APP本地设置」）');
+            return;
+        }
+        const d = new Date();
+        const stamp = d.getFullYear() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
+        const fileName = '合作脚本_' + stamp + '_' + String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0') + '.txt';
+        const btn = document.getElementById('llGenSaveMaBtn');
+        const ok = await window.saveScriptToMaDir('coop', fileName, content);
+        if (ok && btn) {
+            const old = btn.textContent;
+            btn.textContent = '✅ 已保存';
+            setTimeout(function () { btn.textContent = old; }, 2000);
+        }
+    };
     window._llGenScript = async function (tab, lid, side) {
         try {
             // 🔴 2026-12-22 生成前刷新当前打法（旧/新），确保用到管理员刚切换的最新配置
@@ -888,8 +908,9 @@
                     + '<button onclick="window.__llNewRuleAdd()" style="margin-left:auto;padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div></div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;height:300px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:vertical;font-family:monospace;"></textarea>'
-                    + '<div style="display:flex;gap:8px;margin-top:12px;">'
-                    + '<button id="llGenCopyBtn" style="flex:1;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
+                    + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
+                    + '<button id="llGenCopyBtn" style="flex:1;min-width:120px;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
+                    + '<button id="llGenSaveMaBtn" onclick="window.__llGenSaveMa()" style="display:none;flex:1;min-width:140px;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#e65100,#bf360c);color:#fff;font-weight:700;cursor:pointer;" title="保存到老马合作脚本目录">💾 保存到老马合作</button>'
                     + '<button onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="padding:10px 20px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">关闭</button></div>'
                     + '</div>';
                 document.body.appendChild(ov);
@@ -914,14 +935,17 @@
             document.getElementById('llGenScriptText').value = finalOut;
             const tn = document.getElementById('llGenTplName');
             const ruleArea = document.getElementById('llNewRuleArea');
+            const saveMaBtn = document.getElementById('llGenSaveMaBtn');
             if (_styleNow === 'new') {
                 // 新打法：显示规则编辑区，用本地 ctx 初始化（__llNewRefresh 会重算脚本+老马转换）
                 if (ruleArea) ruleArea.style.display = 'block';
+                if (saveMaBtn) saveMaBtn.style.display = 'block';
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
             } else {
                 if (ruleArea) ruleArea.style.display = 'none';
+                if (saveMaBtn) saveMaBtn.style.display = 'none';
                 if (tn) tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
             }
             ov.style.display = 'flex';
