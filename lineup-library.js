@@ -632,12 +632,13 @@
         if (!c) return '';
         const waveActs = {};
         function add(w, act) { (waveActs[w] = waveActs[w] || []).push(act); }
-        // 首波：勾选光精灵时，每张卡前加「光葫芦」（模仿旧版 00:01 那波），再跟上满
+        // 首波：有蛇女加「强制顺序上卡,」（搬自旧版，蛇女加速必需）；勾选光精灵时每张卡前加光葫芦，再跟上满
         let firstAct = c.firstAct;
         if (c.guang) {
             const cards = (c.firstCards || []).slice();
             firstAct = cards.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + cards.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
         }
+        if (c.hasShe) firstAct = '强制顺序上卡,' + firstAct;
         add(1, firstAct);
         // 逢9魔（自动打磨）：从起始波到结束波，每个逢9波生成「打磨 + 下一波停球」组合
         const mj = c.mojiu;
@@ -898,6 +899,7 @@
                 window.__llNewCtx = {
                     header: out,                       // 上阵/皮肤/魔化/战车 固定头
                     firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
+                    hasShe: hasShe,                    // 上阵卡里有蛇女 → 首波加「强制顺序上卡,」（蛇女加速需要，搬自旧版）
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
                     mojiu: { on: false, from: 49, to: 199, times: 100 },  // 逢9魔自动打磨（勾选+起止波+次数）
