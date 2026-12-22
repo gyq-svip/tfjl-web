@@ -725,16 +725,38 @@
     };
     const _SEL = 'background:rgba(0,0,0,.4);border:1px solid rgba(124,252,155,.3);color:#7cfc9b;border-radius:5px;padding:3px 5px;font-size:.74rem;';
     const _NUM = 'width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.3);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;';
+    // 提示条（当前阵容缺精灵时提示不可用）
+    window.__llNewHint = function (msg) {
+        const el = document.getElementById('llNewHint');
+        if (el) { el.textContent = msg || ''; if (msg) setTimeout(function () { if (el.textContent === msg) el.textContent = ''; }, 3500); }
+    };
+    function _hasSprite(c, key) {
+        return (c.ballOpts || []).some(function (n) { return String(n).indexOf(key) >= 0; });
+    }
     window.__llNewSetGuang = function (on) {
         const c = window.__llNewCtx; if (!c) return;
+        if (on && !_hasSprite(c, '光精灵')) {
+            const box = document.getElementById('llNewGuang'); if (box) box.checked = false;
+            window.__llNewHint('⚠ 当前阵容没有光精灵，光葫芦不可用');
+            return;
+        }
         c.guang = !!on;
+        window.__llNewHint('');
         window.__llNewRefresh();
     };
     // 逢9魔：勾选 + 起始波/结束波/次数，实时重算
     window.__llNewSetMojiu = function (k, v) {
         const c = window.__llNewCtx; if (!c) return;
         if (!c.mojiu) c.mojiu = { on: false, from: 49, to: 199, times: 100 };
-        if (k === 'on') c.mojiu.on = !!v;
+        if (k === 'on') {
+            if (v && !_hasSprite(c, '魔精灵')) {
+                const box = document.getElementById('llNewMoju'); if (box) box.checked = false;
+                window.__llNewHint('⚠ 当前阵容没有魔精灵，逢9魔不可用');
+                return;
+            }
+            c.mojiu.on = !!v;
+            window.__llNewHint('');
+        }
         else if (k === 'from') c.mojiu.from = Math.max(1, parseInt(v, 10) || 49);
         else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
         else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
@@ -977,8 +999,7 @@
                     + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;flex-wrap:wrap;">'
                     + '<b style="color:#7cfc9b;font-size:.82rem;">＋ 加规则</b>'
                     + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/上卡/下卡/换装备/扔球 · 相同波数合并成一行</span>'
-                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.74rem;cursor:pointer;margin-left:auto;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
-                    + '<button onclick="window.__llNewRuleAdd()" style="padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
+                    + '<button onclick="window.__llNewRuleAdd()" style="margin-left:auto;padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢9魔（自动打磨）</label>'
@@ -989,6 +1010,9 @@
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每5秒共</span>'
                     + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:56px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢9打磨，下一波自动停球）</span></div>'
+                    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
+                    + '<span id="llNewHint" style="color:#ff8a80;font-size:.7rem;"></span></div>'
                     + '</div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:140px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
