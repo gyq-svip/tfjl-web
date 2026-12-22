@@ -674,7 +674,7 @@
                 for (let w = Math.max(2, from); w <= to; w++) {
                     if (w === 1 || w % 10 !== tail) continue;
                     const boss = w + (9 - tail);
-                    smartEqMap[w] = (Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '龙心');
+                    smartEqMap[w] = (Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗');
                 }
             });
             Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
@@ -795,15 +795,15 @@
     };
     // 智能换装：多段（默认1段 40-190，需要时自己加段），每段独立尾数/起止/两套装备；后段覆盖前段，手动优先
     function _seDefaults() {
-        return [{ from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '龙心' }];
+        return [{ from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' }];
     }
     window.__llNewSetSmartEquip = function (idx, k, v) {
         const c = window.__llNewCtx; if (!c) return;
         if (!c.smartEquips) c.smartEquips = _seDefaults();
         if (idx === 'on') { c.smartEquipOn = (v === undefined) ? !!k : !!v; window.__llNewRefresh(); return; }
         if (idx === 'add') {
-            const last = c.smartEquips[c.smartEquips.length - 1] || { to: 190, tail: 1, eqA: '强袭', eqB: '龙心' };
-            c.smartEquips.push({ from: Math.min(200, parseInt(last.to, 10) || 190), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '龙心' });
+            const last = c.smartEquips[c.smartEquips.length - 1] || { to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' };
+            c.smartEquips.push({ from: Math.min(200, parseInt(last.to, 10) || 190), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
             window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
         }
         if (idx === 'del') {
@@ -1012,7 +1012,7 @@
                     mojiu: { on: false, from: 49, to: 199, times: 100, gap: 5 },  // 逢9魔自动打磨（起止波+间隔秒数+次数）
                     smartEquipOn: false,               // 智能换装总开关
                     smartEquips: [                     // 智能换装分段（默认1段 40-190，可自己加段；后段覆盖前段，手动优先）
-                        { from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '龙心' }
+                        { from: 40, to: 190, tail: 1, eqA: '强袭', eqB: '烟斗' }
                     ],
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
