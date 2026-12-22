@@ -31818,7 +31818,10 @@ ${maSection}
             html += '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">' +
                 '<button onclick="oldItemsAdminSave()" style="flex:1;min-width:140px;background:linear-gradient(135deg,#2196f3,#1976d2);color:#fff;border:none;font-size:0.85rem;padding:9px;border-radius:7px;cursor:pointer;font-weight:600;">💾 保存并立即生效' + (isTab ? '（道具+参数）' : '') + '</button>' +
                 '<button onclick="oldItemsAdminReset()" style="background:rgba(255,152,0,0.2);border:1px solid rgba(255,152,0,0.4);color:#ffb74d;font-size:0.8rem;padding:9px 14px;border-radius:7px;cursor:pointer;">↩ 恢复内置默认</button>' +
-                '</div>';
+                '<button onclick="oldItemsAdminSaveDraft()" style="background:rgba(124,252,155,0.15);border:1px solid rgba(124,252,155,0.4);color:#7cfc9b;font-size:0.8rem;padding:9px 14px;border-radius:7px;cursor:pointer;">💾 存草稿箱</button>' +
+                '<button onclick="oldItemsAdminRestoreDraft()" style="background:rgba(156,39,176,0.15);border:1px solid rgba(156,39,176,0.4);color:#ce93d8;font-size:0.8rem;padding:9px 14px;border-radius:7px;cursor:pointer;">📂 恢复草稿' + (window.__actHasDraft && window.__actHasDraft() ? ' ●' : '') + '</button>' +
+                '</div>'
+                + (window.__actHasDraft && window.__actHasDraft() ? '<div style="color:#ce93d8;font-size:0.72rem;margin-top:6px;">● 本地草稿箱有内容（保存失败时自动存），点「📂 恢复草稿」可找回。</div>' : '');
             box.innerHTML = html;
             box.querySelectorAll('input[data-oldi]').forEach(inp => {
                 inp.addEventListener('change', function () {
@@ -31916,6 +31919,51 @@ ${maSection}
             }
             _renderOldItemsAdminList();
         };
+        // ==================== 📦 活动道具本地草稿箱（云端保存失败时兜底）====================
+        const ACT_DRAFT_KEY = 'TFJL_ActItems_Draft';
+        function _actCollectDraft() {
+            // 收集当前正在编辑的活动道具草稿（旧活动 or 某个 tab）
+            const cur = _actAdminCur;
+            if (cur === 'old') {
+                return { cur: 'old', name: _oldItemsNameDraft, days: _oldDaysDraft,
+                    items: (_oldItemsAdminDraft || []).filter(x => x && String(x.name).trim()), ts: Date.now() };
+            }
+            const t = _actAdminCurTab();
+            if (!t) return null;
+            return { cur: 'tab', curId: t.id, tabs: _actTabsAdminDraft, ts: Date.now() };
+        }
+        window.oldItemsAdminSaveDraft = function (silent) {
+            const d = _actCollectDraft();
+            if (!d) { alert('没有可保存的草稿'); return false; }
+            try {
+                localStorage.setItem(ACT_DRAFT_KEY, JSON.stringify(d));
+                if (!silent) alert('✅ 已存到本地草稿箱（' + new Date(d.ts).toLocaleString('zh-CN') + '）\n换设备/清缓存会丢失，请尽快同步到云端。');
+                return true;
+            } catch (e) { alert('存草稿失败：' + ((e && e.message) || e)); return false; }
+        };
+        window.oldItemsAdminRestoreDraft = function () {
+            let d = null;
+            try { const s = localStorage.getItem(ACT_DRAFT_KEY); if (s) d = JSON.parse(s); } catch (e) {}
+            if (!d) { alert('本地草稿箱是空的'); return; }
+            if (!confirm('用草稿箱内容覆盖当前编辑？\n草稿时间：' + new Date(d.ts || Date.now()).toLocaleString('zh-CN') + '\n（当前编辑的内容会被替换）')) return;
+            if (d.cur === 'old') {
+                _actAdminCur = 'old';
+                _oldItemsNameDraft = d.name || '旧活动·轮回';
+                _oldDaysDraft = Math.max(1, Number(d.days) || 21);
+                _oldItemsAdminDraft = (d.items || []).map(x => ({ name: String(x.name || ''), cost: Number(x.cost) || 0 }));
+            } else {
+                if (Array.isArray(d.tabs)) {
+                    _actTabsAdminDraft = d.tabs;
+                    if (d.curId) _actAdminCur = d.curId;
+                }
+            }
+            _renderOldItemsAdminList();
+            alert('✅ 已从草稿箱恢复。记得点「保存并立即生效」同步到云端。');
+        };
+        // 页面加载时检测草稿
+        window.__actHasDraft = function () {
+            try { return !!localStorage.getItem(ACT_DRAFT_KEY); } catch (e) { return false; }
+        };
         window.oldItemsAdminSave = async function () {
             const token = getGistToken();
             if (!token) { alert('无 Token，无法保存到云端'); return; }
@@ -31941,7 +31989,13 @@ ${maSection}
                     if (typeof window.__reloadActivityTabs === 'function') await window.__reloadActivityTabs();
                     alert('✅「' + t.name + '」已保存并生效（' + t.items.length + ' 个道具 + 参数）');
                 }
-            } catch (e) { alert('保存失败：' + ((e && e.message) || e)); }
+            } catch (e) {
+                const msg = (e && e.message) || e;
+                // 云端保存失败（如 GitHub 403 限流）→ 自动存本地草稿，不丢设置
+                let draftOk = false;
+                try { draftOk = window.oldItemsAdminSaveDraft(true); } catch (e2) {}
+                alert('❌ 保存失败：' + msg + (draftOk ? '\n\n✅ 已自动存到本地草稿箱，数据没丢。\n等几分钟（GitHub 限流恢复）后点「📂 恢复草稿」再保存即可。' : '\n\n⚠️ 自动存草稿也失败，请点「💾 存草稿箱」重试。'));
+            }
         };
 
         // 统一隐藏所有管理员子页：自动扫描 id 以 adminPage 开头的容器（含 adminPageTitle）。
