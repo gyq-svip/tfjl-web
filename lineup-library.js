@@ -639,6 +639,19 @@
             firstAct = cards.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + cards.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
         }
         add(1, firstAct);
+        // 逢9魔（自动打磨）：从起始波到结束波，每个逢9波生成「打磨 + 下一波停球」组合
+        const mj = c.mojiu;
+        if (mj && mj.on) {
+            const from = Math.max(1, parseInt(mj.from, 10) || 49);
+            const to = Math.max(from, parseInt(mj.to, 10) || 199);
+            const times = Math.max(1, parseInt(mj.times, 10) || 100);
+            for (let n = from; n <= to; n++) {
+                if (n % 10 === 9) {
+                    add(n, '每5秒共' + times + '次魔精灵,');
+                    add(n + 1, '停球,');
+                }
+            }
+        }
         (c.rules || []).forEach(function (r) {
             if (!r || !r.w) return;
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
@@ -709,6 +722,16 @@
     window.__llNewSetGuang = function (on) {
         const c = window.__llNewCtx; if (!c) return;
         c.guang = !!on;
+        window.__llNewRefresh();
+    };
+    // 逢9魔：勾选 + 起始波/结束波/次数，实时重算
+    window.__llNewSetMojiu = function (k, v) {
+        const c = window.__llNewCtx; if (!c) return;
+        if (!c.mojiu) c.mojiu = { on: false, from: 49, to: 199, times: 100 };
+        if (k === 'on') c.mojiu.on = !!v;
+        else if (k === 'from') c.mojiu.from = Math.max(1, parseInt(v, 10) || 49);
+        else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
+        else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
         window.__llNewRefresh();
     };
     window.__llNewRuleAdd = function () {
@@ -877,6 +900,7 @@
                     firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
+                    mojiu: { on: false, from: 49, to: 199, times: 100 },  // 逢9魔自动打磨（勾选+起止波+次数）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
                     rules: []                          // 用户本地规则（本次弹窗内，不存云端）
@@ -940,7 +964,17 @@
                     + '<span style="color:rgba(255,255,255,.4);font-size:.68rem;">波数1-200 · 换卡/上卡/下卡/换装备/扔球 · 相同波数合并成一行</span>'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.74rem;cursor:pointer;margin-left:auto;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
                     + '<button onclick="window.__llNewRuleAdd()" style="padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
-                    + '<div id="llNewRuleList"></div></div>'
+                    + '<div id="llNewRuleList"></div>'
+                    + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢9魔（自动打磨）</label>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>'
+                    + '<input type="number" min="1" max="200" id="llNewMojuFrom" value="49" onchange="window.__llNewSetMojiu(\'from\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>'
+                    + '<input type="number" min="1" max="200" id="llNewMojuTo" value="199" onchange="window.__llNewSetMojiu(\'to\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每5秒共</span>'
+                    + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:56px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢9打磨，下一波自动停球）</span></div>'
+                    + '</div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;height:300px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:vertical;font-family:monospace;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
                     + '<button id="llGenCopyBtn" style="flex:1;min-width:120px;padding:10px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
@@ -976,6 +1010,11 @@
                 if (saveMaBtn) saveMaBtn.style.display = 'block';
                 const guangBox = document.getElementById('llNewGuang');
                 if (guangBox) guangBox.checked = false;
+                const mjBox = document.getElementById('llNewMoju');
+                if (mjBox) mjBox.checked = false;
+                const mjFrom = document.getElementById('llNewMojuFrom'); if (mjFrom) mjFrom.value = 49;
+                const mjTo = document.getElementById('llNewMojuTo'); if (mjTo) mjTo.value = 199;
+                const mjTimes = document.getElementById('llNewMojuTimes'); if (mjTimes) mjTimes.value = 100;
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
