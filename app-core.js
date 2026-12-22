@@ -31004,26 +31004,22 @@ ${maSection}
         setTimeout(function () {
             try { window.__refreshActScriptStyle(); } catch (e) {}
         }, 2600);
-        // 管理员页：渲染打法切换 + 新规则编辑器
+        // 管理员页：只渲染打法切换（规则由用户在生成脚本弹窗里自己加）
         window.renderActScriptStylesAdmin = async function () {
             const curEl = document.getElementById('adminActStyleCur');
             const infoEl = document.getElementById('adminActStyleInfo');
-            const rulesEl = document.getElementById('adminActStyleRules');
-            if (!curEl || !rulesEl) return;
+            if (!curEl) return;
             let d = null;
             try { d = await window.__loadActScriptStyles(true); } catch (e) {}
             if (!d) {
                 d = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT));
-                if (infoEl) infoEl.textContent = '☁ 云端暂无打法配置 —— 当前显示内置默认。点「保存打法配置」即下发全站。';
+                if (infoEl) infoEl.textContent = '☁ 云端暂无打法配置 —— 当前显示内置默认「旧打法」。点「保存切换」即下发全站。';
             } else if (infoEl) {
-                infoEl.textContent = '☁ 云端已生效 · 当前=' + (d.current === 'new' ? '新打法' : '旧打法') + ' · 更新于 ' + new Date(d.ts || Date.now()).toLocaleString('zh-CN');
+                infoEl.textContent = '☁ 云端已生效 · 当前=' + (d.current === 'new' ? '新打法（天下会·按波数）' : '旧打法（时间轴）') + ' · 更新于 ' + new Date(d.ts || Date.now()).toLocaleString('zh-CN');
             }
-            // 兼容：d.new.rules 迁移为数组（若从旧对象结构读来）
             if (!d.new) d.new = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT.new));
-            if (!Array.isArray(d.new.rules)) d.new.rules = [];
             window._actStylesDraft = d;
             curEl.value = d.current || 'old';
-            _renderActStyleRules();
         };
         function _renderActStyleRules() {
             const rulesEl = document.getElementById('adminActStyleRules');
