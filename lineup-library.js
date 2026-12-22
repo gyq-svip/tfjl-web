@@ -662,7 +662,7 @@
         });
         // 智能换装（可多段，默认1段 90-189）：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
         //   尾数 d（1~8，默认1）→ 换装波 = 10k + d；对应 BOSS = 10k + 9
-        //   默认：41 固定换强袭；BOSS 10~80 一律强袭；90~189 按交替（k奇数用eqA强袭，k偶数用eqB烟斗）；有幻精灵时 190 固定换龙心
+        //   默认：BOSS 10~80 一律强袭；90~189 按交替（k奇数用eqA强袭，k偶数用eqB烟斗）；有幻精灵时固定 41换强袭/141换龙心/191换龙心
         //   段与段重叠时后段覆盖前段；手动换装备优先级最高
         if (c.smartEquipOn) {
             const smartEqMap = {};
@@ -681,9 +681,12 @@
                         : ((Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗'));
                 }
             });
-            // 默认固定：41,换强袭,（保证 10~89 有装备）；190,换龙心,（仅当前组有幻精灵时）；手动换装备仍优先
-            smartEqMap[41] = '强袭';
-            if (_hasSprite(c, '幻精灵')) smartEqMap[190] = '龙心';
+            // 有幻精灵的组默认固定：41换强袭、141换龙心、191换龙心（覆盖同波交替规则；手动换装备仍优先）
+            if (_hasSprite(c, '幻精灵')) {
+                smartEqMap[41] = '强袭';
+                smartEqMap[141] = '龙心';
+                smartEqMap[191] = '龙心';
+            }
             Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
                 if (!manualEquipW[w]) add(w, '换' + smartEqMap[w] + ',');
             });
