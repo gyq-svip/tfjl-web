@@ -1013,28 +1013,28 @@
             if (!token) return;
             const myFile = 'diag-' + _getDiagAnonId() + '.json';
             try {
-                // 读取现有文件：保留他人文件，自己的文件则把旧 entries 与本次合并（累加，不覆盖历史）
+                // 🔴 2026-12-23 只 PATCH 自己那一个文件：不把他人 74 个文件原样带回重写，
+                //    请求体从「全量 Gist」缩到「单个 diag 文件」，大幅降流量/超时/限流概率。
+                //    GET 仅为读取自己旧 entries 做历史累加；GET 失败时直接跳过，避免空历史覆盖已有记录。
                 const cur = await fetch(`https://api.github.com/gists/${gid}`, { headers: { 'Accept': 'application/vnd.github.v3+json', 'Authorization': 'token ' + token } });
-                const files = {};
-                let oldEntries = [];
-                if (cur.ok) {
-                    const cd = await cur.json();
-                    Object.keys(cd.files || {}).forEach(fn => {
-                        if (fn === myFile) {
-                            try { const old = JSON.parse(cd.files[fn].content || '{}'); if (Array.isArray(old.entries)) oldEntries = old.entries.filter(e => (e && typeof e.fn === 'string' && e.fn.indexOf('http') === 0) ? false : !(e && typeof e.gistId === 'string' && (e.gistId.indexOf('http') === 0 || e.gistId.indexOf('/') !== -1 || e.gistId === 'unknown'))); } catch (e) {}
-                        } else {
-                            files[fn] = { content: cd.files[fn].content };
-                        }
-                    });
+                if (!cur.ok) return;
+                const cd = await cur.json();
+                let oldEntries = [], oldHistory = [];
+                const myOldFile = cd.files && cd.files[myFile];
+                if (myOldFile) {
+                    try {
+                        const old = JSON.parse(myOldFile.content || '{}');
+                        if (Array.isArray(old.entries)) oldEntries = old.entries.filter(e => (e && typeof e.fn === 'string' && e.fn.indexOf('http') === 0) ? false : !(e && typeof e.gistId === 'string' && (e.gistId.indexOf('http') === 0 || e.gistId.indexOf('/') !== -1 || e.gistId === 'unknown')));
+                        if (Array.isArray(old.reportHistory)) oldHistory = old.reportHistory;
+                    } catch (e) {}
                 }
                 // 本次上报 = 旧 entries（历史累加） + 本次 buffer 的新 entries
                 const mergedEntries = _mergeDiagEntries(oldEntries, entries);
                 // 上报历史：保留每次上报的时间戳，便于按时间查询多次上报
-                let oldHistory = [];
-                try { const od = (cd.files && cd.files[myFile]) ? JSON.parse(cd.files[myFile].content || '{}') : {}; if (Array.isArray(od.reportHistory)) oldHistory = od.reportHistory; } catch (e) {}
                 const reportHistory = oldHistory.concat([{ t: Date.now(), n: entries.length }]);
                 if (reportHistory.length > 50) reportHistory = reportHistory.slice(-50);
                 const mergedPayload = Object.assign({}, payload, { entries: mergedEntries, reportCount: (payload.reportCount || 0) + 1, reportHistory });
+                const files = {};
                 files[myFile] = { content: JSON.stringify(mergedPayload, null, 2) };
                 const r = await fetch(`https://api.github.com/gists/${gid}`, {
                     method: 'PATCH',
