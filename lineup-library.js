@@ -647,9 +647,10 @@
             const from = Math.max(1, parseInt(mj.from, 10) || 49);
             const to = Math.max(from, parseInt(mj.to, 10) || 199);
             const times = Math.max(1, parseInt(mj.times, 10) || 100);
+            const gap = Math.max(0.01, parseFloat(mj.gap) || 5);   // 间隔秒数，支持小数（如0.1）
             for (let n = from; n <= to; n++) {
                 if (n % 10 === 9) {
-                    add(n, '每5秒共' + times + '次魔精灵,', 'ball');
+                    add(n, '每' + gap + '秒共' + times + '次魔精灵,', 'ball');
                     add(n + 1, '停球,');
                 }
             }
@@ -697,7 +698,7 @@
                 let ctl;
                 if (r.type === 'equip') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'eq\',this.value)" style="'+_SEL+'">'+_opts(equipArr, r.eq)+'</select>';
                 else if (r.type === 'ball') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'ball\',this.value)" style="'+_SEL+'">'+_opts(ballArr, r.ball)+'</select>'
-                    + ' 每<input type="number" min="1" value="'+(r.gap||5)+'" onchange="window.__llNewRuleEdit('+i+',\'gap\',this.value)" style="'+_NUM+'">秒共'
+                    + ' 每<input type="number" min="0.01" step="0.1" value="'+(r.gap||5)+'" onchange="window.__llNewRuleEdit('+i+',\'gap\',this.value)" style="'+_NUM+'" title="间隔秒数，支持小数如0.1">秒共'
                     + '<input type="number" min="1" value="'+(r.times||8)+'" onchange="window.__llNewRuleEdit('+i+',\'times\',this.value)" style="'+_NUM+'">次';
                 else if (r.type === 'up') ctl = '<select onchange="window.__llNewRuleEdit('+i+',\'on\',this.value)" style="'+_SEL+'">'+_opts(cardArr, r.on)+'</select>'
                     + '<select onchange="window.__llNewRuleEdit('+i+',\'lv\',this.value)" style="'+_SEL+'">'+_opts(['满','1级','4级'], r.lv||'满')+'</select>';
@@ -750,7 +751,7 @@
     // 逢9魔：勾选 + 起始波/结束波/次数，实时重算
     window.__llNewSetMojiu = function (k, v) {
         const c = window.__llNewCtx; if (!c) return;
-        if (!c.mojiu) c.mojiu = { on: false, from: 49, to: 199, times: 100 };
+        if (!c.mojiu) c.mojiu = { on: false, from: 49, to: 199, times: 100, gap: 5 };
         if (k === 'on') {
             if (v && !_hasSprite(c, '魔精灵')) {
                 const box = document.getElementById('llNewMoju'); if (box) box.checked = false;
@@ -763,6 +764,7 @@
         else if (k === 'from') c.mojiu.from = Math.max(1, parseInt(v, 10) || 49);
         else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
         else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
+        else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
         window.__llNewRefresh();
     };
     window.__llNewRuleAdd = function () {
@@ -779,7 +781,7 @@
     window.__llNewRuleEdit = function (i, k, v) {
         const c = window.__llNewCtx; if (!c || !c.rules[i]) return;
         if (k === 'w') c.rules[i].w = Math.max(1, Math.min(200, parseInt(v,10)||1));
-        else if (k === 'gap') c.rules[i].gap = Math.max(1, parseInt(v,10)||5);
+        else if (k === 'gap') c.rules[i].gap = Math.max(0.01, parseFloat(v)||5);
         else if (k === 'times') c.rules[i].times = Math.max(1, parseInt(v,10)||8);
         else c.rules[i][k] = v;
         window.__llNewRefresh();
@@ -932,7 +934,7 @@
                     hasShe: hasShe,                    // 上阵卡里有蛇女 → 首波加「强制顺序上卡,」（蛇女加速需要，搬自旧版）
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     guang: false,                      // 是否给第一波全部卡加光葫芦（面板勾选）
-                    mojiu: { on: false, from: 49, to: 199, times: 100 },  // 逢9魔自动打磨（勾选+起止波+次数）
+                    mojiu: { on: false, from: 49, to: 199, times: 100, gap: 5 },  // 逢9魔自动打磨（起止波+间隔秒数+次数）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
                     rules: []                          // 用户本地规则（本次弹窗内，不存云端）
@@ -1010,7 +1012,9 @@
                     + '<input type="number" min="1" max="200" id="llNewMojuFrom" value="49" onchange="window.__llNewSetMojiu(\'from\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>'
                     + '<input type="number" min="1" max="200" id="llNewMojuTo" value="199" onchange="window.__llNewSetMojiu(\'to\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
-                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每5秒共</span>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每</span>'
+                    + '<input type="number" min="0.01" step="0.1" id="llNewMojuGap" value="5" onchange="window.__llNewSetMojiu(\'gap\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="间隔秒数，支持小数如0.1">'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">秒共</span>'
                     + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:56px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢9打磨，下一波自动停球）</span></div>'
                     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
@@ -1068,6 +1072,7 @@
                 const mjFrom = document.getElementById('llNewMojuFrom'); if (mjFrom) mjFrom.value = 49;
                 const mjTo = document.getElementById('llNewMojuTo'); if (mjTo) mjTo.value = 199;
                 const mjTimes = document.getElementById('llNewMojuTimes'); if (mjTimes) mjTimes.value = 100;
+                const mjGap = document.getElementById('llNewMojuGap'); if (mjGap) mjGap.value = 5;
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
