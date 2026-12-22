@@ -720,7 +720,12 @@
         }
         const d = new Date();
         const stamp = d.getFullYear() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
-        const fileName = '合作脚本_' + stamp + '_' + String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0') + '.txt';
+        const hhmm = String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0');
+        // 用用户点击的那天+组做文件名（如「第3天B组_20261222_1043.txt」），一眼知道是哪一组
+        const g = window.__llCurGroup || {};
+        const day = parseInt(String(g.lid || '').replace(/\D/g, ''), 10) || 1;
+        const grp = g.side === 'teammate' ? 'B组' : 'A组';
+        const fileName = '第' + day + '天' + grp + '_' + stamp + '_' + hhmm + '.txt';
         const btn = document.getElementById('llGenSaveMaBtn');
         const ok = await window.saveScriptToMaDir('coop', fileName, content);
         if (ok && btn) {
@@ -731,6 +736,8 @@
     };
     window._llGenScript = async function (tab, lid, side) {
         try {
+            // 记住用户当前点击的天/组，供「保存到老马合作」生成文件名用
+            window.__llCurGroup = { lid: lid, side: side };
             // 🔴 2026-12-22 生成前刷新当前打法（旧/新），确保用到管理员刚切换的最新配置
             try { if (window.__refreshActScriptStyle) await window.__refreshActScriptStyle(); } catch (e0) {}
             const _styleNow = window.__ACT_SCRIPT_STYLE || 'old';
