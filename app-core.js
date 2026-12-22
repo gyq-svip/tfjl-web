@@ -30491,6 +30491,54 @@ ${maSection}
         }
         
         // 显示统计数据
+        // 在线人数口径补全：诊断上报(diag-*.json) 与 在线心跳(counter.online_users) 是两条独立通道，
+        // 只算心跳会漏掉「7天内上报过诊断但没写在线心跳」的设备（实测漏26台）。
+        // 按「7天内活跃即在线」口径，取两者 deviceId 并集；带5分钟缓存，失败静默回退原值。
+        let _diagUnionCache = { ts: 0, ids: null };
+        async function _diagReportedDevices(timeoutMs) {
+            const now = Date.now();
+            if (_diagUnionCache.ids && now - _diagUnionCache.ts < 300000) return _diagUnionCache.ids;
+            const token = getGistToken();
+            if (!token) return null;
+            try {
+                const ctrl = new AbortController();
+                const tmer = setTimeout(() => ctrl.abort(), 15000);
+                const r = await fetch('https://api.github.com/gists/' + DIAG_GIST_ID, {
+                    headers: { 'Accept': 'application/vnd.github.v3+json', 'Authorization': 'token ' + token },
+                    signal: ctrl.signal
+                });
+                clearTimeout(tmer);
+                if (!r.ok) return null;
+                const j = await r.json();
+                const ids = new Set();
+                Object.keys(j.files || {}).forEach(function (fn) {
+                    if (!/^diag-.*\.json$/.test(fn)) return;
+                    try {
+                        const p = JSON.parse(j.files[fn].content || '{}');
+                        const last = p.lastUpload || p.ts || 0;
+                        if (last && (now - last) <= timeoutMs && (p.deviceId || p.anonId)) {
+                            ids.add(p.deviceId || p.anonId);
+                        }
+                    } catch (e) {}
+                });
+                _diagUnionCache = { ts: now, ids: ids };
+                return ids;
+            } catch (e) { return null; }
+        }
+        // 把诊断设备并入在线人数显示（elems: [{numEl, noteEl, counterIds, timeoutMs}]）
+        async function _applyDiagOnlineUnion(elems) {
+            if (!elems || !elems.length) return;
+            const timeoutMs = _olEffWindow(counterData && counterData.online_timeout) || 1800000;
+            const diagIds = await _diagReportedDevices(timeoutMs);
+            if (!diagIds) return;
+            elems.forEach(function (it) {
+                const union = new Set(it.counterIds || []);
+                diagIds.forEach(function (id) { union.add(id); });
+                if (it.numEl) it.numEl.textContent = union.size;
+                if (it.noteEl) it.noteEl.textContent = '(' + Math.round(timeoutMs / 60000) + '分钟内活跃 · 含诊断上报，心跳 ' + (it.counterIds ? it.counterIds.length : 0) + ' + 诊断 ' + diagIds.size + ' 去重)';
+            });
+        }
+
         function showStatistics() {
             if (!counterData) {
                 alert('暂无统计数据');
@@ -30505,14 +30553,15 @@ ${maSection}
             const totalUsers = counterData.total_users || 0;
             const activeToday = counterData.active_today || 0;
             
-            // 计算在线用户数
+            // 计算在线用户数（心跳口径；随后异步并入诊断上报设备）
             let onlineCount = 0;
+            const _onlineIds = [];
             if (counterData.online_users) {
                 const now = Date.now();
                 const timeout = _olEffWindow(counterData.online_timeout) || 1800000; // 🔴 配置口径（含本机记忆兜底）
                 for (const id in counterData.online_users) {
                     if (_olAlive(counterData.online_users[id], timeout, now)) {
-                        onlineCount++;
+                        onlineCount++; _onlineIds.push(id);
                     }
                 }
             }
@@ -30529,7 +30578,7 @@ ${maSection}
                         <p>• 总访问次数：${counterData.total_visits}</p>
                         <p>• 总 APP 访问：${(counterData.sources && counterData.sources.app_visits) || 0}  |  总 网页 访问：${(counterData.sources && counterData.sources.web_visits) || 0}</p>
                         <p>• 总用户数：${totalUsers}</p>
-                        <p>• 当前在线：${onlineCount} <span style="color:#888;font-size:0.8rem;">(${onlineTimeoutMinutes}分钟内活跃)</span></p>
+                        <p>• 当前在线：<span id="diagOnlineUnionNum">${onlineCount}</span> <span id="diagOnlineUnionNote" style="color:#888;font-size:0.8rem;">(${onlineTimeoutMinutes}分钟内活跃)</span></p>
                         <p>• 今日活跃：${activeToday} (APP: ${(counterData.active_today_app_users || []).length} / 网页: ${(counterData.active_today_web_users || []).length})</p>
                         <p>• 总下载次数：${counterData.total_downloads}</p>
                     </div>
@@ -30553,6 +30602,7 @@ ${maSection}
                 </div>
             `;
             document.body.appendChild(modal);
+            _applyDiagOnlineUnion([{ numEl: document.getElementById('diagOnlineUnionNum'), noteEl: document.getElementById('diagOnlineUnionNote'), counterIds: _onlineIds }]);
         }
         
         // 页面加载时记录访问
@@ -38954,12 +39004,13 @@ ${maSection}
             const activeToday = counterData.active_today || 0;
 
             let onlineCount = 0;
+            const _adminOnlineIds = [];
             if (counterData.online_users) {
                 const now = Date.now();
                 const timeout = _olEffWindow(counterData.online_timeout) || 1800000; // 🔴 配置口径（含本机记忆兜底）
                 for (const id in counterData.online_users) {
                     if (_olAlive(counterData.online_users[id], timeout, now)) {
-                        onlineCount++;
+                        onlineCount++; _adminOnlineIds.push(id);
                     }
                 }
             }
@@ -38996,7 +39047,7 @@ ${maSection}
                         <div>• 累计 APP 访问次数：<span style="color:#1976d2;">${(counterData.sources && counterData.sources.app_visits) || 0}</span>  |  累计 网页 访问次数：<span style="color:#00bcd4;">${(counterData.sources && counterData.sources.web_visits) || 0}</span></div>
                         <div>• 累计用户数：<span style="color:#ffd700;">${totalUsers}</span></div>
                         <div>• APP 注册用户：<span style="color:#1976d2;">${(counterData.sources && counterData.sources.app_users) || 0}</span>  |  网页 注册用户：<span style="color:#00bcd4;">${(counterData.sources && counterData.sources.web_users) || 0}</span> <span style="color:rgba(255,255,255,0.3);font-size:0.8rem;">(首次访问时所在的平台)</span></div>
-                        <div>• 当前在线用户：<span style="color:#4ade80;">${onlineCount}</span> <span style="color:rgba(255,255,255,0.35);font-size:0.8rem;">(${onlineTimeoutMinutes}分钟内活跃)</span></div>
+                        <div>• 当前在线用户：<span id="adminOnlineUnionNum" style="color:#4ade80;">${onlineCount}</span> <span id="adminOnlineUnionNote" style="color:rgba(255,255,255,0.35);font-size:0.8rem;">(${onlineTimeoutMinutes}分钟内活跃)</span></div>
                         <div>• 今日活跃用户：<span style="color:#4ade80;">${activeToday}</span> <span style="font-size:0.8rem;">(APP: <span style="color:#1976d2;">${(counterData.active_today_app_users || []).length}</span> / 网页: <span style="color:#00bcd4;">${(counterData.active_today_web_users || []).length}</span>)</div>
                         <div>• 累计下载次数：<span style="color:#ffd700;">${counterData.total_downloads}</span></div>
                     </div>
@@ -39158,6 +39209,7 @@ ${maSection}
             `;
 
             content.innerHTML = html;
+            _applyDiagOnlineUnion([{ numEl: content.querySelector('#adminOnlineUnionNum'), noteEl: content.querySelector('#adminOnlineUnionNote'), counterIds: _adminOnlineIds }]);
         }
 
         // ==================== 启动加载动画控制 ====================
