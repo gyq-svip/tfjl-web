@@ -11477,7 +11477,13 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             // 等级档位：优先按卡类型取；取不到（空/单档）时回退 1..30（官方英雄上限 30，与 stats 行一致）
             let levels = getAvailableLevels(cardType)
             if (!levels || levels.length < 2) levels = Array.from({ length: 30 }, (_, i) => i + 1)
-            const libSlot = (event && event.target && event.target.closest) ? event.target.closest('.ll-slot') : null
+            // 🔴 2026-12-22 图库槽位兜底：右键点角标/子元素时 closest('.ll-slot') 可能为 null，
+            //    用 __llActiveSlot（_llOpenSettings 已记录）+ 图库窗口开着 兜底，保证皮肤/融合/等级/魔化都写到本槽本地，重开不丢。
+            let libSlot = (event && event.target && event.target.closest) ? event.target.closest('.ll-slot') : null
+            if (!libSlot) {
+                const _libWinOpen = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+                if (_libWinOpen && typeof window.__llActiveSlot !== 'undefined' && window.__llActiveSlot) libSlot = window.__llActiveSlot;
+            }
             const badge = event ? event.target : null
             const fusionParts = (typeof getFusionParts === 'function') ? getFusionParts(cardName) : null
             const isFusion = !!(fusionParts && fusionParts.length >= 2)
@@ -11874,11 +11880,16 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                     curSkin = sk
                     setSkinThumbSelected(dock, sk)
                     hdPlaySpine() // 换皮肤 → 切换独立骨骼模型重播
-                    if (libSlot && typeof window._llSet === 'function') {
-                        const lt = libSlot.getAttribute('data-tab'), ll = libSlot.getAttribute('data-lid'), lsd = libSlot.getAttribute('data-side') || 'my'
-                        const baseName = (window.getFusionParts && window.getFusionParts(cardName)) ? window.getFusionParts(cardName)[0] : cardName
+                    // 🔴 2026-12-22 兜底：右键点角标/子元素时 libSlot 可能为 null，用 __llActiveSlot 保证图库皮肤一定存到本槽本地
+                    //    必须确认图库窗口开着才用兜底，避免主页点皮肤误写到图库残留槽位
+                    const _libWinOpen = !!(document.getElementById('lineupLibWin') && document.getElementById('lineupLibWin').style.display !== 'none');
+                    const _effSlot = libSlot || (_libWinOpen && typeof window.__llActiveSlot !== 'undefined' ? window.__llActiveSlot : null);
+                    if (_effSlot && typeof window._llSet === 'function') {
+                        const lt = _effSlot.getAttribute('data-tab'), ll = _effSlot.getAttribute('data-lid'), lsd = _effSlot.getAttribute('data-side') || 'my'
+                        const _ah = _effSlot.getAttribute('data-hero') || cardName
+                        const baseName = (window.getFusionParts && window.getFusionParts(_ah)) ? window.getFusionParts(_ah)[0] : (window.getFusionParts && window.getFusionParts(cardName) ? window.getFusionParts(cardName)[0] : cardName)
                         window._llSet(lt, ll, 'skin', (baseName || cardName) + '#' + lsd, sk)
-                        if (typeof window._llReapplySlot === 'function') window._llReapplySlot(libSlot)
+                        if (typeof window._llReapplySlot === 'function') window._llReapplySlot(_effSlot)
                     } else if (poolScope && typeof setDefaultCardSkin === 'function') {
                         // 🟢 2026-11-03 卡池/收藏范围：写「全局默认皮 defaultCardSkins」→ 卡池那张卡立即刷新，
                         //   以后上阵 / 新加入手牌也默认继承（与旧版面板的卡池语义一致）
