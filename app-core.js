@@ -9718,6 +9718,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "甘宁·鱼人": { desc: "额外被动：满星后，转换目标保留当前攻速，且PVE附加伤害+80000" },
                 "梁宽·鱼人": { desc: "额外被动：战斗中，同时视为战士和术士职业，且PVE附加伤害+80000" },
                 "田伯光·鱼人": { desc: "额外被动：战斗中，同时视为战士和熊猫职业，且PVE附加伤害+80000" },
+                "断浪·鱼人": { desc: "额外被动：攻击变为对目标造成2连击(如已有连击效果则变为连击次数+1)" },
                 "魔化": { desc: "攻击变为对目标造成2连击" }
             },
             "风灵": {
@@ -9991,6 +9992,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "曹操·魇": { desc: "额外被动：战斗开始时必定出现在初始卡牌中" },
                 "雷豹·魇": { desc: "额外被动：自身无视冰甲+50%" },
                 "魔教教主·魇": { desc: "额外被动：自身吸血+50%" },
+                "雄霸·魇": { desc: "额外被动：己方上阵步惊云时连击+1、上阵聂风时连击+1" },
                 "魔化": { desc: "攻击变为对目标造成2连击" }
             },
             "葵": {
@@ -10007,6 +10009,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "左慈·傀": { desc: "技能强化：技能伤害降低为100%攻击，范围提升至全屏" },
                 "石榴姐·傀": { desc: "额外被动：对自身造成伤害-80%，且间隔-2秒" },
                 "李公公·傀": { desc: "额外被动：自身PVE附加伤害+320000" },
+                "丑丑·傀": { desc: "额外被动：战斗中，同时视为术士和法师职业，且对战车伤害间隔-1秒" },
                 "魔化": { desc: "每上阵1个术士，所有术士PVE附加伤害+40000" }
             },
             "邪": {
@@ -10275,6 +10278,7 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
                 "默认": { desc: "技能:对地空目标造成300%攻击伤害\n初始被动 击杀目标额外获得4银币\n满星被动 击杀目标额外获得8银币" },
                 "竖·剑客": { desc: "额外被动：自身攻击+500，且击杀额外获得35%银币" },
                 "小白龙·剑客": { desc: "额外被动：己方上阵唐三藏、卷帘大将、天蓬元帅皮肤和大圣时，如来佛祖每秒对全场造成5%生命纯粹伤害" },
+                "剑圣·剑客": { desc: "技能强化：技能变为释放3道剑气，造成3次伤害" },
                 "魔化": { desc: "自身基础攻速+100%" }
             },
             "龙拳": {
@@ -30921,6 +30925,200 @@ ${maSection}
             if (typeof showToast === 'function') showToast('已填入默认模板，点「保存模板」才会下发', 'info');
         };
 
+        // ==================== 📜 活动脚本打法：旧打法存档 + 新打法切换（2026-12-22）====================
+        // 云端 GIST_ID 的 activity_script_styles.json：
+        //   {
+        //     current: 'old' | 'new',           // 当前全站启用哪套打法
+        //     old: { name, note, savedAt, tpl:{name,lines} },  // 旧打法（火麒麟模板）完整存档，永久保留可切回
+        //     new: { name, note, rules: { 'd1_my':[{}], 'd1_teammate':[{}], ... }, equips:[...] },  // 新打法按天/组的换卡规则
+        //     ts
+        //   }
+        // 规则行结构：{ w:199, type:'card', off:'海妖', on:'钢鬃' } 或 { w:122, type:'equip', eq:'强袭' }
+        //   card  → `${w},下${off},上${on}满,`
+        //   equip → `${w},换${eq},`
+        const ACT_SCRIPT_STYLES_FILE = 'activity_script_styles.json';
+        const ACT_SCRIPT_STYLES_DEFAULT = {
+            current: 'old',
+            old: {
+                name: '旧打法（火麒麟 · 存档）',
+                note: '按云端模板 + 精灵占位符生成（01:26 上阵 / 魔精灵 01:26 / 冰精灵 89%-96% 燃烧值）。永久保留，随时可切回复用。',
+                savedAt: '2026-12-22',
+                tpl: null   // null = 用 script_template.json 里的模板
+            },
+            new: {
+                name: '新打法（天下会 · 按波数换卡）',
+                note: '首波按加速优先级上满，其后每条规则一行：换卡 / 换装备（有幻精灵时）。按天+A/B组分别配置。',
+                rules: {},
+                equips: ['强袭','龙心','烟斗','圣剑']
+            }
+        };
+        window.__ACT_SCRIPT_STYLES_DEFAULT = ACT_SCRIPT_STYLES_DEFAULT;
+        let _actStylesCache = null;
+        window.__loadActScriptStyles = async function (force) {
+            try {
+                if (_actStylesCache && !force) return _actStylesCache;
+                const token = getGistToken();
+                if (!token || typeof wallReadGistFile !== 'function') return null;
+                const c = await wallReadGistFile(GIST_ID, ACT_SCRIPT_STYLES_FILE, token);
+                if (!c) return null;
+                const d = JSON.parse(c);
+                if (!d || !d.current) return null;
+                _actStylesCache = d;
+                return d;
+            } catch (e) { return null; }
+        };
+        window.__saveActScriptStyles = async function (d) {
+            if (!d || !d.current) throw new Error('打法数据不完整');
+            d.ts = Date.now();
+            await _actGistPatch(ACT_SCRIPT_STYLES_FILE, d);
+            _actStylesCache = d;
+            return d;
+        };
+        // 当前全站启用的打法 id（用户端读这个决定用哪套生成）
+        window.__ACT_SCRIPT_STYLE = 'old';
+        window.__refreshActScriptStyle = async function () {
+            const d = await window.__loadActScriptStyles(true);
+            window.__ACT_SCRIPT_STYLE = (d && d.current) || 'old';
+            return window.__ACT_SCRIPT_STYLE;
+        };
+        // 取某组（第N天 + A/B）的规则行
+        window.__getActScriptRules = function (day, side) {
+            const d = _actStylesCache;
+            if (!d || !d.new || !d.new.rules) return [];
+            const key = 'd' + day + '_' + side;
+            return Array.isArray(d.new.rules[key]) ? d.new.rules[key] : [];
+        };
+        // 当前打法配置（供用户端生成用）
+        window.__getActScriptStyles = function () { return _actStylesCache; };
+        // 页面起来后异步刷一次（用户端据此生成脚本）
+        setTimeout(function () {
+            try { window.__refreshActScriptStyle(); } catch (e) {}
+        }, 2600);
+        // 管理员页：渲染打法切换 + 新规则编辑器
+        window.renderActScriptStylesAdmin = async function () {
+            const curEl = document.getElementById('adminActStyleCur');
+            const infoEl = document.getElementById('adminActStyleInfo');
+            const rulesEl = document.getElementById('adminActStyleRules');
+            const dayEl = document.getElementById('adminActStyleDay');
+            const sideEl = document.getElementById('adminActStyleSide');
+            if (!curEl || !rulesEl) return;
+            let d = null;
+            try { d = await window.__loadActScriptStyles(true); } catch (e) {}
+            if (!d) {
+                d = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT));
+                if (infoEl) infoEl.textContent = '☁ 云端暂无打法配置 —— 当前显示内置默认。点「保存打法配置」即下发全站。';
+            } else if (infoEl) {
+                infoEl.textContent = '☁ 云端已生效 · 当前=' + (d.current === 'new' ? '新打法' : '旧打法') + ' · 更新于 ' + new Date(d.ts || Date.now()).toLocaleString('zh-CN');
+            }
+            window._actStylesDraft = d;
+            curEl.value = d.current || 'old';
+            _actStyleTabHighlight(curEl.value);
+            const day = dayEl ? parseInt(dayEl.value || '1', 10) : 1;
+            const side = sideEl ? sideEl.value : 'my';
+            _renderActStyleRules(day, side);
+        };
+        function _actStyleTabHighlight(cur) {
+            const o = document.getElementById('adminActStyleTabOld');
+            const n = document.getElementById('adminActStyleTabNew');
+            if (o) { o.style.background = cur === 'old' ? 'linear-gradient(135deg,#ffc107,#ff8f00)' : 'rgba(0,0,0,0.3)'; o.style.color = cur === 'old' ? '#1a1a2e' : '#fff'; o.style.fontWeight = cur === 'old' ? '700' : '400'; }
+            if (n) { n.style.background = cur === 'new' ? 'linear-gradient(135deg,#7cfc9b,#2f80ed)' : 'rgba(0,0,0,0.3)'; n.style.color = cur === 'new' ? '#07231f' : '#fff'; n.style.fontWeight = cur === 'new' ? '700' : '400'; }
+        }
+        window._actStylePick = function (cur) {
+            const el = document.getElementById('adminActStyleCur');
+            if (el) el.value = cur;
+            _actStyleTabHighlight(cur);
+        };
+        function _renderActStyleRules(day, side) {
+            const rulesEl = document.getElementById('adminActStyleRules');
+            if (!rulesEl || !window._actStylesDraft) return;
+            const d = window._actStylesDraft;
+            const key = 'd' + day + '_' + side;
+            const rules = (d.new.rules && d.new.rules[key]) || [];
+            const equips = (d.new.equips || ACT_SCRIPT_STYLES_DEFAULT.new.equips);
+            let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">第 ' + day + ' 天 · ' + (side === 'my' ? 'A组' : 'B组') + '（' + key + '）· 共 ' + rules.length + ' 条</div>';
+            rules.forEach(function (r, i) {
+                const cardOpts = _actStyleCardOpts(day, side);
+                h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;padding:6px;background:rgba(0,0,0,0.25);border-radius:6px;">'
+                    + '<span style="color:#ffd700;font-size:0.7rem;">#' + (i + 1) + '</span>'
+                    + '<input type="number" min="1" max="200" value="' + (r.w || 1) + '" onchange="window._actStyleRuleEdit(' + i + ',\'w\',this.value)" style="width:64px;background:rgba(0,0,0,0.4);border:1px solid rgba(255,215,0,0.3);color:#fff;border-radius:5px;padding:4px 6px;font-size:0.78rem;" title="波数1-200">'
+                    + '<select onchange="window._actStyleRuleEdit(' + i + ',\'type\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
+                    + '<option value="card"' + (r.type === 'card' ? ' selected' : '') + '>换卡</option>'
+                    + '<option value="equip"' + (r.type === 'equip' ? ' selected' : '') + '>换装备</option></select>';
+                if (r.type === 'equip') {
+                    h += '<select onchange="window._actStyleRuleEdit(' + i + ',\'eq\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(255,215,0,0.3);color:#fff;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
+                        + equips.map(function (e) { return '<option value="' + e + '"' + (r.eq === e ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select>';
+                } else {
+                    h += '<select onchange="window._actStyleRuleEdit(' + i + ',\'off\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(240,147,43,0.3);color:#f0932b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
+                        + cardOpts.map(function (c) { return '<option value="' + c + '"' + (r.off === c ? ' selected' : '') + '>下 ' + c + '</option>'; }).join('') + '</select>'
+                        + '<span style="color:rgba(255,255,255,0.4);">→</span>'
+                        + '<select onchange="window._actStyleRuleEdit(' + i + ',\'on\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
+                        + cardOpts.map(function (c) { return '<option value="' + c + '"' + (r.on === c ? ' selected' : '') + '>上 ' + c + '满</option>'; }).join('') + '</select>';
+                }
+                const preview = r.type === 'equip' ? (r.w + ',换' + (r.eq || '') + ',') : (r.w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,');
+                h += '<span style="color:#4ecdc4;font-size:0.7rem;font-family:monospace;">' + preview + '</span>'
+                    + '<button onclick="window._actStyleRuleDel(' + i + ')" style="margin-left:auto;background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.3);color:#ff8a80;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:0.72rem;">✕</button></div>';
+            });
+            if (!rules.length) h += '<div style="color:rgba(255,255,255,0.35);font-size:0.74rem;padding:8px;">还没有规则，点下方「＋ 添加规则」。</div>';
+            rulesEl.innerHTML = h;
+        }
+        function _actStyleCardOpts(day, side) {
+            // 当前活动阵容该组10张卡（从 LINEUP_LIBRARY.activity 取）
+            let opts = [];
+            try {
+                const row = ((window.LINEUP_LIBRARY || {}).activity || []).filter(function (x) { return parseInt(x.day, 10) === day; })[0];
+                if (row) opts = (side === 'teammate' ? row.B : row.A) || [];
+            } catch (e) {}
+            if (!opts.length) opts = ['巫医','天使','死神','小野','圣骑','钢鬃','冰骑','海妖','火炮','魔精灵'];
+            return opts;
+        }
+        function _actStyleCurKey() {
+            return 'd' + (parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10)) + '_' + ((document.getElementById('adminActStyleSide') || {}).value || 'my');
+        }
+        window._actStyleRuleEdit = function (i, k, v) {
+            const d = window._actStylesDraft; if (!d) return;
+            const rules = (d.new.rules[_actStyleCurKey()] = d.new.rules[_actStyleCurKey()] || []);
+            if (!rules[i]) return;
+            if (k === 'w') rules[i].w = Math.max(1, Math.min(200, parseInt(v, 10) || 1));
+            else rules[i][k] = v;
+            _renderActStyleRules(parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10), (document.getElementById('adminActStyleSide') || {}).value || 'my');
+        };
+        window._actStyleRuleDel = function (i) {
+            const d = window._actStylesDraft; if (!d) return;
+            const key = _actStyleCurKey();
+            if (d.new.rules[key]) { d.new.rules[key].splice(i, 1); }
+            _renderActStyleRules(parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10), (document.getElementById('adminActStyleSide') || {}).value || 'my');
+        };
+        window._actStyleRuleAdd = function () {
+            const d = window._actStylesDraft; if (!d) return;
+            const day = parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10);
+            const side = (document.getElementById('adminActStyleSide') || {}).value || 'my';
+            const key = 'd' + day + '_' + side;
+            const rules = (d.new.rules[key] = d.new.rules[key] || []);
+            const opts = _actStyleCardOpts(day, side);
+            rules.push({ w: 199, type: 'card', off: opts[0] || '', on: opts[1] || opts[0] || '' });
+            _renderActStyleRules(day, side);
+        };
+        window._actStyleDaySideChange = function () {
+            const day = parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10);
+            const side = (document.getElementById('adminActStyleSide') || {}).value || 'my';
+            _renderActStyleRules(day, side);
+        };
+        window.saveActScriptStylesAdmin = async function () {
+            const curEl = document.getElementById('adminActStyleCur');
+            const d = window._actStylesDraft;
+            if (!d) { alert('❌ 打法配置未加载'); return; }
+            d.current = curEl ? curEl.value : 'old';
+            if (!d.old) d.old = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT.old));
+            if (!d.new) d.new = JSON.parse(JSON.stringify(ACT_SCRIPT_STYLES_DEFAULT.new));
+            if (!d.new.equips || d.new.equips.length !== 4) d.new.equips = ACT_SCRIPT_STYLES_DEFAULT.new.equips.slice();
+            try {
+                await window.__saveActScriptStyles(d);
+                await window.__refreshActScriptStyle();
+                await window.renderActScriptStylesAdmin();
+                alert('✅ 打法配置已下发：当前全站启用「' + (d.current === 'new' ? '新打法' : '旧打法') + '」。\n所有人点「📜生成脚本」即按新打法生成。');
+            } catch (e) { alert('❌ 保存失败：' + ((e && e.message) || e)); }
+        };
+
         // ==================== 🧭 副本攻略（管理员内测，2026-11-03）====================
         // 结构：副本(dungeon) → boss 节点(node) → 任意多套打法方案(plan)
         //   node: { id, name(boss名), attrs(属性/机制), notes(注意事项) }
@@ -32009,6 +32207,7 @@ ${maSection}
                     pageEl.style.display = 'block';
                     if (typeof window.renderActLineupAdmin === 'function') window.renderActLineupAdmin();
                     if (typeof window.renderScriptTplAdmin === 'function') window.renderScriptTplAdmin();
+                    if (typeof window.renderActScriptStylesAdmin === 'function') window.renderActScriptStylesAdmin();
                 }
             } else if (page === 'oldItems') {
                 const pageEl = document.getElementById('adminPageOldItems');

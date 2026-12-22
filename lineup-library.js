@@ -626,6 +626,9 @@
     function _baseName(n) { return (typeof getMainCardName === 'function') ? getMainCardName(n) : n; }
     window._llGenScript = async function (tab, lid, side) {
         try {
+            // 🔴 2026-12-22 生成前刷新当前打法（旧/新），确保用到管理员刚切换的最新配置
+            try { if (window.__refreshActScriptStyle) await window.__refreshActScriptStyle(); } catch (e0) {}
+            const _styleNow = window.__ACT_SCRIPT_STYLE || 'old';
             const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
             // 收集该阵容的英雄名（活动阵容数据里 A/B 都在 LINEUP_LIBRARY.activity）
             let heroes = [];
@@ -730,6 +733,27 @@
                     + '魔化：' + moHua.join(',') + '\n'
                     + '主战车：' + _chariotFullName(cst.main) + '\n'
                     + '副战车：' + _chariotFullName(cst.sub) + '\n\n';
+
+            // ========== 🔴 新打法（2026-12-22）：首波按加速优先级上满 + 每组每天自定义规则行 ==========
+            if (_styleNow === 'new') {
+                // 首波：绿点选中的卡（ordered 已按加速优先级排好，含工程卡），每张上满，结尾补逗号
+                //   用户例子：1,上巫医满,上天使满,上死神满,上小野满,上圣骑满,上海妖满,上火炮满,
+                const firstLine = ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',';
+                out += '1,' + firstLine + '\n';
+                // 其后规则行：按天+A/B组从云端取
+                const dayNum = parseInt(String(lid).replace(/\D/g, ''), 10);
+                const rules = (typeof window.__getActScriptRules === 'function') ? window.__getActScriptRules(dayNum, side) : [];
+                rules.forEach(function (r) {
+                    if (!r || !r.w) return;
+                    const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
+                    if (r.type === 'equip') {
+                        out += w + ',换' + (r.eq || '') + ',\n';
+                    } else {
+                        out += w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,\n';
+                    }
+                });
+            } else {
+            // ========== 旧打法（火麒麟模板 + 占位符）—— 原样保留，永久存档可切回 ==========
             // 时间轴：模板行，占位符替换
             //   {上阵}    → 上阵串（有光精灵时光葫芦+上满）
             //   {魔精灵}  → 有魔精灵=「01:26,每5秒共5000次魔精灵,预备手牌魔精灵,」，无=整行跳过
@@ -767,6 +791,7 @@
                 if (!hasBing && (/燃烧值到达89%/.test(line) || /燃烧值到达96%/.test(line))) return;
                 out += line + '\n';
             });
+            } // end of else (旧打法)
 
             // 弹窗展示 + 复制
             let ov = document.getElementById('llGenScriptOverlay');
@@ -804,7 +829,14 @@
             LAOMA_MAP.forEach(function (pair) { finalOut = finalOut.replace(pair[0], pair[1]); });
             document.getElementById('llGenScriptText').value = finalOut;
             const tn = document.getElementById('llGenTplName');
-            if (tn) tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
+            if (tn) {
+                if (_styleNow === 'new') {
+                    const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
+                    tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法') + '）';
+                } else {
+                    tn.textContent = '（模板：' + (tpl.name || '默认') + '）';
+                }
+            }
             ov.style.display = 'flex';
         } catch (e) { alert('生成脚本失败：' + ((e && e.message) || e)); }
     };

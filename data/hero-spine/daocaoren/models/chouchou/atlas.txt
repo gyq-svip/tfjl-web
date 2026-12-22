@@ -1,0 +1,146 @@
+
+chouchou.png
+size: 727,727
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+attack/atk_1
+  rotate: true
+  xy: 446, 194
+  size: 87, 139
+  orig: 200, 200
+  offset: 52, 37
+  index: -1
+attack/atk_2
+  rotate: true
+  xy: 555, 19
+  size: 85, 138
+  orig: 200, 200
+  offset: 52, 37
+  index: -1
+attack/atk_3
+  rotate: true
+  xy: 555, 106
+  size: 86, 137
+  orig: 200, 200
+  offset: 50, 37
+  index: -1
+attack/atk_4
+  rotate: true
+  xy: 587, 202
+  size: 82, 138
+  orig: 200, 200
+  offset: 50, 37
+  index: -1
+attack/atk_5
+  rotate: true
+  xy: 308, 192
+  size: 89, 136
+  orig: 200, 200
+  offset: 48, 37
+  index: -1
+attack/atk_6
+  rotate: true
+  xy: 170, 187
+  size: 94, 136
+  orig: 200, 200
+  offset: 48, 37
+  index: -1
+attack/atk_7
+  rotate: true
+  xy: 501, 644
+  size: 81, 138
+  orig: 200, 200
+  offset: 49, 37
+  index: -1
+fx/n_jiagong_01
+  rotate: true
+  xy: 585, 567
+  size: 75, 52
+  orig: 120, 120
+  offset: 21, 18
+  index: -1
+fx/n_jiagong_02
+  rotate: true
+  xy: 641, 646
+  size: 79, 84
+  orig: 120, 120
+  offset: 21, 17
+  index: -1
+fx/n_jiagong_03
+  rotate: true
+  xy: 641, 577
+  size: 67, 83
+  orig: 120, 120
+  offset: 33, 19
+  index: -1
+fx/n_jiagong_04
+  rotate: true
+  xy: 501, 577
+  size: 65, 82
+  orig: 120, 120
+  offset: 35, 20
+  index: -1
+fx/n_jiagong_05
+  rotate: true
+  xy: 501, 511
+  size: 64, 82
+  orig: 120, 120
+  offset: 36, 21
+  index: -1
+idle/idle_0
+  rotate: false
+  xy: 2, 449
+  size: 165, 276
+  orig: 400, 400
+  offset: 103, 75
+  index: -1
+idle/idle_1
+  rotate: false
+  xy: 169, 449
+  size: 164, 276
+  orig: 400, 400
+  offset: 103, 75
+  index: -1
+idle/idle_2
+  rotate: true
+  xy: 170, 283
+  size: 164, 276
+  orig: 400, 400
+  offset: 104, 75
+  index: -1
+idle/idle_3
+  rotate: true
+  xy: 448, 286
+  size: 163, 275
+  orig: 400, 400
+  offset: 105, 75
+  index: -1
+idle/idle_4
+  rotate: false
+  xy: 335, 451
+  size: 164, 274
+  orig: 400, 400
+  offset: 106, 75
+  index: -1
+idle/idle_5
+  rotate: true
+  xy: 279, 20
+  size: 165, 274
+  orig: 400, 400
+  offset: 106, 75
+  index: -1
+idle/idle_6
+  rotate: false
+  xy: 2, 173
+  size: 166, 274
+  orig: 400, 400
+  offset: 105, 75
+  index: -1
+idle/idle_7
+  rotate: true
+  xy: 2, 6
+  size: 165, 275
+  orig: 400, 400
+  offset: 104, 75
+  index: -1

@@ -1283,6 +1283,24 @@
     "note": "小白龙·剑客",
     "model": "xiaobailong",
     "folder": "jiansheng"
+   },
+   {
+    "id": "389",
+    "itemId": "338904",
+    "heroItemId": "4",
+    "level": "1",
+    "describe": "技能强化：技能变为释放3道剑气，造成3次伤害",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "2400",
+    "note": "剑圣·剑客",
+    "model": "dugujiansheng",
+    "folder": "jiansheng"
    }
   ]
  },
@@ -1899,8 +1917,7 @@
     "note": "蟠桃·小鹿",
     "model": "xiaolupifu",
     "folder": "xiaolu"
-   }
-  ,
+   },
    {
     "id": "387",
     "itemId": "338706",
@@ -1919,7 +1936,7 @@
     "model": "shengdanxiaolu",
     "folder": "xiaolu"
    }
-   ]
+  ]
  },
  {
   "id": "7",
@@ -12069,24 +12086,24 @@
     "model": "taipingfuzhou",
     "folder": "jingling"
    },
-    {
-     "id": "383",
-     "itemId": "338335",
-     "heroItemId": "35",
-     "level": "1",
-     "describe": "技能强化：技能附带禁疗效果（无法获得治疗），持续6秒",
-     "skillIdList": "",
-     "EffectType": "",
-     "extraParam": "风云联动礼包获得",
-     "extraParam2": "",
-     "extraParam3": "",
-     "extraInfoType": "",
-     "extraInfo": "",
-     "heroSkinHp": "2400",
-     "note": "排云掌·雷精灵",
-     "model": "paiyunzhang",
-     "folder": "jingling"
-    }
+   {
+    "id": "383",
+    "itemId": "338335",
+    "heroItemId": "35",
+    "level": "1",
+    "describe": "技能强化：技能附带禁疗效果（无法获得治疗），持续6秒",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "风云联动礼包获得",
+    "extraParam2": "",
+    "extraParam3": "",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "2400",
+    "note": "排云掌·雷精灵",
+    "model": "paiyunzhang",
+    "folder": "jingling"
+   }
   ]
  },
  {
@@ -23061,8 +23078,7 @@
     "note": "岳灵珊·鲛女",
     "model": "yuelingshan",
     "folder": "renyu"
-   }
-  ,
+   },
    {
     "id": "386",
     "itemId": "338664",
@@ -23081,7 +23097,7 @@
     "model": "chuchu",
     "folder": "renyu"
    }
-   ]
+  ]
  },
  {
   "id": "65",
@@ -28398,6 +28414,24 @@
     "note": "魔教教主·魇",
     "model": "renwoxing",
     "folder": "yemo"
+   },
+   {
+    "id": "390",
+    "itemId": "339078",
+    "heroItemId": "78",
+    "level": "1",
+    "describe": "额外被动：己方上阵步惊云时连击+1、上阵聂风时连击+1",
+    "skillIdList": "339078",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "3600",
+    "note": "雄霸·魇",
+    "model": "xiiongba",
+    "folder": "yemo"
    }
   ]
  },
@@ -30672,6 +30706,24 @@
     "note": "李公公·傀",
     "model": "ligonggong",
     "folder": "daocaoren"
+   },
+   {
+    "id": "391",
+    "itemId": "339184",
+    "heroItemId": "84",
+    "level": "1",
+    "describe": "额外被动：战斗中，同时视为术士和法师职业，且对战车伤害间隔-1秒",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "风云联动活动获得",
+    "extraParam2": "",
+    "extraParam3": "320084",
+    "extraInfoType": "2",
+    "extraInfo": "3",
+    "heroSkinHp": "3600",
+    "note": "丑丑·傀",
+    "model": "chouchou",
+    "folder": "daocaoren"
    }
   ]
  },
@@ -32945,6 +32997,24 @@
     "heroSkinHp": "3600",
     "note": "田伯光·鱼人",
     "model": "tianboguang",
+    "folder": "xiaoyuren"
+   },
+   {
+    "id": "388",
+    "itemId": "338890",
+    "heroItemId": "90",
+    "level": "1",
+    "describe": "额外被动：攻击变为对目标造成2连击(如已有连击效果则变为连击次数+1)",
+    "skillIdList": "",
+    "EffectType": "",
+    "extraParam": "【风云】正版联动获得",
+    "extraParam2": "",
+    "extraParam3": "",
+    "extraInfoType": "",
+    "extraInfo": "",
+    "heroSkinHp": "3600",
+    "note": "断浪·鱼人",
+    "model": "duanlang",
     "folder": "xiaoyuren"
    }
   ]
@@ -36563,7 +36633,7 @@
     "model": "qinshuang",
     "folder": "bingniao"
    }
-   ]
+  ]
  },
  {
   "id": "80101",
@@ -37243,7 +37313,7 @@
     "model": "bujingyun",
     "folder": "xuemo"
    }
-   ]
+  ]
  },
  {
   "id": "80103",

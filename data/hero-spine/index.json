@@ -105,12 +105,14 @@
   "pngs": 1,
   "models": {
    "竖·剑客": "jianshishu",
-   "小白龙·剑客": "xiaobailong"
+   "小白龙·剑客": "xiaobailong",
+   "剑圣·剑客": "dugujiansheng"
   },
   "modelPngs": {
    "jianshishu": 1,
    "xiaobailong": 1,
-   "jiansheng": 1
+   "jiansheng": 1,
+   "dugujiansheng": 1
   },
   "updated": "2026-10-19"
  },
@@ -1732,7 +1734,8 @@
    "高俅·魇": "gaoqiu",
    "曹操·魇": "caocao",
    "雷豹·魇": "leibao",
-   "魔教教主·魇": "renwoxing"
+   "魔教教主·魇": "renwoxing",
+   "雄霸·魇": "xiiongba"
   },
   "modelPngs": {
    "yemopifu": 1,
@@ -1741,7 +1744,8 @@
    "caocao": 1,
    "leibao": 1,
    "renwoxing": 1,
-   "yemo": 1
+   "yemo": 1,
+   "xiiongba": 1
   },
   "updated": "2026-10-19"
  },
@@ -1864,7 +1868,8 @@
    "铁扇公主·傀": "tieshangongzhu",
    "左慈·傀": "zuoci",
    "石榴姐·傀": "shiliujie",
-   "李公公·傀": "ligonggong"
+   "李公公·傀": "ligonggong",
+   "丑丑·傀": "chouchou"
   },
   "modelPngs": {
    "wugongjing": 1,
@@ -1872,7 +1877,8 @@
    "zuoci": 1,
    "shiliujie": 1,
    "ligonggong": 1,
-   "daocaoren": 1
+   "daocaoren": 1,
+   "chouchou": 1
   },
   "updated": "2026-10-19",
   "scale": 1.6
@@ -2006,7 +2012,8 @@
    "张顺·鱼人": "zhangshun",
    "甘宁·鱼人": "ganning",
    "梁宽·鱼人": "liangkuan",
-   "田伯光·鱼人": "tianboguang"
+   "田伯光·鱼人": "tianboguang",
+   "断浪·鱼人": "duanlang"
   },
   "modelPngs": {
    "xiaoyuer": 1,
@@ -2014,7 +2021,8 @@
    "ganning": 1,
    "liangkuan": 1,
    "tianboguang": 1,
-   "xiaoyuren": 1
+   "xiaoyuren": 1,
+   "duanlang": 1
   },
   "updated": "2026-10-19"
  },
