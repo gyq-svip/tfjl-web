@@ -662,10 +662,11 @@
         });
         // 智能换装（可多段，默认1段 90-189）：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
         //   尾数 d（1~8，默认1）→ 换装波 = 10k + d；对应 BOSS = 10k + 9
-        //   默认：BOSS 10~80 一律强袭；90~189 按交替（k奇数用eqA强袭，k偶数用eqB烟斗）；有幻精灵时固定 41换强袭/141换龙心/191换龙心
+        //   默认：BOSS 10~80 一律强袭；90~189 按交替（k奇数用eqA强袭，k偶数用eqB烟斗）
+        //   有幻精灵的组默认固定 41换强袭/141换龙心/191换龙心（不依赖智能换装开关）
         //   段与段重叠时后段覆盖前段；手动换装备优先级最高
+        const smartEqMap = {};
         if (c.smartEquipOn) {
-            const smartEqMap = {};
             (c.smartEquips || []).forEach(function (se) {
                 if (!se) return;
                 const tail = Math.max(1, Math.min(8, parseInt(se.tail, 10) || 1));
@@ -674,23 +675,21 @@
                 for (let w = Math.max(2, from); w <= to; w++) {
                     if (w === 1 || w % 10 !== tail) continue;
                     const boss = w + (9 - tail);
-                    // 190~199 段统一收敛到 190 换龙心，不在 191 重复生成
                     if (boss >= 190 && boss <= 199) continue;
-                    // 默认分段：10~80 一律强袭；90~189 按交替规则
                     smartEqMap[w] = (boss >= 10 && boss <= 80) ? (se.eqA || '强袭')
                         : ((Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗'));
                 }
             });
-            // 有幻精灵的组默认固定：41换强袭、141换龙心、191换龙心（覆盖同波交替规则；手动换装备仍优先）
-            if (_hasSprite(c, '幻精灵')) {
-                smartEqMap[41] = '强袭';
-                smartEqMap[141] = '龙心';
-                smartEqMap[191] = '龙心';
-            }
-            Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
-                if (!manualEquipW[w]) add(w, '换' + smartEqMap[w] + ',');
-            });
         }
+        // 有幻精灵的组默认固定三笔（覆盖同波智能结果，且不需要勾选智能换装；手动换装备仍最高优先）
+        if (_hasSprite(c, '幻精灵')) {
+            smartEqMap[41] = '强袭';
+            smartEqMap[141] = '龙心';
+            smartEqMap[191] = '龙心';
+        }
+        Object.keys(smartEqMap).map(Number).sort(function (a, b) { return a - b; }).forEach(function (w) {
+            if (!manualEquipW[w]) add(w, '换' + smartEqMap[w] + ',');
+        });
         (c.rules || []).forEach(function (r) {
             if (!r || !r.w) return;
             const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
