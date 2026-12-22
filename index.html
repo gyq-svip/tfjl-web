@@ -2432,6 +2432,7 @@
                 <textarea id="adminActLineupText" spellcheck="false" style="width:100%;height:min(52vh,440px);box-sizing:border-box;background:rgba(0,0,0,0.4);color:#fff;border:1px solid rgba(255,215,0,0.3);border-radius:8px;padding:10px;font-size:0.8rem;line-height:1.7;font-family:Consolas,Monaco,monospace;white-space:pre;overflow:auto;"></textarea>
                 <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
                     <button class="admin-btn" onclick="saveActLineupAdmin()" style="flex:1;min-width:150px;background:linear-gradient(135deg,#ffd700,#f0932b);color:#1a1a2e;font-weight:700;">☁ 保存并下发</button>
+                    <button class="admin-btn" onclick="_actLineupFetchLatest()" style="flex:0 0 auto;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;" title="从云端读取本地脚本 update_lineup.py 提取的最新阵容，填入下方编辑框（不会自动下发，需核对后点保存）">⚡ 一键提取阵容</button>
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupFillLocal()" style="flex:0 0 auto;">📥 载入本地内置</button>
                     <button class="admin-btn admin-btn-secondary" onclick="_actLineupPreview()" style="flex:0 0 auto;">🧪 校验格式</button>
                 </div>

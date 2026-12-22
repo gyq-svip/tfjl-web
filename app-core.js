@@ -31607,6 +31607,34 @@ ${maSection}
             const info = document.getElementById('adminActLineupInfo');
             if (info) info.textContent = '已填入本地内置阵容（lineup-data.js）—— 需要点「保存并下发」才会覆盖云端。';
         };
+        // ⚡ 一键提取阵容：从 Gist 读取本地脚本 update_lineup.py 拉取的最新阵容，填入编辑框（不自动下发）
+        window._actLineupFetchLatest = async function () {
+            const box = document.getElementById('adminActLineupText');
+            const info = document.getElementById('adminActLineupInfo');
+            const titleEl = document.getElementById('adminActLineupTitle');
+            if (!box) return;
+            const token = getGistToken();
+            if (!token || typeof wallReadGistFile !== 'function') { alert('❌ 无 token，无法读取云端提取结果'); return; }
+            if (info) info.textContent = '⏳ 正在读取云端提取结果…';
+            try {
+                const c = await wallReadGistFile(GIST_ID, 'activity_lineup_fetched.json', token);
+                if (!c) {
+                    if (info) info.textContent = '☁ 云端还没有提取结果 —— 请先双击运行项目里的 update_lineup.bat（游戏更新后跑一次）';
+                    alert('❌ 云端还没有提取结果。\n请先在项目目录双击运行 update_lineup.bat，它会自动从游戏缓存拉取最新阵容并上传到云端。');
+                    return;
+                }
+                const d = JSON.parse(c);
+                if (!d || !Array.isArray(d.list) || !d.list.length) throw new Error('提取结果格式异常');
+                box.value = _actLineupToText({ title: '', list: d.list });
+                if (titleEl && !String(titleEl.value || '').trim()) titleEl.value = d.title || '天下会 7日卡组轮转';
+                const ts = d.ts ? new Date(d.ts).toLocaleString('zh-CN') : '未知';
+                if (info) info.textContent = '⚡ 已填入最新提取阵容（' + d.list.length + ' 天 · 提取于 ' + ts + ' · 来源 ' + (d.source || '游戏缓存') + '）—— 请核对后点「保存并下发」';
+                if (typeof showToast === 'function') showToast('✅ 已填入最新阵容，核对后点「保存并下发」', 'success');
+            } catch (e) {
+                if (info) info.textContent = '❌ 读取提取结果失败';
+                alert('❌ 读取失败：' + ((e && e.message) || e));
+            }
+        };
         // 校验格式
         window._actLineupPreview = function () {
             const box = document.getElementById('adminActLineupText');
