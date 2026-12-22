@@ -30933,9 +30933,10 @@ ${maSection}
         //     new: { name, note, rules: { 'd1_my':[{}], 'd1_teammate':[{}], ... }, equips:[...] },  // 新打法按天/组的换卡规则
         //     ts
         //   }
-        // 规则行结构：{ w:199, type:'card', off:'海妖', on:'钢鬃' } 或 { w:122, type:'equip', eq:'强袭' }
+        // 规则行结构：{w,type:'card',off,on} / {w,type:'equip',eq} / {w,type:'ball',ball,gap,times}
         //   card  → `${w},下${off},上${on}满,`
         //   equip → `${w},换${eq},`
+        //   ball  → `${w},每${gap}秒共${times}次${ball},`（扔球/打精灵，间隔+次数可自定义）
         const ACT_SCRIPT_STYLES_FILE = 'activity_script_styles.json';
         const ACT_SCRIPT_STYLES_DEFAULT = {
             current: 'old',
@@ -31038,15 +31039,26 @@ ${maSection}
             let h = '<div style="font-size:0.72rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">第 ' + day + ' 天 · ' + (side === 'my' ? 'A组' : 'B组') + '（' + key + '）· 共 ' + rules.length + ' 条</div>';
             rules.forEach(function (r, i) {
                 const cardOpts = _actStyleCardOpts(day, side);
+                const ballOpts = _actStyleBallOpts(day, side);
                 h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;padding:6px;background:rgba(0,0,0,0.25);border-radius:6px;">'
                     + '<span style="color:#ffd700;font-size:0.7rem;">#' + (i + 1) + '</span>'
                     + '<input type="number" min="1" max="200" value="' + (r.w || 1) + '" onchange="window._actStyleRuleEdit(' + i + ',\'w\',this.value)" style="width:64px;background:rgba(0,0,0,0.4);border:1px solid rgba(255,215,0,0.3);color:#fff;border-radius:5px;padding:4px 6px;font-size:0.78rem;" title="波数1-200">'
                     + '<select onchange="window._actStyleRuleEdit(' + i + ',\'type\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
                     + '<option value="card"' + (r.type === 'card' ? ' selected' : '') + '>换卡</option>'
-                    + '<option value="equip"' + (r.type === 'equip' ? ' selected' : '') + '>换装备</option></select>';
+                    + '<option value="equip"' + (r.type === 'equip' ? ' selected' : '') + '>换装备</option>'
+                    + '<option value="ball"' + (r.type === 'ball' ? ' selected' : '') + '>扔球(打精灵)</option></select>';
                 if (r.type === 'equip') {
                     h += '<select onchange="window._actStyleRuleEdit(' + i + ',\'eq\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(255,215,0,0.3);color:#fff;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
                         + equips.map(function (e) { return '<option value="' + e + '"' + (r.eq === e ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select>';
+                } else if (r.type === 'ball') {
+                    // 扔球：选精灵 + 间隔秒数 + 次数（都可自定义）
+                    h += '<select onchange="window._actStyleRuleEdit(' + i + ',\'ball\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(156,39,176,0.4);color:#ce93d8;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
+                        + (ballOpts.length ? ballOpts.map(function (b) { return '<option value="' + b + '"' + (r.ball === b ? ' selected' : '') + '>' + b + '</option>'; }).join('') : '<option value="魔精灵">魔精灵</option>') + '</select>'
+                        + '<span style="color:rgba(255,255,255,0.5);font-size:0.72rem;">每</span>'
+                        + '<input type="number" min="1" value="' + (r.gap || 5) + '" onchange="window._actStyleRuleEdit(' + i + ',\'gap\',this.value)" style="width:48px;background:rgba(0,0,0,0.4);border:1px solid rgba(156,39,176,0.4);color:#ce93d8;border-radius:5px;padding:4px 6px;font-size:0.78rem;" title="间隔秒数">'
+                        + '<span style="color:rgba(255,255,255,0.5);font-size:0.72rem;">秒共</span>'
+                        + '<input type="number" min="1" value="' + (r.times || 8) + '" onchange="window._actStyleRuleEdit(' + i + ',\'times\',this.value)" style="width:52px;background:rgba(0,0,0,0.4);border:1px solid rgba(156,39,176,0.4);color:#ce93d8;border-radius:5px;padding:4px 6px;font-size:0.78rem;" title="次数">'
+                        + '<span style="color:rgba(255,255,255,0.5);font-size:0.72rem;">次</span>';
                 } else {
                     h += '<select onchange="window._actStyleRuleEdit(' + i + ',\'off\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(240,147,43,0.3);color:#f0932b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
                         + cardOpts.map(function (c) { return '<option value="' + c + '"' + (r.off === c ? ' selected' : '') + '>下 ' + c + '</option>'; }).join('') + '</select>'
@@ -31054,7 +31066,10 @@ ${maSection}
                         + '<select onchange="window._actStyleRuleEdit(' + i + ',\'on\',this.value)" style="background:rgba(0,0,0,0.4);border:1px solid rgba(124,252,155,0.3);color:#7cfc9b;border-radius:5px;padding:4px 6px;font-size:0.78rem;">'
                         + cardOpts.map(function (c) { return '<option value="' + c + '"' + (r.on === c ? ' selected' : '') + '>上 ' + c + '满</option>'; }).join('') + '</select>';
                 }
-                const preview = r.type === 'equip' ? (r.w + ',换' + (r.eq || '') + ',') : (r.w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,');
+                let preview;
+                if (r.type === 'equip') preview = r.w + ',换' + (r.eq || '') + ',';
+                else if (r.type === 'ball') preview = r.w + ',每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',';
+                else preview = r.w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,';
                 h += '<span style="color:#4ecdc4;font-size:0.7rem;font-family:monospace;">' + preview + '</span>'
                     + '<button onclick="window._actStyleRuleDel(' + i + ')" style="margin-left:auto;background:rgba(255,107,107,0.15);border:1px solid rgba(255,107,107,0.3);color:#ff8a80;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:0.72rem;">✕</button></div>';
             });
@@ -31071,6 +31086,16 @@ ${maSection}
             if (!opts.length) opts = ['巫医','天使','死神','小野','圣骑','钢鬃','冰骑','海妖','火炮','魔精灵'];
             return opts;
         }
+        function _actStyleBallOpts(day, side) {
+            // 当前组里的精灵卡（扔球=打精灵，只列阵容内精灵）
+            const JINGLING = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
+            try {
+                const opts = _actStyleCardOpts(day, side);
+                const balls = opts.filter(function (n) { return JINGLING.some(function (j) { return String(n).indexOf(j) >= 0; }); });
+                if (balls.length) return balls;
+            } catch (e) {}
+            return ['魔精灵'];
+        }
         function _actStyleCurKey() {
             return 'd' + (parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10)) + '_' + ((document.getElementById('adminActStyleSide') || {}).value || 'my');
         }
@@ -31079,6 +31104,8 @@ ${maSection}
             const rules = (d.new.rules[_actStyleCurKey()] = d.new.rules[_actStyleCurKey()] || []);
             if (!rules[i]) return;
             if (k === 'w') rules[i].w = Math.max(1, Math.min(200, parseInt(v, 10) || 1));
+            else if (k === 'gap') rules[i].gap = Math.max(1, parseInt(v, 10) || 5);
+            else if (k === 'times') rules[i].times = Math.max(1, parseInt(v, 10) || 8);
             else rules[i][k] = v;
             _renderActStyleRules(parseInt((document.getElementById('adminActStyleDay') || {}).value || '1', 10), (document.getElementById('adminActStyleSide') || {}).value || 'my');
         };

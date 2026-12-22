@@ -748,6 +748,9 @@
                     const w = Math.max(1, Math.min(200, parseInt(r.w, 10) || 1));
                     if (r.type === 'equip') {
                         out += w + ',换' + (r.eq || '') + ',\n';
+                    } else if (r.type === 'ball') {
+                        // 扔球/打精灵：每N秒共M次<精灵>，间隔/次数用户自定义
+                        out += w + ',每' + (r.gap || 5) + '秒共' + (r.times || 8) + '次' + (r.ball || '魔精灵') + ',\n';
                     } else {
                         out += w + ',下' + (r.off || '') + ',上' + (r.on || '') + '满,\n';
                     }
