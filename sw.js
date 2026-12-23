@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.033';
-const DEPLOY_TAG = 's20261223-0810';  // 逢N魔/BOSS尾数可自定义（默认9，支持逢8魔）
+const CACHE_VERSION = 's1.2.034';
+const DEPLOY_TAG = 's20261223-0816';  // 逢N魔尾数直接内嵌为可输入框（默认9）
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）

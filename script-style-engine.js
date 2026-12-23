@@ -216,8 +216,9 @@
         if (typeof document === 'undefined') return;
         const d = dom || {};
         const tail = _clampBossTail(c && c.bossTail, DEFAULTS.bossTail);
+        const inp = document.getElementById(d.bossTail || 'llNewBossTail');
+        if (inp) inp.value = tail;
         const map = {};
-        map[d.mojuTailLabel || 'llNewMojuTailLabel'] = String(tail);
         map[d.mojuTailHint || 'llNewMojuTailHint'] = String(tail);
         map[d.smartTailRange || 'llNewSmartTailRange'] = '1~' + (tail - 1);
         map[d.smartBossLabel || 'llNewSmartBossLabel'] = String(tail);
