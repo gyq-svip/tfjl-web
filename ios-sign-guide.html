@@ -14,6 +14,12 @@
   header{text-align:center;padding:6px 0 16px}
   h1{font-size:1.35rem;margin:0 0 6px}
   .sub{color:var(--dim);font-size:.82rem}
+  .hero-link{display:block;text-decoration:none;background:linear-gradient(135deg,rgba(124,252,155,.17),rgba(79,195,247,.12));
+             border:1px solid rgba(124,252,155,.55);border-radius:14px;padding:13px 16px;margin-bottom:14px;
+             box-shadow:0 4px 18px rgba(124,252,155,.12);transition:transform .15s,border-color .15s}
+  .hero-link:hover,.hero-link:active{border-color:var(--ok);transform:translateY(-1px)}
+  .hero-title{display:block;color:var(--ok);font-size:1.05rem;font-weight:700;line-height:1.45}
+  .hero-sub{display:block;color:#d7f5e3;font-size:.8rem;margin-top:4px;line-height:1.55}
   .notice{background:rgba(255,183,77,.1);border:1px solid rgba(255,183,77,.35);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:.84rem;color:#ffd8a8}
   .notice b{color:var(--warn)}
   .method{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;overflow:hidden}
@@ -68,6 +74,12 @@
     <h1>📱 iOS 自签「永久使用」完整教程</h1>
     <div class="sub">SideStore + LiveContainer 方案 · 装一次，之后自动续签，不用电脑</div>
   </header>
+
+  <!-- 🔴 2026-12-23 最显眼入口：用户亲测可用的微信图文教程（小火箭可完全代替 LocalDevV*N） -->
+  <a class="hero-link" href="https://mp.weixin.qq.com/s/XsQ6S6MKSfM811wy9cmsxA" target="_blank" rel="noopener">
+    <span class="hero-title">📱 iOS 自签「永久使用」完整教程</span>
+    <span class="hero-sub">✅ 亲测可用：回环那个 LocalDevV*N 可以完全用小火箭代替，不用美区账号 · 点此看微信图文教程 →</span>
+  </a>
 
   <div class="notice">
     <b>先看这三句，能省 80% 的坑：</b><br>
@@ -133,23 +145,22 @@
         </div>
 
         <details open>
-          <summary>✅ 方式 A：用代理软件做本地回环（不用美区账号，但只支持部分的工具）</summary>
+          <summary>✅ 方式 A：用代理软件做本地回环（不用美区账号 · 小火箭亲测可用）</summary>
           <div style="font-size:.86rem;margin-top:8px">
             <b>原理一句话：</b>SideStore 会往 <code>10.7.0.1</code> 这个本机地址发请求，代理软件只要把这个地址的流量「<b>反射回手机自己</b>」（reflect / loopback），而不是丢给远端节点就行。
           </div>
 
-          <div class="warn" style="margin-top:10px">
-            <b>❌ 实测结论：小火箭（Shadowrocket）做不了这件事</b>，别再试了（2026-12 真机验证）：<br>
-            ・「设置 → 隧道」里<b>只有开关</b>（强制路由 / 包括所有网络 / 包括本地网络 / 包括 APNs / 包括蜂窝服务），<b>没有地址输入框</b><br>
-            ・配置里「本地映射」是 <b>HTTP 文本/正则改写</b>（改网页内容用的），跟路由无关<br>
-            ・配置里「Hosts」只能把<b>域名</b>映射到 IP，而 SideStore 直连 IP，用不上<br>
-            → 小火箭用户请直接走 <b>方式 B（美区下载 LocalDevVPN）</b>，或改用下面的圈X / Surge / Loon。
+          <div class="tip" style="margin-top:10px">
+            <b>✅ 亲测可用：回环那个 LocalDevV*N 可以完全用小火箭（Shadowrocket）代替</b>，不用注册美区号。<br>
+            完整实操见页面顶部「<a href="https://mp.weixin.qq.com/s/XsQ6S6MKSfM811wy9cmsxA" target="_blank" rel="noopener">📱 iOS 自签「永久使用」完整教程</a>」，按那份配好回环后本页其余步骤照常走。<br>
+            ⚠️ 小火箭与 LocalDevV*N 只能开一条，别两个一起开。
           </div>
 
           <div class="stage" style="margin-top:10px">
-            <h3>✅ 真正能配的工具（按你的代理软件对照）</h3>
+            <h3>✅ 能配的工具（按你的代理软件对照）</h3>
             <table>
               <tr><th>工具</th><th>配置</th></tr>
+              <tr><td><b>小火箭（Shadowrocket）</b></td><td><b>亲测可完全代替 LocalDevV*N</b>：按页面顶部微信图文教程配置即可</td></tr>
               <tr><td><b>Quantumult X（圈X）</b></td><td>配置文件 <code>[general]</code> 段加一行：<br><code>reflected_routes = 10.7.0.1/32</code><br>保存后重启圈X</td></tr>
               <tr><td><b>Surge</b></td><td>用 IP Rewrite 模块，把 <code>10.7.0.1</code> 设为 <code>reflect</code></td></tr>
               <tr><td><b>Loon</b></td><td>插件里 IP Rewrite，<code>10.7.0.1</code> → <code>reflect</code></td></tr>
