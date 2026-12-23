@@ -81,7 +81,7 @@
     </div>
     <div class="dver" id="dlVer">最新版本加载中…（iOS 需自签安装）</div>
     <!-- 🔴 2026-12-23 最显眼入口：用户亲测可用的微信图文教程（小火箭可完全代替 LocalDevV*N） -->
-    <a href="https://mp.weixin.qq.com/s/XsQ6S6MKSfM811wy9cmsxA" target="_blank" rel="noopener" style="display:block;margin-top:10px;padding:10px 12px;border:1px solid rgba(124,252,155,.5);border-radius:10px;background:linear-gradient(135deg,rgba(124,252,155,.14),rgba(79,195,247,.1));text-decoration:none;">
+    <a href="https://mp.weixin.qq.com/s/XsQ6S6MKSfM811wy9cmsxA" target="_blank" rel="noopener" onclick="return window.__openIosGuide(this.href)" style="display:block;margin-top:10px;padding:10px 12px;border:1px solid rgba(124,252,155,.5);border-radius:10px;background:linear-gradient(135deg,rgba(124,252,155,.14),rgba(79,195,247,.1));text-decoration:none;">
       <div style="color:var(--ok);font-size:.88rem;font-weight:700;">📱 iOS 自签「永久使用」完整教程 →</div>
       <div style="color:#d7f5e3;font-size:.72rem;margin-top:3px;">✅ 亲测可用：回环那个 LocalDevV*N 可以完全用小火箭代替，不用美区账号</div>
     </a>
@@ -272,6 +272,23 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
 }));
 load();
 setInterval(load,60000);
+
+// APP 端 WebView 会拦截 target=_blank 外链 → 走 Tauri open_url 唤起系统浏览器；
+// 本页在 APP 里由全屏 iframe 加载，需沿 parent/top 取同源主窗口的 __TAURI_INTERNALS__。
+window.__openIosGuide = async function (u) {
+  if (!u) return false;
+  var inv = null, chain = [window, window.parent, window.top];
+  for (var i = 0; i < chain.length && !inv; i++) {
+    try { var w = chain[i]; inv = w.__TAURI_INTERNALS__ && w.__TAURI_INTERNALS__.invoke
+      || (w.__TAURI__ && w.__TAURI__.core && w.__TAURI__.core.invoke) || null; } catch (e) {}
+  }
+  if (inv) {
+    try { await inv('open_url', { url: u }); return false; }
+    catch (e) { console.warn('[openIosGuide] open_url 失败:', e); prompt('请复制到浏览器打开：', u); return false; }
+  }
+  try { window.open(u, '_blank'); } catch (e) { prompt('请复制链接打开：', u); }
+  return false;
+};
 </script>
 </body>
 </html>
