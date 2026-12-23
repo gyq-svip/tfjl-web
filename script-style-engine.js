@@ -107,7 +107,7 @@
         //   魔：每gap秒共times次魔精灵,预备手牌魔精灵,
         //   魂：每gapSoul秒共timesSoul次魂精灵,（不预备手牌魂）
         //   两者都要：魔 → 魂 → 预备手牌魔精灵（按用户示例顺序）
-        //   打磨波下一波自动停球
+        //   停球 = 当前10波块打完后的整十波（如56/59打磨都60停球，BOSS打死后停，不是打磨+1波）
         const bossTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail);
         const mj = c.mojiu;
         if (mj && mj.on) {
@@ -128,7 +128,7 @@
                         if (wantMo) add(n, '每' + gap + '秒共' + times + '次魔精灵,', ballKind);
                         if (wantHun) add(n, '每' + gapSoul + '秒共' + timesSoul + '次魂精灵,', ballKind);
                         if (wantMo) add(n, '预备手牌魔精灵,', ballKind);
-                        add(n + 1, '停球,');
+                        add(Math.floor(n / 10) * 10 + 10, '停球,');
                     }
                 }
             }
