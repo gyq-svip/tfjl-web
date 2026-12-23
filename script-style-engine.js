@@ -19,7 +19,8 @@
  *   hasShe        首波是否带「强制顺序上卡,」前缀
  *   guang         是否给首波全部卡加光葫芦
  *   bossTail      每10波块里 BOSS 所在尾数（默认9，可改8等；同时驱动逢N魔与智能换装）
- *   mojiu         { on, from, to, times, gap, tail } 逢N波打磨 + 下一波停球（tail 留空跟随 bossTail）
+ *   mojiu         { on, sprite, both, from, to, gap, times, gapSoul, timesSoul, tail }
+ *                 逢N波打磨：sprite='魔精灵'|'魂精灵'，both=两者都要；tail 留空跟随 bossTail
  *   smartEquipOn  是否启用智能换装分段
  *   smartEquips   [{ from, to, tail, eqA, eqB }] 分段换装（tail 范围 1 ~ bossTail-1）
  *   huanEquips    { 41:'强袭', 141:'龙心', 191:'龙心' } 有指定精灵时的固定装备
@@ -45,7 +46,15 @@
             return [{ from: 90, to: 189, tail: 1, eqA: '强袭', eqB: '烟斗' }];
         },
         mojiuDefaults: function () {
-            return { on: false, from: 49, to: 199, times: 100, gap: 5, tail: null };
+            return {
+                on: false,
+                sprite: '魔精灵',      // '魔精灵' | '魂精灵'
+                both: false,           // 两者都要（需卡组同时有魔精灵和魂精灵）
+                from: 49, to: 199,
+                gap: 5, times: 100,    // 魔精灵打磨参数
+                gapSoul: 3, timesSoul: 100, // 魂精灵打磨参数（默认每3秒100次）
+                tail: null             // 留空跟随 bossTail
+            };
         },
         laoma: [[/邪能火炮/g,'火炮'],[/地精宝库/g,'宝库'],[/侏儒射线/g,'射线'],[/微型潜艇/g,'潜艇']]
     };
@@ -61,7 +70,9 @@
         return ((c && c.ballOpts) || []).some(function (n) { return String(n).indexOf(key) >= 0; });
     }
     function _opts(arr, cur) {
-        return (arr || []).map(function (x) {
+        const list = (arr || []).slice();
+        if (cur !== undefined && cur !== null && cur !== '' && list.indexOf(cur) < 0) list.push(cur); // 本地保存的规则跨组时仍回填原值
+        return list.map(function (x) {
             return '<option value="'+x+'"'+(String(cur)===String(x)?' selected':'')+'>'+x+'</option>';
         }).join('');
     }
@@ -92,8 +103,11 @@
         if (c.hasShe) firstAct = '强制顺序上卡,' + firstAct;
         add(1, firstAct);
 
-        // 逢N魔：从起始波到结束波，每个尾数为 bossTail（或 mojiu.tail 单独覆写）的波
-        // 「每N秒共M次魔精灵,预备手牌魔精灵,」+ 下一波停球
+        // 逢N打磨：可选魔精灵 / 魂精灵 / 两者都要；前提是当前卡组有对应精灵
+        //   魔：每gap秒共times次魔精灵,预备手牌魔精灵,
+        //   魂：每gapSoul秒共timesSoul次魂精灵,（不预备手牌魂）
+        //   两者都要：魔 → 魂 → 预备手牌魔精灵（按用户示例顺序）
+        //   打磨波下一波自动停球
         const bossTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail);
         const mj = c.mojiu;
         if (mj && mj.on) {
@@ -101,12 +115,21 @@
             const to = Math.max(from, parseInt(mj.to, 10) || 199);
             const times = Math.max(1, parseInt(mj.times, 10) || 100);
             const gap = Math.max(0.01, parseFloat(mj.gap) || 5);
+            const timesSoul = Math.max(1, parseInt(mj.timesSoul, 10) || 100);
+            const gapSoul = Math.max(0.01, parseFloat(mj.gapSoul) || 3);
             const mjTail = (mj.tail !== undefined && mj.tail !== null && mj.tail !== '')
                 ? _clampBossTail(mj.tail, bossTail) : bossTail;
-            for (let n = from; n <= to; n++) {
-                if (n % 10 === mjTail) {
-                    add(n, '每' + gap + '秒共' + times + '次魔精灵,预备手牌魔精灵,', ballKind);
-                    add(n + 1, '停球,');
+            const pickSoul = mj.sprite === '魂精灵';
+            const wantMo = (!pickSoul || mj.both) && _hasSprite(c, '魔精灵');
+            const wantHun = (pickSoul || mj.both) && _hasSprite(c, '魂精灵');
+            if (wantMo || wantHun) {
+                for (let n = from; n <= to; n++) {
+                    if (n % 10 === mjTail) {
+                        if (wantMo) add(n, '每' + gap + '秒共' + times + '次魔精灵,', ballKind);
+                        if (wantHun) add(n, '每' + gapSoul + '秒共' + timesSoul + '次魂精灵,', ballKind);
+                        if (wantMo) add(n, '预备手牌魔精灵,', ballKind);
+                        add(n + 1, '停球,');
+                    }
                 }
             }
         }
@@ -206,6 +229,37 @@
         };
     }
 
+    /* ---------- 本地偏好持久化（用户改过的数字下次打开自动恢复） ---------- */
+    const PREFS_KEY = 'TFJL_ScriptStylePrefs';
+    function savePrefs(c) {
+        if (typeof localStorage === 'undefined' || !c) return;
+        try {
+            const d = {
+                bossTail: c.bossTail,
+                mojiu: c.mojiu ? JSON.parse(JSON.stringify(c.mojiu)) : null,
+                guang: !!c.guang,
+                smartEquipOn: !!c.smartEquipOn,
+                smartEquips: c.smartEquips ? JSON.parse(JSON.stringify(c.smartEquips)) : [],
+                rules: c.rules ? JSON.parse(JSON.stringify(c.rules)) : []
+            };
+            localStorage.setItem(PREFS_KEY, JSON.stringify(d));
+        } catch (e) {}
+    }
+    function applyPrefs(c) {
+        if (typeof localStorage === 'undefined' || !c) return c;
+        try {
+            const d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+            if (!d) return c;
+            if (d.bossTail) c.bossTail = _clampBossTail(d.bossTail, DEFAULTS.bossTail);
+            if (d.mojiu) c.mojiu = Object.assign(DEFAULTS.mojiuDefaults(), d.mojiu);
+            if (typeof d.guang === 'boolean') c.guang = d.guang;
+            if (typeof d.smartEquipOn === 'boolean') c.smartEquipOn = d.smartEquipOn;
+            if (Array.isArray(d.smartEquips) && d.smartEquips.length) c.smartEquips = d.smartEquips;
+            if (Array.isArray(d.rules)) c.rules = d.rules;
+        } catch (e) {}
+        return c;
+    }
+
     /* ---------- UI 编辑器（可复用，DOM id 可自定义） ---------- */
     function hint(msg, dom) {
         const el = document.getElementById((dom && dom.hint) || 'llNewHint');
@@ -234,10 +288,43 @@
         }
     }
 
+    function _syncMojuUIVis(c, dom) {
+        if (typeof document === 'undefined') return;
+        const d = dom || {}, mj = c.mojiu || DEFAULTS.mojiuDefaults();
+        const soul = mj.sprite === '魂精灵';
+        const moBox = document.getElementById(d.mojuMoParams || 'llNewMojuMoParams');
+        const soulBox = document.getElementById(d.mojuSoulParams || 'llNewMojuSoulParams');
+        if (moBox) moBox.style.display = (soul && !mj.both) ? 'none' : '';
+        if (soulBox) soulBox.style.display = (soul || mj.both) ? '' : 'none';
+    }
+
+    // 把 ctx 里的偏好回填到弹窗控件（打开弹窗时调一次）
+    function syncPrefsUI(c0, dom) {
+        const c = _cfg(c0); if (!c || typeof document === 'undefined') return;
+        const d = dom || {}, mj = c.mojiu || DEFAULTS.mojiuDefaults();
+        const set = function (id, val, prop) { const el = document.getElementById(id); if (el) el[prop || 'value'] = val; };
+        set(d.moju || 'llNewMoju', !!mj.on, 'checked');
+        set(d.bossTail || 'llNewBossTail', c.bossTail || DEFAULTS.bossTail);
+        set(d.mojuSprite || 'llNewMojuSprite', mj.sprite || '魔精灵');
+        set(d.mojuBoth || 'llNewMojuBoth', !!mj.both, 'checked');
+        set(d.mojuFrom || 'llNewMojuFrom', mj.from);
+        set(d.mojuTo || 'llNewMojuTo', mj.to);
+        set(d.mojuGap || 'llNewMojuGap', mj.gap);
+        set(d.mojuTimes || 'llNewMojuTimes', mj.times);
+        set(d.mojuGapSoul || 'llNewMojuGapSoul', mj.gapSoul);
+        set(d.mojuTimesSoul || 'llNewMojuTimesSoul', mj.timesSoul);
+        set(d.guang || 'llNewGuang', !!c.guang, 'checked');
+        set(d.smartEquip || 'llNewSmartEquip', !!c.smartEquipOn, 'checked');
+        _syncTailLabels(c, d);
+        _syncMojuUIVis(c, d);
+    }
+
     function refresh(c0, dom) {
         const c = _cfg(c0); if (!c) return;
         const d = dom || {};
         _syncTailLabels(c, d);
+        _syncMojuUIVis(c, d);
+        savePrefs(c);
         const body = buildFull(c);
         const ta = document.getElementById(d.text || 'llGenScriptText');
         if (ta) ta.value = body;
@@ -327,20 +414,61 @@
             }
             c.guang = !!on; hint('', d); window.__llNewRefresh();
         };
+        // 按当前选择算出需要的精灵，卡组缺哪个就拒绝并提示
+        function _needSprites(c, sprite, both) {
+            const need = [];
+            if (sprite !== '魂精灵' || both) need.push('魔精灵');
+            if (sprite === '魂精灵' || both) need.push('魂精灵');
+            return need;
+        }
+        function _missingSprites(c, sprite, both) {
+            return _needSprites(c, sprite, both).filter(function (n) { return !_hasSprite(c, n); });
+        }
+        window.__llNewSetMojiuSprite = function (v) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (!c.mojiu) c.mojiu = DEFAULTS.mojiuDefaults();
+            const miss = _missingSprites(c, v, c.mojiu.both);
+            if (miss.length) {
+                const sel = document.getElementById(d.mojuSprite || 'llNewMojuSprite');
+                if (sel) sel.value = _hasSprite(c, '魔精灵') ? '魔精灵' : '魂精灵';
+                hint('⚠ 当前卡组没有' + miss.join('和') + '，不可选', d); return;
+            }
+            c.mojiu.sprite = v; hint('', d); window.__llNewRefresh();
+        };
+        window.__llNewSetMojiuBoth = function (on) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (!c.mojiu) c.mojiu = DEFAULTS.mojiuDefaults();
+            if (on) {
+                const miss = _missingSprites(c, c.mojiu.sprite, true);
+                if (miss.length) {
+                    const box = document.getElementById(d.mojuBoth || 'llNewMojuBoth');
+                    if (box) box.checked = false;
+                    hint('⚠ 当前卡组没有' + miss.join('和') + '，两者都要不可用', d); return;
+                }
+            }
+            c.mojiu.both = !!on; hint('', d); window.__llNewRefresh();
+        };
         window.__llNewSetMojiu = function (k, v) {
             const c = window.__llNewCtx; if (!c) return;
             if (!c.mojiu) c.mojiu = DEFAULTS.mojiuDefaults();
             if (k === 'on') {
-                if (v && !_hasSprite(c, '魔精灵')) {
-                    const box = document.getElementById(d.moju || 'llNewMoju'); if (box) box.checked = false;
-                    hint('⚠ 当前阵容没有魔精灵，逢9魔不可用', d); return;
+                if (v) {
+                    const miss = _missingSprites(c, c.mojiu.sprite, c.mojiu.both);
+                    if (miss.length) {
+                        const box = document.getElementById(d.moju || 'llNewMoju'); if (box) box.checked = false;
+                        hint('⚠ 当前卡组没有' + miss.join('和') + '，自动打磨不可用', d); return;
+                    }
                 }
                 c.mojiu.on = !!v; hint('', d);
             }
+            else if (k === 'sprite') { window.__llNewSetMojiuSprite(v); return; }
+            else if (k === 'both') { window.__llNewSetMojiuBoth(v); return; }
             else if (k === 'from') c.mojiu.from = Math.max(1, parseInt(v, 10) || 49);
             else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
             else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
             else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
+            else if (k === 'timesSoul') c.mojiu.timesSoul = Math.max(1, parseInt(v, 10) || 100);
+            else if (k === 'gapSoul') c.mojiu.gapSoul = Math.max(0.01, parseFloat(v) || 3);
             else if (k === 'tail') { c.bossTail = _clampBossTail(v, DEFAULTS.bossTail); c.mojiu.tail = c.bossTail; window.__llNewSetBossTail(c.bossTail); return; }
             window.__llNewRefresh();
         };
@@ -398,6 +526,7 @@
             else c.rules[i][k] = v;
             window.__llNewRefresh();
         };
+        window.__llNewSyncPrefsUI = function () { syncPrefsUI(window.__llNewCtx, d); };
     }
 
     window.ScriptStyleEngine = {
@@ -405,6 +534,9 @@
         render: render,
         buildFull: buildFull,
         createContext: createContext,
+        savePrefs: savePrefs,
+        applyPrefs: applyPrefs,
+        syncPrefsUI: syncPrefsUI,
         refresh: refresh,
         renderSmartSegs: renderSmartSegs,
         hint: hint,

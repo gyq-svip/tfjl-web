@@ -30928,6 +30928,10 @@ ${maSection}
             try {
                 const t = window.__tfjlScriptTplCache;
                 if (t) return t;
+                try {
+                    const ls = JSON.parse(localStorage.getItem('TFJL_ScriptTplCache') || 'null');
+                    if (ls && Array.isArray(ls.lines) && ls.lines.length) { window.__tfjlScriptTplCache = ls; return ls; }
+                } catch (e) {}
                 const token = getGistToken();
                 if (!token || typeof wallReadGistFile !== 'function') return null;
                 const c = await wallReadGistFile(GIST_ID, SCRIPT_TPL_GIST_FILE, token);
@@ -30935,6 +30939,7 @@ ${maSection}
                 const d = JSON.parse(c);
                 if (!d || !Array.isArray(d.lines) || !d.lines.length) return null;
                 window.__tfjlScriptTplCache = d;
+                try { localStorage.setItem('TFJL_ScriptTplCache', JSON.stringify(d)); } catch (e) {}
                 return d;
             } catch (e) { return null; }
         };
@@ -31015,7 +31020,16 @@ ${maSection}
             }
         };
         window.__ACT_SCRIPT_STYLES_DEFAULT = ACT_SCRIPT_STYLES_DEFAULT;
+        const ACT_STYLE_LS = 'TFJL_ActScriptStyleCache'; // 打法配置本地缓存：点击「生成脚本」零等待秒开
         let _actStylesCache = null;
+        try {
+            const _lsStyle = JSON.parse(localStorage.getItem(ACT_STYLE_LS) || 'null');
+            if (_lsStyle && _lsStyle.current) _actStylesCache = _lsStyle;
+        } catch (e) {}
+        function _saveActStyleLocal(d) {
+            _actStylesCache = d;
+            try { localStorage.setItem(ACT_STYLE_LS, JSON.stringify(d)); } catch (e) {}
+        }
         window.__loadActScriptStyles = async function (force) {
             try {
                 if (_actStylesCache && !force) return _actStylesCache;
@@ -31035,7 +31049,7 @@ ${maSection}
                     d.new.rules = picked;
                 }
                 if (d.new && !Array.isArray(d.new.rules)) d.new.rules = [];
-                _actStylesCache = d;
+                _saveActStyleLocal(d);
                 return d;
             } catch (e) { return null; }
         };
@@ -31043,15 +31057,22 @@ ${maSection}
             if (!d || !d.current) throw new Error('打法数据不完整');
             d.ts = Date.now();
             await _actGistPatch(ACT_SCRIPT_STYLES_FILE, d);
-            _actStylesCache = d;
+            _saveActStyleLocal(d);
             return d;
         };
-        // 当前全站启用的打法 id（用户端读这个决定用哪套生成）
-        window.__ACT_SCRIPT_STYLE = 'old';
+        // 当前全站启用的打法 id（用户端读这个决定用哪套生成；秒开优先用本地缓存，后台异步刷新）
+        window.__ACT_SCRIPT_STYLE = (_actStylesCache && _actStylesCache.current) || 'old';
         window.__refreshActScriptStyle = async function () {
             const d = await window.__loadActScriptStyles(true);
             window.__ACT_SCRIPT_STYLE = (d && d.current) || 'old';
             return window.__ACT_SCRIPT_STYLE;
+        };
+        // 点击「生成脚本」时只触发后台节流刷新，绝不阻塞弹窗秒开（5分钟内不重复联网）
+        let _actStyleLastRefresh = 0;
+        window.__scheduleActStyleRefresh = function () {
+            if (Date.now() - _actStyleLastRefresh < 5 * 60 * 1000) return;
+            _actStyleLastRefresh = Date.now();
+            try { window.__refreshActScriptStyle(); } catch (e) {}
         };
         // 取全局唯一的规则行（活动每期共用一套，不分天/组）
         window.__getActScriptRules = function () {

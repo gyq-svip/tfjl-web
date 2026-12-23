@@ -657,8 +657,9 @@
         try {
             // 记住用户当前点击的天/组，供「保存到老马合作」生成文件名用
             window.__llCurGroup = { lid: lid, side: side };
-            // 🔴 2026-12-22 生成前刷新当前打法（旧/新），确保用到管理员刚切换的最新配置
-            try { if (window.__refreshActScriptStyle) await window.__refreshActScriptStyle(); } catch (e0) {}
+            // 🔴 2026-12-23 秒开：打法配置已从本地缓存同步载入，点击不再 await 远程 Gist；
+            //    后台节流刷新（5分钟一次）保证管理员切换后仍能同步，但不阻塞弹窗
+            try { if (window.__scheduleActStyleRefresh) window.__scheduleActStyleRefresh(); } catch (e0) {}
             const _styleNow = window.__ACT_SCRIPT_STYLE || 'old';
             const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
             // 收集该阵容的英雄名（活动阵容数据里 A/B 都在 LINEUP_LIBRARY.activity）
@@ -737,9 +738,11 @@
                 ? ordered.map(function (n) { return '光葫芦' + n; }).join(',') + ',' + ordered.map(function (n) { return '上' + n + '满'; }).join(',')
                 : ordered.map(function (n) { return '上' + n + '满'; }).join(','));
 
-            // 模板（云端优先，本地兜底）
+            // 模板（仅旧打法需要；新打法完全不拉远程模板，避免点击等待）
             let tpl = null;
-            try { if (window.__loadScriptTpl) tpl = await window.__loadScriptTpl(); } catch (e) {}
+            if (_styleNow !== 'new') {
+                try { if (window.__loadScriptTpl) tpl = await window.__loadScriptTpl(); } catch (e) {}
+            }
             if (!tpl) tpl = window.__SCRIPT_TPL_DEFAULT || { name: '默认', lines: ['00:00，{上阵}'] };
 
             // 魔化行：按每张卡的实际魔化开关写（没开魔化的卡不写，省得手动删）
@@ -846,17 +849,17 @@
                     + '<span style="color:rgba(255,255,255,.4);font-size:.64rem;" title="波数1-200 · 换卡/上卡/下卡/换装备/扔球 · 相同波数合并成一行 · 精灵动作排同波最后">波数1-200 · 同波合并</span>'
                     + '<button onclick="window.__llNewRuleAdd()" style="margin-left:auto;padding:3px 9px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.72rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div>'
-                    + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.15);">'
-                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.74rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢<input type="number" min="2" max="9" id="llNewBossTail" value="9" onclick="event.stopPropagation()" onchange="window.__llNewSetBossTail(this.value)" style="width:30px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#ffd700;border-radius:5px;padding:1px 2px;font-size:.74rem;text-align:center;" title="BOSS 所在波数尾数，默认9=逢9魔，可改8=逢8魔；同时同步智能换装 BOSS 尾数">魔（自动打磨）</label>'
+                    + '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.15);">'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.74rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢<input type="number" min="2" max="9" id="llNewBossTail" value="9" onclick="event.stopPropagation()" onchange="window.__llNewSetBossTail(this.value)" style="width:30px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#ffd700;border-radius:5px;padding:1px 2px;font-size:.74rem;text-align:center;" title="BOSS 所在波数尾数，默认9=逢9魔，可改8=逢8魔；同时同步智能换装 BOSS 尾数"><select id="llNewMojuSprite" onclick="event.stopPropagation()" onchange="window.__llNewSetMojiu(\'sprite\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#ffd700;border-radius:5px;padding:1px 3px;font-size:.72rem;" title="选择自动打磨的精灵，前提是卡组里有对应精灵"><option value="魔精灵">魔精灵</option><option value="魂精灵">魂精灵</option></select>（自动打磨）</label>'
+                    + '<label style="display:inline-flex;align-items:center;gap:3px;color:#ce93d8;font-size:.7rem;cursor:pointer;font-weight:700;" title="同时打魔精灵和魂精灵（需卡组里两者都有）"><input type="checkbox" id="llNewMojuBoth" onchange="window.__llNewSetMojiu(\'both\',this.checked)" style="cursor:pointer;">两者都要</label>'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">从</span>'
                     + '<input type="number" min="1" max="200" id="llNewMojuFrom" value="49" onchange="window.__llNewSetMojiu(\'from\',this.value)" style="width:48px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">到</span>'
                     + '<input type="number" min="1" max="200" id="llNewMojuTo" value="199" onchange="window.__llNewSetMojiu(\'to\',this.value)" style="width:48px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;">'
-                    + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">波，每</span>'
-                    + '<input type="number" min="0.01" step="0.1" id="llNewMojuGap" value="5" onchange="window.__llNewSetMojiu(\'gap\',this.value)" style="width:44px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;" title="间隔秒数，支持小数如0.1">'
-                    + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">秒共</span>'
-                    + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:48px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;">'
-                    + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;" title="逢N波打磨后，下一波自动停球">次魔精灵（下一波停球）</span></div>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">波，</span>'
+                    + '<span id="llNewMojuMoParams" style="display:inline-flex;align-items:center;gap:4px;">每<input type="number" min="0.01" step="0.1" id="llNewMojuGap" value="5" onchange="window.__llNewSetMojiu(\'gap\',this.value)" style="width:42px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;" title="间隔秒数，支持小数如0.1">秒共<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:46px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;">次魔，</span>'
+                    + '<span id="llNewMojuSoulParams" style="display:none;align-items:center;gap:4px;">每<input type="number" min="0.01" step="0.1" id="llNewMojuGapSoul" value="3" onchange="window.__llNewSetMojiu(\'gapSoul\',this.value)" style="width:42px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;" title="魂精灵间隔秒数，支持小数如0.1">秒共<input type="number" min="1" id="llNewMojuTimesSoul" value="100" onchange="window.__llNewSetMojiu(\'timesSoul\',this.value)" style="width:46px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:2px 4px;font-size:.72rem;">次魂，</span>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;" title="魔打磨后带预备手牌魔精灵；魂不带预备手牌；下一波自动停球">（下一波停球）</span></div>'
                     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.74rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
                     + '<span id="llNewHint" style="color:#ff8a80;font-size:.68rem;"></span></div>'
@@ -906,23 +909,26 @@
             const ruleArea = document.getElementById('llNewRuleArea');
             const saveMaBtn = document.getElementById('llGenSaveMaBtn');
             if (_styleNow === 'new') {
-                // 新打法：显示规则编辑区，用本地 ctx 初始化（__llNewRefresh 会重算脚本+老马转换）
+                // 新打法：恢复本地偏好（用户改过的数字/选择/规则），按当前卡组精灵校验后秒开渲染
                 if (ruleArea) ruleArea.style.display = 'block';
                 if (saveMaBtn) saveMaBtn.style.display = 'block';
-                const guangBox = document.getElementById('llNewGuang');
-                if (guangBox) guangBox.checked = false;
-                const mjBox = document.getElementById('llNewMoju');
-                if (mjBox) mjBox.checked = false;
-                const mjFrom = document.getElementById('llNewMojuFrom'); if (mjFrom) mjFrom.value = 49;
-                const mjTo = document.getElementById('llNewMojuTo'); if (mjTo) mjTo.value = 199;
-                const mjTimes = document.getElementById('llNewMojuTimes'); if (mjTimes) mjTimes.value = 100;
-                const mjGap = document.getElementById('llNewMojuGap'); if (mjGap) mjGap.value = 5;
-                const mjTail = document.getElementById('llNewBossTail'); if (mjTail) mjTail.value = 9;
-                const seBox = document.getElementById('llNewSmartEquip'); if (seBox) seBox.checked = false;
-                try { window.__llNewRenderSmartSegs(); window.__llNewSetBossTail(9); } catch (e) {}
+                const E = window.ScriptStyleEngine;
+                const c = window.__llNewCtx;
+                E.applyPrefs(c);
+                const mj = c.mojiu;
+                const hasMo = (c.ballOpts || []).some(function (n) { return String(n).indexOf('魔精灵') >= 0; });
+                const hasHun = (c.ballOpts || []).some(function (n) { return String(n).indexOf('魂精灵') >= 0; });
+                if (mj.sprite === '魂精灵' && !hasHun) mj.sprite = '魔精灵';
+                if (mj.both && (!hasMo || !hasHun)) mj.both = false;
+                if (mj.on) {
+                    const needMo = mj.sprite !== '魂精灵' || mj.both;
+                    const needHun = mj.sprite === '魂精灵' || mj.both;
+                    if ((needMo && !hasMo) || (needHun && !hasHun)) mj.on = false;
+                }
+                try { window.__llNewRenderSmartSegs(); window.__llNewSyncPrefsUI(); } catch (e) {}
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
-                try { window.__llNewRefresh(); } catch (e) {}
+                try { document.getElementById('llGenScriptText').value = E.buildFull(c); } catch (e) {}
             } else {
                 if (ruleArea) ruleArea.style.display = 'none';
                 if (saveMaBtn) saveMaBtn.style.display = 'none';
