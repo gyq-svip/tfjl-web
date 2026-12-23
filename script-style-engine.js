@@ -53,7 +53,8 @@
                 from: 49, to: 199,
                 gap: 5, times: 100,    // 魔精灵打磨参数
                 gapSoul: 3, timesSoul: 100, // 魂精灵打磨参数（默认每3秒100次）
-                tail: null             // 留空跟随 bossTail
+                tail: null,            // 留空跟随 bossTail
+                segs: []               // 额外打磨段（与段1同结构，各自独立 from/to/tail/精灵/参数）
             };
         },
         laoma: [[/邪能火炮/g,'火炮'],[/地精宝库/g,'宝库'],[/侏儒射线/g,'射线'],[/微型潜艇/g,'潜艇']]
@@ -103,7 +104,7 @@
         if (c.hasShe) firstAct = '强制顺序上卡,' + firstAct;
         add(1, firstAct);
 
-        // 逢N打磨：可选魔精灵 / 魂精灵 / 两者都要；前提是当前卡组有对应精灵
+        // 逢N打磨（支持多段，后段覆盖前段同波）：可选魔精灵 / 魂精灵 / 两者都要；前提是当前卡组有对应精灵
         //   魔：每gap秒共times次魔精灵,预备手牌魔精灵,
         //   魂：每gapSoul秒共timesSoul次魂精灵,（不预备手牌魂）
         //   两者都要：魔 → 魂 → 预备手牌魔精灵（按用户示例顺序）
@@ -111,27 +112,35 @@
         const bossTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail);
         const mj = c.mojiu;
         if (mj && mj.on) {
-            const from = Math.max(1, parseInt(mj.from, 10) || 49);
-            const to = Math.max(from, parseInt(mj.to, 10) || 199);
-            const times = Math.max(1, parseInt(mj.times, 10) || 100);
-            const gap = Math.max(0.01, parseFloat(mj.gap) || 5);
-            const timesSoul = Math.max(1, parseInt(mj.timesSoul, 10) || 100);
-            const gapSoul = Math.max(0.01, parseFloat(mj.gapSoul) || 3);
-            const mjTail = (mj.tail !== undefined && mj.tail !== null && mj.tail !== '')
-                ? _clampBossTail(mj.tail, bossTail) : bossTail;
-            const pickSoul = mj.sprite === '魂精灵';
-            const wantMo = (!pickSoul || mj.both) && _hasSprite(c, '魔精灵');
-            const wantHun = (pickSoul || mj.both) && _hasSprite(c, '魂精灵');
-            if (wantMo || wantHun) {
+            const segs = [mj].concat(Array.isArray(mj.segs) ? mj.segs : []);
+            const segByWave = {}; // 后段覆盖前段同波
+            segs.forEach(function (sg) {
+                if (!sg) return;
+                const from = Math.max(1, parseInt(sg.from, 10) || 49);
+                const to = Math.max(from, parseInt(sg.to, 10) || 199);
+                const tail = (sg.tail !== undefined && sg.tail !== null && sg.tail !== '')
+                    ? _clampBossTail(sg.tail, bossTail) : bossTail;
+                const pickSoul = sg.sprite === '魂精灵';
+                const wantMo = (!pickSoul || sg.both) && _hasSprite(c, '魔精灵');
+                const wantHun = (pickSoul || sg.both) && _hasSprite(c, '魂精灵');
+                if (!wantMo && !wantHun) return;
                 for (let n = from; n <= to; n++) {
-                    if (n % 10 === mjTail) {
-                        if (wantMo) add(n, '每' + gap + '秒共' + times + '次魔精灵,', ballKind);
-                        if (wantHun) add(n, '每' + gapSoul + '秒共' + timesSoul + '次魂精灵,', ballKind);
-                        if (wantMo) add(n, '预备手牌魔精灵,', ballKind);
-                        add(Math.floor(n / 10) * 10 + 10, '停球,');
-                    }
+                    if (n % 10 === tail) segByWave[n] = { sg: sg, wantMo: wantMo, wantHun: wantHun };
                 }
-            }
+            });
+            const stopDone = {};
+            Object.keys(segByWave).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+                const x = segByWave[n], sg = x.sg;
+                const gap = Math.max(0.01, parseFloat(sg.gap) || 5);
+                const times = Math.max(1, parseInt(sg.times, 10) || 100);
+                const gapSoul = Math.max(0.01, parseFloat(sg.gapSoul) || 3);
+                const timesSoul = Math.max(1, parseInt(sg.timesSoul, 10) || 100);
+                if (x.wantMo) add(n, '每' + gap + '秒共' + times + '次魔精灵,', ballKind);
+                if (x.wantHun) add(n, '每' + gapSoul + '秒共' + timesSoul + '次魂精灵,', ballKind);
+                if (x.wantMo) add(n, '预备手牌魔精灵,', ballKind);
+                const stopW = Math.floor(n / 10) * 10 + 10;
+                if (!stopDone[stopW]) { stopDone[stopW] = 1; add(stopW, '停球,'); }
+            });
         }
 
         // 手动换装备的波数 → 手动最高优先，智能/默认同波跳过
@@ -317,6 +326,7 @@
         set(d.smartEquip || 'llNewSmartEquip', !!c.smartEquipOn, 'checked');
         _syncTailLabels(c, d);
         _syncMojuUIVis(c, d);
+        renderMojuSegs(c, d);
     }
 
     function refresh(c0, dom) {
@@ -324,6 +334,7 @@
         const d = dom || {};
         _syncTailLabels(c, d);
         _syncMojuUIVis(c, d);
+        renderMojuSegs(c, d);
         savePrefs(c);
         const body = buildFull(c);
         const ta = document.getElementById(d.text || 'llGenScriptText');
@@ -396,6 +407,43 @@
                 + '<select onchange="window.'+fn+'('+i+',\'eqB\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">' + eqOpts(se.eqB) + '</select>'
                 + (c.smartEquips.length > 1 ? '<button onclick="window.'+fn+'(\'del\','+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:.7rem;">✕</button>' : '')
                 + '</div>';
+        });
+        box.innerHTML = h;
+    }
+
+    // 额外打磨段（段2+，与段1同结构，各自独立波数/尾数/精灵/参数）
+    function renderMojuSegs(c0, dom) {
+        const box = document.getElementById((dom && dom.mojuSegs) || 'llNewMojuSegs');
+        const c = _cfg(c0); if (!box || !c) return;
+        const fn = (dom && dom.setMojuSegFn) || '__llNewSetMojuSeg';
+        const mj = c.mojiu || DEFAULTS.mojiuDefaults();
+        const segs = Array.isArray(mj.segs) ? mj.segs : [];
+        const _num = function (i, k, val, w, min, max, step) {
+            return '<input type="number" min="' + (min || 1) + '" max="' + (max || (c.maxWave || 200)) + '"'
+                + (step ? ' step="' + step + '"' : '') + ' value="' + val + '"'
+                + ' onchange="window.' + fn + '(' + i + ',\'' + k + '\',this.value)" style="' + _NUM + '" title="' + w + '">';
+        };
+        let h = '';
+        segs.forEach(function (sg, i) {
+            const soul = sg.sprite === '魂精灵';
+            const spriteSel = '<select onchange="window.' + fn + '(' + i + ',\'sprite\',this.value)" style="' + _SEL + '">'
+                + '<option value="魔精灵"' + (soul ? '' : ' selected') + '>魔精灵</option>'
+                + '<option value="魂精灵"' + (soul ? ' selected' : '') + '>魂精灵</option></select>';
+            const moPart = '<span' + ((soul && !sg.both) ? ' style="display:none"' : '') + '>每'
+                + _num(i, 'gap', sg.gap, '魔间隔秒', 0.01, undefined, '0.1') + '秒共'
+                + _num(i, 'times', sg.times, '魔次数', 1) + '次魔，</span>';
+            const soulPart = '<span' + ((soul || sg.both) ? '' : ' style="display:none"') + '>每'
+                + _num(i, 'gapSoul', sg.gapSoul, '魂间隔秒', 0.01, undefined, '0.1') + '秒共'
+                + _num(i, 'timesSoul', sg.timesSoul, '魂次数', 1) + '次魂，</span>';
+            h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px;padding:3px 6px;background:rgba(255,138,128,.05);border-radius:6px;">'
+                + '<span style="color:#ff8a80;font-size:.7rem;">段' + (i + 2) + '</span>'
+                + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">从</span>' + _num(i, 'from', sg.from, '起始波', 1)
+                + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">到</span>' + _num(i, 'to', sg.to, '结束波', 1)
+                + '<span style="color:rgba(255,255,255,.45);font-size:.66rem;">波，逢</span>' + _num(i, 'tail', sg.tail, '打磨波尾数(2~9)', 2, 9)
+                + spriteSel
+                + '<label style="display:inline-flex;align-items:center;gap:2px;color:#ce93d8;font-size:.66rem;cursor:pointer;"><input type="checkbox"' + (sg.both ? ' checked' : '') + ' onchange="window.' + fn + '(' + i + ',\'both\',this.checked)" style="cursor:pointer;">两者都要</label>'
+                + moPart + soulPart
+                + '<button onclick="window.' + fn + '(\'del\',' + i + ')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:.7rem;">✕</button></div>';
         });
         box.innerHTML = h;
     }
@@ -507,6 +555,49 @@
             window.__llNewRenderSmartSegs(); window.__llNewRefresh();
         };
         window.__llNewRenderSmartSegs = function () { renderSmartSegs(window.__llNewCtx, d); };
+        window.__llNewRenderMojuSegs = function () { renderMojuSegs(window.__llNewCtx, d); };
+        // 额外打磨段：与智能换装一样可「＋加一段 / ✕删段」，每段独立波数/尾数/精灵/参数
+        window.__llNewSetMojuSeg = function (idx, k, v) {
+            const c = window.__llNewCtx; if (!c) return;
+            if (!c.mojiu) c.mojiu = DEFAULTS.mojiuDefaults();
+            if (!Array.isArray(c.mojiu.segs)) c.mojiu.segs = [];
+            const segs = c.mojiu.segs, mj = c.mojiu;
+            if (idx === 'add') {
+                const last = segs[segs.length - 1] || mj;
+                const from = Math.min(159, Math.max(1, (parseInt(last.to, 10) || 99) + 1));
+                segs.push({
+                    from: from, to: c.maxWave || 200,
+                    tail: (mj.tail !== undefined && mj.tail !== null) ? mj.tail : (c.bossTail || DEFAULTS.bossTail),
+                    sprite: mj.sprite || '魔精灵', both: !!mj.both,
+                    gap: mj.gap || 5, times: mj.times || 100,
+                    gapSoul: mj.gapSoul || 3, timesSoul: mj.timesSoul || 100
+                });
+                window.__llNewRenderMojuSegs(); window.__llNewRefresh(); return;
+            }
+            if (idx === 'del') {
+                segs.splice(parseInt(k, 10), 1);
+                window.__llNewRenderMojuSegs(); window.__llNewRefresh(); return;
+            }
+            const i = parseInt(idx, 10), sg = segs[i]; if (!sg) return;
+            if (k === 'sprite') {
+                const miss = _missingSprites(c, v, sg.both);
+                if (miss.length) { hint('⚠ 当前卡组没有' + miss.join('和') + '，不可选', d); window.__llNewRenderMojuSegs(); return; }
+                sg.sprite = v;
+            } else if (k === 'both') {
+                if (v) {
+                    const miss = _missingSprites(c, sg.sprite, true);
+                    if (miss.length) { hint('⚠ 当前卡组没有' + miss.join('和') + '，两者都要不可用', d); window.__llNewRenderMojuSegs(); return; }
+                }
+                sg.both = !!v;
+            } else if (k === 'from') sg.from = _clampWave(v, 1, c);
+            else if (k === 'to') sg.to = _clampWave(v, c.maxWave || 200, c);
+            else if (k === 'tail') sg.tail = _clampBossTail(v, c.bossTail || DEFAULTS.bossTail);
+            else if (k === 'gap') sg.gap = Math.max(0.01, parseFloat(v) || 5);
+            else if (k === 'times') sg.times = Math.max(1, parseInt(v, 10) || 100);
+            else if (k === 'gapSoul') sg.gapSoul = Math.max(0.01, parseFloat(v) || 3);
+            else if (k === 'timesSoul') sg.timesSoul = Math.max(1, parseInt(v, 10) || 100);
+            hint('', d); window.__llNewRenderMojuSegs(); window.__llNewRefresh();
+        };
         window.__llNewRuleAdd = function () {
             const c = window.__llNewCtx; if (!c) return;
             c.rules = c.rules || [];
@@ -539,6 +630,7 @@
         syncPrefsUI: syncPrefsUI,
         refresh: refresh,
         renderSmartSegs: renderSmartSegs,
+        renderMojuSegs: renderMojuSegs,
         hint: hint,
         bindUI: bindUI
     };
