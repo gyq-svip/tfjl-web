@@ -18,9 +18,10 @@
  *   firstCards    首波卡片数组（勾选光葫芦时逐张加光葫芦）
  *   hasShe        首波是否带「强制顺序上卡,」前缀
  *   guang         是否给首波全部卡加光葫芦
- *   mojiu         { on, from, to, times, gap } 逢9波打磨 + 下一波停球
+ *   bossTail      每10波块里 BOSS 所在尾数（默认9，可改8等；同时驱动逢N魔与智能换装）
+ *   mojiu         { on, from, to, times, gap, tail } 逢N波打磨 + 下一波停球（tail 留空跟随 bossTail）
  *   smartEquipOn  是否启用智能换装分段
- *   smartEquips   [{ from, to, tail, eqA, eqB }] 分段换装
+ *   smartEquips   [{ from, to, tail, eqA, eqB }] 分段换装（tail 范围 1 ~ bossTail-1）
  *   huanEquips    { 41:'强袭', 141:'龙心', 191:'龙心' } 有指定精灵时的固定装备
  *   huanSprite    '幻精灵' 触发固定装备所需的精灵名
  *   rules         [{ w, type:'card'|'equip'|'ball'|'up'|'down', ... }] 手动规则（最高优先）
@@ -33,6 +34,7 @@
     // 默认业务参数（新活动可整体复用，也可按需覆写）
     const DEFAULTS = {
         maxWave: 200,
+        bossTail: 9,                      // 每10波块的 BOSS 尾数（默认9=逢9魔，可自定义为8等）
         ballKind: 'ball',                 // 打精灵动作标记，用于同波排到最后
         jinglei: ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'],
         equipOpts: ['强袭','龙心','烟斗','圣剑'],
@@ -43,7 +45,7 @@
             return [{ from: 90, to: 189, tail: 1, eqA: '强袭', eqB: '烟斗' }];
         },
         mojiuDefaults: function () {
-            return { on: false, from: 49, to: 199, times: 100, gap: 5 };
+            return { on: false, from: 49, to: 199, times: 100, gap: 5, tail: null };
         },
         laoma: [[/邪能火炮/g,'火炮'],[/地精宝库/g,'宝库'],[/侏儒射线/g,'射线'],[/微型潜艇/g,'潜艇']]
     };
@@ -67,6 +69,10 @@
         const max = (c && c.maxWave) || DEFAULTS.maxWave;
         return Math.max(1, Math.min(max, parseInt(v, 10) || def));
     }
+    // BOSS 尾数：限定 2~9（=1 时块内已无换装空间）
+    function _clampBossTail(v, def) {
+        return Math.max(2, Math.min(9, parseInt(v, 10) || def));
+    }
 
     /* ---------- 纯生成：波数行 ---------- */
     function render(c0) {
@@ -86,15 +92,19 @@
         if (c.hasShe) firstAct = '强制顺序上卡,' + firstAct;
         add(1, firstAct);
 
-        // 逢9魔：从起始波到结束波，每个逢9波「每N秒共M次魔精灵,预备手牌魔精灵,」+ 下一波停球
+        // 逢N魔：从起始波到结束波，每个尾数为 bossTail（或 mojiu.tail 单独覆写）的波
+        // 「每N秒共M次魔精灵,预备手牌魔精灵,」+ 下一波停球
+        const bossTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail);
         const mj = c.mojiu;
         if (mj && mj.on) {
             const from = Math.max(1, parseInt(mj.from, 10) || 49);
             const to = Math.max(from, parseInt(mj.to, 10) || 199);
             const times = Math.max(1, parseInt(mj.times, 10) || 100);
             const gap = Math.max(0.01, parseFloat(mj.gap) || 5);
+            const mjTail = (mj.tail !== undefined && mj.tail !== null && mj.tail !== '')
+                ? _clampBossTail(mj.tail, bossTail) : bossTail;
             for (let n = from; n <= to; n++) {
-                if (n % 10 === 9) {
+                if (n % 10 === mjTail) {
                     add(n, '每' + gap + '秒共' + times + '次魔精灵,预备手牌魔精灵,', ballKind);
                     add(n + 1, '停球,');
                 }
@@ -107,17 +117,17 @@
             if (r && r.type === 'equip' && r.w) manualEquipW[_clampWave(r.w, 1, c)] = 1;
         });
 
-        // 智能换装分段：每10波一个抗性块，逢9是BOSS，每块只在块内固定尾数换一次装备
+        // 智能换装分段：每10波一个抗性块，逢 bossTail 是BOSS，每块只在块内固定尾数换一次装备
         const smartEqMap = {};
         if (c.smartEquipOn) {
             (c.smartEquips || []).forEach(function (se) {
                 if (!se) return;
-                const tail = Math.max(1, Math.min(8, parseInt(se.tail, 10) || 1));
+                const tail = Math.max(1, Math.min(bossTail - 1, parseInt(se.tail, 10) || 1));
                 const from = _clampWave(se.from, 1, c);
                 const to = Math.max(from, _clampWave(se.to, 199, c));
                 for (let w = Math.max(2, from); w <= to; w++) {
                     if (w === 1 || w % 10 !== tail) continue;
-                    const boss = w + (9 - tail);
+                    const boss = w + (bossTail - tail);
                     if (boss >= 190 && boss <= 199) continue;
                     smartEqMap[w] = (boss >= 10 && boss <= 80) ? (se.eqA || '强袭')
                         : ((Math.floor(boss / 10) % 2 === 1) ? (se.eqA || '强袭') : (se.eqB || '烟斗'));
@@ -190,6 +200,7 @@
             lvOpts: o.lvOpts || DEFAULTS.lvOpts,
             laoma: o.laoma || DEFAULTS.laoma,
             maxWave: o.maxWave || DEFAULTS.maxWave,
+            bossTail: _clampBossTail(o.bossTail, DEFAULTS.bossTail),
             ballKind: o.ballKind || DEFAULTS.ballKind,
             rules: []
         };
@@ -201,9 +212,25 @@
         if (el) { el.textContent = msg || ''; if (msg) setTimeout(function () { if (el.textContent === msg) el.textContent = ''; }, 3500); }
     }
 
+    function _syncTailLabels(c, dom) {
+        if (typeof document === 'undefined') return;
+        const d = dom || {};
+        const tail = _clampBossTail(c && c.bossTail, DEFAULTS.bossTail);
+        const map = {};
+        map[d.mojuTailLabel || 'llNewMojuTailLabel'] = String(tail);
+        map[d.mojuTailHint || 'llNewMojuTailHint'] = String(tail);
+        map[d.smartTailRange || 'llNewSmartTailRange'] = '1~' + (tail - 1);
+        map[d.smartBossLabel || 'llNewSmartBossLabel'] = String(tail);
+        Object.keys(map).forEach(function (id) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = map[id];
+        });
+    }
+
     function refresh(c0, dom) {
         const c = _cfg(c0); if (!c) return;
         const d = dom || {};
+        _syncTailLabels(c, d);
         const body = buildFull(c);
         const ta = document.getElementById(d.text || 'llGenScriptText');
         if (ta) ta.value = body;
@@ -255,6 +282,9 @@
         const c = _cfg(c0); if (!box || !c) return;
         const equipArr = c.equipOpts || DEFAULTS.equipOpts;
         const fn = (dom && dom.setSmartFn) || '__llNewSetSmartEquip';
+        const bossTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail);
+        const eqAEx = [3, 5, 7].map(function (d) { return d * 10 + bossTail; }).join('/') + '…';
+        const eqBEx = [4, 6, 8].map(function (d) { return d * 10 + bossTail; }).join('/') + '…';
         const eqOpts = function (cur) { return _opts(equipArr, cur); };
         const _in = function (idx, k, val, w) {
             return '<input type="number" min="1" max="'+(c.maxWave||DEFAULTS.maxWave)+'" value="'+val+'" onchange="window.'+fn+'('+idx+',\''+k+'\',this.value)" style="width:48px;background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.3);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="'+w+'">';
@@ -265,10 +295,10 @@
                 + '<span style="color:#ffd700;font-size:.7rem;">段' + (i + 1) + '</span>'
                 + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>' + _in(i, 'from', se.from, '起始波')
                 + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>' + _in(i, 'to', se.to, '结束波')
-                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每块第</span>' + _in(i, 'tail', se.tail, '1~8，避开逢9 BOSS')
-                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波换：39/59/79…</span>'
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波，每块第</span>' + _in(i, 'tail', se.tail, '1~' + (bossTail - 1) + '，避开逢' + bossTail + ' BOSS')
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波换：' + eqAEx + '</span>'
                 + '<select onchange="window.'+fn+'('+i+',\'eqA\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">' + eqOpts(se.eqA) + '</select>'
-                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">，49/69/89…</span>'
+                + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">，' + eqBEx + '</span>'
                 + '<select onchange="window.'+fn+'('+i+',\'eqB\',this.value)" style="background:rgba(0,0,0,.4);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;">' + eqOpts(se.eqB) + '</select>'
                 + (c.smartEquips.length > 1 ? '<button onclick="window.'+fn+'(\'del\','+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;font-size:.7rem;">✕</button>' : '')
                 + '</div>';
@@ -304,6 +334,19 @@
             else if (k === 'to') c.mojiu.to = Math.max(1, parseInt(v, 10) || 199);
             else if (k === 'times') c.mojiu.times = Math.max(1, parseInt(v, 10) || 100);
             else if (k === 'gap') c.mojiu.gap = Math.max(0.01, parseFloat(v) || 5);
+            else if (k === 'tail') { c.bossTail = _clampBossTail(v, DEFAULTS.bossTail); c.mojiu.tail = c.bossTail; window.__llNewSetBossTail(c.bossTail); return; }
+            window.__llNewRefresh();
+        };
+        // 统一改「逢几波」（同时驱动逢N魔与智能换装 BOSS 尾数）
+        window.__llNewSetBossTail = function (v) {
+            const c = window.__llNewCtx; if (!c) return;
+            const tail = _clampBossTail(v, DEFAULTS.bossTail);
+            c.bossTail = tail;
+            if (c.mojiu) c.mojiu.tail = tail;
+            (c.smartEquips || []).forEach(function (se) { if (se) se.tail = Math.min(tail - 1, parseInt(se.tail, 10) || 1); });
+            const inp = document.getElementById(d.bossTail || 'llNewBossTail');
+            if (inp) inp.value = tail;
+            window.__llNewRenderSmartSegs();
             window.__llNewRefresh();
         };
         window.__llNewSetSmartEquip = function (idx, k, v) {
@@ -312,7 +355,8 @@
             if (idx === 'on') { c.smartEquipOn = (v === undefined) ? !!k : !!v; window.__llNewRefresh(); return; }
             if (idx === 'add') {
                 const last = c.smartEquips[c.smartEquips.length - 1] || { to: 189, tail: 1, eqA: '强袭', eqB: '烟斗' };
-                c.smartEquips.push({ from: Math.min(c.maxWave||200, parseInt(last.to, 10) || 189), to: 199, tail: last.tail || 1, eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
+                const maxTail = _clampBossTail(c.bossTail, DEFAULTS.bossTail) - 1;
+                c.smartEquips.push({ from: Math.min(c.maxWave||200, parseInt(last.to, 10) || 189), to: 199, tail: Math.min(maxTail, parseInt(last.tail, 10) || 1), eqA: last.eqA || '强袭', eqB: last.eqB || '烟斗' });
                 window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
             }
             if (idx === 'del') {
@@ -321,7 +365,7 @@
                 window.__llNewRenderSmartSegs(); window.__llNewRefresh(); return;
             }
             const i = parseInt(idx, 10), se = c.smartEquips[i]; if (!se) return;
-            if (k === 'tail') se.tail = Math.max(1, Math.min(8, parseInt(v, 10) || 1));
+            if (k === 'tail') se.tail = Math.max(1, Math.min(_clampBossTail(c.bossTail, DEFAULTS.bossTail) - 1, parseInt(v, 10) || 1));
             else if (k === 'from') se.from = _clampWave(v, 1, c);
             else if (k === 'to') se.to = _clampWave(v, 199, c);
             else if (k === 'eqA' || k === 'eqB') se[k] = v;

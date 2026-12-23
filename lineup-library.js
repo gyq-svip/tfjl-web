@@ -847,7 +847,9 @@
                     + '<button onclick="window.__llNewRuleAdd()" style="margin-left:auto;padding:4px 10px;background:rgba(124,252,155,.18);border:1px solid rgba(124,252,155,.4);color:#7cfc9b;border-radius:6px;cursor:pointer;font-size:.76rem;">＋ 添加</button></div>'
                     + '<div id="llNewRuleList"></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
-                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢9魔（自动打磨）</label>'
+                    + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ff8a80;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewMoju" onchange="window.__llNewSetMojiu(\'on\',this.checked)" style="cursor:pointer;">🔮 逢<span id="llNewMojuTailLabel">9</span>魔（自动打磨）</label>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">波数尾数</span>'
+                    + '<input type="number" min="2" max="9" id="llNewBossTail" value="9" onchange="window.__llNewSetBossTail(this.value)" style="width:44px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#ffd700;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="BOSS 所在波数尾数，默认9=逢9魔，可改8=逢8魔；同时同步智能换装 BOSS 尾数">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>'
                     + '<input type="number" min="1" max="200" id="llNewMojuFrom" value="49" onchange="window.__llNewSetMojiu(\'from\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>'
@@ -856,14 +858,14 @@
                     + '<input type="number" min="0.01" step="0.1" id="llNewMojuGap" value="5" onchange="window.__llNewSetMojiu(\'gap\',this.value)" style="width:52px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;" title="间隔秒数，支持小数如0.1">'
                     + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">秒共</span>'
                     + '<input type="number" min="1" id="llNewMojuTimes" value="100" onchange="window.__llNewSetMojiu(\'times\',this.value)" style="width:56px;background:rgba(0,0,0,.4);border:1px solid rgba(255,138,128,.35);color:#fff;border-radius:5px;padding:3px 5px;font-size:.74rem;">'
-                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢9打磨，下一波自动停球）</span></div>'
+                    + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">次魔精灵（逢<span id="llNewMojuTailHint">9</span>打磨，下一波自动停球）</span></div>'
                     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ce93d8;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewGuang" onchange="window.__llNewSetGuang(this.checked)" style="cursor:pointer;">✨ 第一波全部加光葫芦</label>'
                     + '<span id="llNewHint" style="color:#ff8a80;font-size:.7rem;"></span></div>'
                     + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.15);">'
                     + '<label style="display:inline-flex;align-items:center;gap:4px;color:#ffd700;font-size:.76rem;cursor:pointer;font-weight:700;"><input type="checkbox" id="llNewSmartEquip" onchange="window.__llNewSetSmartEquip(\'on\',\'\',this.checked)" style="cursor:pointer;">🔧 智能换装（每10波块交替 · 可分段）</label>'
                     + '<button onclick="window.__llNewSetSmartEquip(\'add\')" style="margin-left:auto;padding:3px 9px;background:rgba(255,215,0,.14);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;cursor:pointer;font-size:.72rem;">＋ 加一段</button>'
-                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">尾数1~8避开逢9 BOSS · 190~199定死龙心 · 后段覆盖前段 · 手动换装备优先</span></div>'
+                    + '<span style="color:rgba(255,255,255,.35);font-size:.66rem;">尾数<span id="llNewSmartTailRange">1~8</span>避开逢<span id="llNewSmartBossLabel">9</span> BOSS · 190~199定死龙心 · 后段覆盖前段 · 手动换装备优先</span></div>'
                     + '<div id="llNewSmartSegs"></div></div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:140px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#e8eaf2;padding:12px;font-size:.78rem;line-height:1.6;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">'
@@ -917,8 +919,9 @@
                 const mjTo = document.getElementById('llNewMojuTo'); if (mjTo) mjTo.value = 199;
                 const mjTimes = document.getElementById('llNewMojuTimes'); if (mjTimes) mjTimes.value = 100;
                 const mjGap = document.getElementById('llNewMojuGap'); if (mjGap) mjGap.value = 5;
+                const mjTail = document.getElementById('llNewBossTail'); if (mjTail) mjTail.value = 9;
                 const seBox = document.getElementById('llNewSmartEquip'); if (seBox) seBox.checked = false;
-                try { window.__llNewRenderSmartSegs(); } catch (e) {}
+                try { window.__llNewRenderSmartSegs(); window.__llNewSetBossTail(9); } catch (e) {}
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
                 if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try { window.__llNewRefresh(); } catch (e) {}
