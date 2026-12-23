@@ -210,6 +210,10 @@
         let body = (c.header || '') + render(c);
         const laoma = c.laoma !== undefined ? c.laoma : DEFAULTS.laoma;
         (laoma || []).forEach(function (p) { body = body.replace(p[0], p[1]); });
+        // 固定尾行（如天下会三行指令）：与正文空一行
+        if (Array.isArray(c.tailLines) && c.tailLines.length) {
+            body = body.replace(/\n+$/, '') + '\n\n' + c.tailLines.join('\n') + '\n';
+        }
         return body;
     }
 
@@ -231,6 +235,7 @@
             equipOpts: o.equipOpts || DEFAULTS.equipOpts,
             lvOpts: o.lvOpts || DEFAULTS.lvOpts,
             laoma: o.laoma || DEFAULTS.laoma,
+            tailLines: o.tailLines || [],
             maxWave: o.maxWave || DEFAULTS.maxWave,
             bossTail: _clampBossTail(o.bossTail, DEFAULTS.bossTail),
             ballKind: o.ballKind || DEFAULTS.ballKind,

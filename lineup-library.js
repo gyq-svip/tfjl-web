@@ -780,7 +780,12 @@
                     hasShe: hasShe,                    // 上阵卡里有蛇女 → 首波加「强制顺序上卡,」（蛇女加速需要，搬自旧版）
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
-                    ballOpts: _dedup(allBase.filter(_isJl))                               // 当前组全部精灵卡（扔球候选）
+                    ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
+                    tailLines: [                                                          // 固定尾行：与正文空一行
+                        '天下会49关泥菩萨',
+                        '天下会99自动解密',
+                        '天下会149触发聂风在断浪攻击后秒数,15'
+                    ]
                 });
                 out += window.__llNewRender();
             } else {
