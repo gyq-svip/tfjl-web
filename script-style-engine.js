@@ -243,33 +243,69 @@
         };
     }
 
-    /* ---------- 本地偏好持久化（用户改过的数字下次打开自动恢复） ---------- */
+    /* ---------- 本地偏好持久化：只记数字参数，绝不跨卡组记住勾选/精灵/规则 ---------- */
     const PREFS_KEY = 'TFJL_ScriptStylePrefs';
+    function _prefNum(v, def) {
+        const n = parseFloat(v);
+        return isFinite(n) ? n : def;
+    }
     function savePrefs(c) {
         if (typeof localStorage === 'undefined' || !c) return;
-        try {
-            const d = {
-                bossTail: c.bossTail,
-                mojiu: c.mojiu ? JSON.parse(JSON.stringify(c.mojiu)) : null,
-                guang: !!c.guang,
-                smartEquipOn: !!c.smartEquipOn,
-                smartEquips: c.smartEquips ? JSON.parse(JSON.stringify(c.smartEquips)) : [],
-                rules: c.rules ? JSON.parse(JSON.stringify(c.rules)) : []
-            };
-            localStorage.setItem(PREFS_KEY, JSON.stringify(d));
-        } catch (e) {}
+        const mj = c.mojiu || {};
+        const d = {
+            bossTail: _prefNum(c.bossTail, DEFAULTS.bossTail),
+            mojiu: {
+                from: _prefNum(mj.from, 49), to: _prefNum(mj.to, 199),
+                gap: _prefNum(mj.gap, 5), times: _prefNum(mj.times, 100),
+                gapSoul: _prefNum(mj.gapSoul, 3), timesSoul: _prefNum(mj.timesSoul, 100),
+                segs: (Array.isArray(mj.segs) ? mj.segs : []).map(function (sg) {
+                    return {
+                        from: _prefNum(sg.from, 159), to: _prefNum(sg.to, 200), tail: _prefNum(sg.tail, 9),
+                        gap: _prefNum(sg.gap, 5), times: _prefNum(sg.times, 100),
+                        gapSoul: _prefNum(sg.gapSoul, 3), timesSoul: _prefNum(sg.timesSoul, 100)
+                    };
+                })
+            },
+            // 装备名是固定下拉（不随卡组变），保留便于复用；勾选状态 smartEquipOn 不存
+            smartEquips: (c.smartEquips || []).map(function (se) {
+                return {
+                    from: _prefNum(se.from, 90), to: _prefNum(se.to, 189), tail: _prefNum(se.tail, 1),
+                    eqA: se.eqA || '强袭', eqB: se.eqB || '烟斗'
+                };
+            })
+        };
+        try { localStorage.setItem(PREFS_KEY, JSON.stringify(d)); } catch (e) {}
     }
     function applyPrefs(c) {
         if (typeof localStorage === 'undefined' || !c) return c;
+        // 所有勾选/开关/精灵选择/手动规则一律恢复默认，避免跨卡组串状态
+        c.guang = false;
+        c.smartEquipOn = false;
+        c.rules = [];
+        if (c.mojiu) {
+            c.mojiu.on = false;
+            c.mojiu.both = false;
+            c.mojiu.sprite = '魔精灵';
+        }
         try {
             const d = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
             if (!d) return c;
             if (d.bossTail) c.bossTail = _clampBossTail(d.bossTail, DEFAULTS.bossTail);
-            if (d.mojiu) c.mojiu = Object.assign(DEFAULTS.mojiuDefaults(), d.mojiu);
-            if (typeof d.guang === 'boolean') c.guang = d.guang;
-            if (typeof d.smartEquipOn === 'boolean') c.smartEquipOn = d.smartEquipOn;
-            if (Array.isArray(d.smartEquips) && d.smartEquips.length) c.smartEquips = d.smartEquips;
-            if (Array.isArray(d.rules)) c.rules = d.rules;
+            if (c.mojiu) {
+                c.mojiu.tail = c.bossTail;
+                const m = d.mojiu || {};
+                ['from', 'to', 'gap', 'times', 'gapSoul', 'timesSoul'].forEach(function (k) {
+                    if (m[k] !== undefined) c.mojiu[k] = m[k];
+                });
+                c.mojiu.segs = (Array.isArray(m.segs) ? m.segs : []).map(function (sg) {
+                    return Object.assign(DEFAULTS.mojiuDefaults(), sg, { on: false, both: false, sprite: '魔精灵' });
+                });
+            }
+            if (Array.isArray(d.smartEquips) && d.smartEquips.length && Array.isArray(c.smartEquips)) {
+                c.smartEquips = d.smartEquips.map(function (se, i) {
+                    return Object.assign({}, c.smartEquips[i] || DEFAULTS.smartEquipDefaults()[0], se);
+                });
+            }
         } catch (e) {}
         return c;
     }
