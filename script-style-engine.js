@@ -226,6 +226,12 @@
             const el = document.getElementById(id);
             if (el) el.textContent = map[id];
         });
+        const row = document.getElementById(d.smartRow || 'llNewSmartRow');
+        if (row) {
+            const tip = '每10波一个抗性块，尾数1~' + (tail - 1) + '避开逢' + tail + ' BOSS · 190~199定死龙心 · 后段覆盖前段 · 手动换装备优先';
+            row.setAttribute('data-tip', tip); // 全站 title→data-tip 迁移后必须写 data-tip 才更新
+            row.title = tip;
+        }
     }
 
     function refresh(c0, dom) {
@@ -273,7 +279,7 @@
                     + '<span style="color:#4ecdc4;font-size:.7rem;font-family:monospace;">'+pv+'</span>'
                     + '<button onclick="window.'+delFn+'('+i+')" style="margin-left:auto;background:rgba(255,107,107,.15);border:1px solid rgba(255,107,107,.3);color:#ff8a80;border-radius:5px;padding:2px 7px;cursor:pointer;">✕</button></div>';
             });
-            if (!c.rules || !c.rules.length) h = '<div style="color:rgba(255,255,255,.35);font-size:.72rem;padding:6px;">还没有规则，点「＋ 加规则」。</div>';
+            if (!c.rules || !c.rules.length) h = ''; // 空态不占行，保持脚本区尽量大
             box.innerHTML = h;
         }
     }
@@ -292,7 +298,7 @@
         };
         let h = '';
         (c.smartEquips || []).forEach(function (se, i) {
-            h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:5px;padding:5px 7px;background:rgba(255,215,0,.05);border-radius:6px;">'
+            h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px;padding:3px 6px;background:rgba(255,215,0,.05);border-radius:6px;">'
                 + '<span style="color:#ffd700;font-size:.7rem;">段' + (i + 1) + '</span>'
                 + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">从</span>' + _in(i, 'from', se.from, '起始波')
                 + '<span style="color:rgba(255,255,255,.45);font-size:.68rem;">到</span>' + _in(i, 'to', se.to, '结束波')
