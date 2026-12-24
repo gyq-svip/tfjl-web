@@ -876,16 +876,32 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   /// 🏆 打开「天下会·按波数」脚本生成弹窗（与 web 同引擎、同云端规则）
-  void _openActivityScript(dynamic day, String side, List<String> heroes) {
+  void _openActivityScript(dynamic day, String side, List<String> heroes, String itemId) {
     const jl = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
     final isJl = (String n) => jl.any((j) => n.contains(j));
+    // 与 web 一致：精灵卡一律排最后，其余保持原顺序
     final shang = [...heroes.where((n) => !isJl(n)), ...heroes.where(isJl)];
-    final moHua = heroes.where((n) => !isJl(n));
+    // 魔化：按卡池预设(globalHeroDefaults)里开了魔化的卡（与 web getCardMoHua 对齐）
+    final moHua = heroes.where((n) {
+      if (isJl(n)) return false;
+      final def = safeStringMapOrNull(globalHeroDefaults[AppData.officialName(n)]);
+      return def?['mohua'] == true;
+    });
+    // 战车：用本机该组的战车设置 + 全称（与 web chariotName 对齐）
+    final fakePj = <String, dynamic>{
+      'myHandCards': [for (final n in heroes) {'name': n}],
+      'teammateHandCards': [for (final n in heroes) {'name': n}],
+    };
+    final ch = (_sideCfg(itemId, side == 'A', fakePj)['chariot'] as Map?) ?? {};
+    final mainIdx = (ch['main'] as num?)?.toInt() ?? 0;
+    final subIdx = (ch['sub'] as num?)?.toInt() ?? 0;
+    final mainName = mainIdx > 0 ? AppData.chariotName(mainIdx) : '未设置';
+    final subName = subIdx > 0 ? AppData.chariotName(subIdx) : '未设置';
     final header = '上阵：${shang.join(',')}\n'
         '皮肤：\n'
         '魔化：${moHua.join(',')}\n'
-        '主战车：未设置\n'
-        '副战车：未设置\n\n';
+        '主战车：$mainName\n'
+        '副战车：$subName\n\n';
     Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityScriptSheet(
       tab: 'activity', lid: 'd$day', side: side, heroes: heroes, header: header,
     )));
@@ -919,19 +935,19 @@ class _LibraryPageState extends State<LibraryPage> {
         Text('📜 活动第 $day 天 · 双人 A/B', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A))),
         const SizedBox(height: 4),
         _heroGroup('🅰 A 组（我方）', const Color(0xFF4ECDC4), aH,
-            chip: _sideChip(itemId, true, fakePj, cfgA, drA, scope: 'act')),
-        Align(alignment: Alignment.centerRight,
-          child: TextButton.icon(onPressed: () => _openActivityScript(day, 'A', aH),
-            icon: const Icon(Icons.description, size: 13),
-            label: const Text('📜生成脚本', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-            style: TextButton.styleFrom(foregroundColor: const Color(0xFF7CFC9B), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)))),
+            chip: _sideChip(itemId, true, fakePj, cfgA, drA, scope: 'act'),
+            trailing: TextButton.icon(onPressed: () => _openActivityScript(day, 'A', aH, itemId),
+              icon: const Icon(Icons.description, size: 12),
+              label: const Text('📜生成脚本', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+              style: TextButton.styleFrom(foregroundColor: const Color(0xFF7CFC9B),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap))),
         _heroGroup('🅱 B 组（队友）', const Color(0xFFF0932B), bH,
-            chip: _sideChip(itemId, false, fakePj, cfgB, drB, scope: 'act')),
-        Align(alignment: Alignment.centerRight,
-          child: TextButton.icon(onPressed: () => _openActivityScript(day, 'B', bH),
-            icon: const Icon(Icons.description, size: 13),
-            label: const Text('📜生成脚本', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-            style: TextButton.styleFrom(foregroundColor: const Color(0xFFF0932B), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)))),
+            chip: _sideChip(itemId, false, fakePj, cfgB, drB, scope: 'act'),
+            trailing: TextButton.icon(onPressed: () => _openActivityScript(day, 'B', bH, itemId),
+              icon: const Icon(Icons.description, size: 12),
+              label: const Text('📜生成脚本', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+              style: TextButton.styleFrom(foregroundColor: const Color(0xFFF0932B),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap))),
       ]),
     );
   }
@@ -1008,7 +1024,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   // ------------------------------------------------------------ 一组 10 卡（5列×2排）
-  Widget _heroGroup(String title, Color accent, List<String> heroes, {Widget? chip}) {
+  Widget _heroGroup(String title, Color accent, List<String> heroes, {Widget? chip, Widget? trailing}) {
     final w = MediaQuery.of(context).size.width - 10 - 10 - 10;
     final gap = 2.0;
     final cw = (w - gap * 4) / 5;
@@ -1024,6 +1040,10 @@ class _LibraryPageState extends State<LibraryPage> {
           if (chip != null) ...[
             const SizedBox(width: 6),
             Flexible(child: chip),
+          ],
+          if (trailing != null) ...[
+            const SizedBox(width: 4),
+            trailing,
           ],
         ]),
         const SizedBox(height: 2),
