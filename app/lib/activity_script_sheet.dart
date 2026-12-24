@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'activity_script_cloud.dart';
@@ -35,6 +36,7 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
   String _out = '';
   bool _loading = true;
   bool _saving = false;
+  bool _dirty = false; // 用户已在本次弹窗编辑过，后台云端结果不覆盖
   String _tip = '';
   Timer? _saveTimer;
   Timer? _tipTimer;
@@ -63,8 +65,29 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
     _init();
   }
 
+  /// 套用规则 + 修正云端历史残留的「幻精灵扔球」
+  void _applyRules(Map<String, dynamic> ctx, Map<String, dynamic>? rules) {
+    if (rules == null) return;
+    ScriptStyleEngine.applyRules(ctx, rules);
+    final ballCands = ctx['ballOpts'].where((b) => !b.toString().contains('幻精灵')).toList();
+    for (final r in (ctx['rules'] as List? ?? [])) {
+      if (r is Map && r['type'] == 'ball' && (r['ball']?.toString().contains('幻精灵') ?? false)) {
+        r['ball'] = ballCands.isNotEmpty ? ballCands.first : '魔精灵';
+      }
+    }
+  }
+
   Future<void> _init() async {
-    final all = await ActivityScriptCloud.refresh();
+    // 🔴 缓存优先秒开：直接读本地缓存(SharedPreferences)，不阻塞等云端；
+    //    后台静默拉云端规则，有更新再无感刷新（不会覆盖用户正在编辑的内容）
+    final all = await ActivityScriptCloud.loadAll(onCloud: (cloud) {
+      if (!mounted || _dirty) return;
+      final fresh = ActivityScriptCloud.get(_groupKey, cloud);
+      if (fresh == null) return;
+      if (jsonEncode(fresh) == jsonEncode(ScriptStyleEngine.exportRules(_ctx))) return;
+      _applyRules(_ctx, fresh);
+      _refresh(false); // 仅刷新显示，不回写云端
+    });
     final cards = widget.heroes;
     final jingLing = [
       '冰精灵', '光精灵', '魔精灵', '木精灵', '土精灵',
@@ -92,15 +115,7 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
       cardOpts: nonJl,
       ballOpts: jl,
     );
-    final rules = ActivityScriptCloud.get(_groupKey, all);
-    if (rules != null) ScriptStyleEngine.applyRules(ctx, rules);
-    // 修正云端历史规则里误存的「幻精灵扔球」（幻精灵只用于换装备，不是球）
-    final ballCands = ctx['ballOpts'].where((b) => !b.toString().contains('幻精灵')).toList();
-    for (final r in (ctx['rules'] as List? ?? [])) {
-      if (r is Map && r['type'] == 'ball' && (r['ball']?.toString().contains('幻精灵') ?? false)) {
-        r['ball'] = ballCands.isNotEmpty ? ballCands.first : '魔精灵';
-      }
-    }
+    _applyRules(ctx, ActivityScriptCloud.get(_groupKey, all));
     if (!mounted) return;
     setState(() {
       _ctx = ctx;
@@ -169,6 +184,7 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
     _out = ScriptStyleEngine.buildFull(_ctx);
     setState(() {});
     if (!persist) return;
+    _dirty = true; // 用户已编辑，后台云端结果不再覆盖
     // 1.2秒防抖写云端（与 web 一致，避免连续改参数撞GitHub限流）
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 1200), () {

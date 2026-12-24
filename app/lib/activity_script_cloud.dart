@@ -57,17 +57,22 @@ class ActivityScriptCloud {
   }
 
   /// 先返回本地缓存秒开，后台静默拉云端覆盖（返回最新已知数据）
-  static Future<Map<String, dynamic>> loadAll() async {
+  /// onCloud: 后台拉到较新云端规则时回调，供界面无感更新（不阻塞首屏）
+  static Future<Map<String, dynamic>> loadAll({void Function(Map<String, dynamic> cloud)? onCloud}) async {
     final local = await _local();
     _readCloud().then((cloud) async {
       if (cloud != null && (cloud['ts'] as num? ?? 0) >= (local['ts'] as num? ?? 0)) {
         await _saveLocal(cloud);
+        onCloud?.call(cloud);
       }
     });
     return local;
   }
 
-  /// 强制刷新云端（点「生成脚本」时调用，确保拿到web刚改的规则）
+  /// 公开读云端（供弹窗后台静默刷新用，不阻塞首屏）
+  static Future<Map<String, dynamic>?> fetchCloud() => _readCloud();
+
+  /// 强制刷新云端（需要马上拿最新规则时用）
   static Future<Map<String, dynamic>> refresh() async {
     final cloud = await _readCloud();
     if (cloud != null) {
