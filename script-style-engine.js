@@ -377,6 +377,12 @@
         _syncMojuUIVis(c, d);
         renderMojuSegs(c, d);
         savePrefs(c);
+        // 🔴 2026-12-24 规则云端共享：本组有cloudKey时同步写云端，供手机APP读取同一份规则
+        try {
+            if (c.cloudKey && window.ActivityScriptCloud) {
+                window.ActivityScriptCloud.save(c.cloudKey, window.ActivityScriptCloud.exportRules(c));
+            }
+        } catch (e) {}
         const body = buildFull(c);
         const ta = document.getElementById(d.text || 'llGenScriptText');
         if (ta) ta.value = body;

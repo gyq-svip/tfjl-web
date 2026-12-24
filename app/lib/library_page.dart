@@ -12,6 +12,7 @@ import 'ui_alpha.dart';
 import 'global_defaults.dart';
 import 'telemetry.dart';
 import 'private_sync.dart';
+import 'activity_script_sheet.dart';
 
 /// 📚 阵容图库：⭐精选（在线） / 🏆活动（7天A/B） / 🚢大航海（223套）
 class LibraryPage extends StatefulWidget {
@@ -874,6 +875,22 @@ class _LibraryPageState extends State<LibraryPage> {
     ]);
   }
 
+  /// 🏆 打开「天下会·按波数」脚本生成弹窗（与 web 同引擎、同云端规则）
+  void _openActivityScript(dynamic day, String side, List<String> heroes) {
+    const jl = ['冰精灵','光精灵','魔精灵','木精灵','土精灵','雷精灵','暗精灵','幻精灵','魂精灵','彩精灵'];
+    final isJl = (String n) => jl.any((j) => n.contains(j));
+    final shang = [...heroes.where((n) => !isJl(n)), ...heroes.where(isJl)];
+    final moHua = heroes.where((n) => !isJl(n));
+    final header = '上阵：${shang.join(',')}\n'
+        '皮肤：\n'
+        '魔化：${moHua.join(',')}\n'
+        '主战车：未设置\n'
+        '副战车：未设置\n\n';
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ActivityScriptSheet(
+      tab: 'activity', lid: 'd$day', side: side, heroes: heroes, header: header,
+    )));
+  }
+
   Widget _activityCard(Map<String, dynamic> a, int i) {
     final day = a['day'] ?? i + 1;
     final aH = (a['A'] as List?)?.map((e) => e.toString()).toList() ?? [];
@@ -903,8 +920,18 @@ class _LibraryPageState extends State<LibraryPage> {
         const SizedBox(height: 4),
         _heroGroup('🅰 A 组（我方）', const Color(0xFF4ECDC4), aH,
             chip: _sideChip(itemId, true, fakePj, cfgA, drA, scope: 'act')),
+        Align(alignment: Alignment.centerRight,
+          child: TextButton.icon(onPressed: () => _openActivityScript(day, 'A', aH),
+            icon: const Icon(Icons.description, size: 13),
+            label: const Text('📜生成脚本', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFF7CFC9B), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)))),
         _heroGroup('🅱 B 组（队友）', const Color(0xFFF0932B), bH,
             chip: _sideChip(itemId, false, fakePj, cfgB, drB, scope: 'act')),
+        Align(alignment: Alignment.centerRight,
+          child: TextButton.icon(onPressed: () => _openActivityScript(day, 'B', bH),
+            icon: const Icon(Icons.description, size: 13),
+            label: const Text('📜生成脚本', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFF0932B), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2)))),
       ]),
     );
   }

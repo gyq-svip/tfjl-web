@@ -661,6 +661,10 @@
             //    后台节流刷新（5分钟一次）保证管理员切换后仍能同步，但不阻塞弹窗
             try { if (window.__scheduleActStyleRefresh) window.__scheduleActStyleRefresh(); } catch (e0) {}
             const _styleNow = window.__ACT_SCRIPT_STYLE || 'old';
+            // 🔴 2026-12-24 新打法：点「📜生成脚本」时立刻拉本组云端规则(web↔手机共享)
+            if (_styleNow === 'new' && window.ActivityScriptCloud) {
+                try { await window.ActivityScriptCloud.refresh(); } catch (e) {}
+            }
             const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
             // 收集该阵容的英雄名（活动阵容数据里 A/B 都在 LINEUP_LIBRARY.activity）
             let heroes = [];
@@ -775,6 +779,8 @@
                 // 把生成上下文存到全局，供弹窗里"加/改规则"时实时重算脚本
                 // 基于独立引擎创建上下文（其余默认参数 equipOpts/lvOpts/laoma/huanEquips 由引擎提供）
                 window.__llNewCtx = window.ScriptStyleEngine.createContext({
+                    // 🔴 2026-12-24：本组云端规则key(如 activity_d1_A)，rules编辑时自动同步云端供手机APP共用
+                    cloudKey: (window.ActivityScriptCloud ? window.ActivityScriptCloud.groupKey(tab, lid, side) : ''),
                     header: out,                       // 上阵/皮肤/魔化/战车 固定头
                     firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
                     hasShe: hasShe,                    // 上阵卡里有蛇女 → 首波加「强制顺序上卡,」（蛇女加速需要，搬自旧版）
@@ -787,6 +793,12 @@
                         '天下会149触发聂风在断浪攻击后秒数,15'
                     ]
                 });
+                // 🔴 必须在首次__llNewRender前应用云端规则，否则默认参数会把云端规则覆盖掉
+                if (window.ActivityScriptCloud && window.__llNewCtx.cloudKey) {
+                    const _cr = window.ActivityScriptCloud.get(window.__llNewCtx.cloudKey);
+                    if (_cr) window.ActivityScriptCloud.applyRules(window.__llNewCtx, _cr);
+                    else window.ScriptStyleEngine.applyPrefs(window.__llNewCtx);
+                }
                 out += window.__llNewRender();
             } else {
             // ========== 旧打法（火麒麟模板 + 占位符）—— 原样保留，永久存档可切回 ==========
@@ -921,7 +933,7 @@
                 if (saveMaBtn) saveMaBtn.style.display = 'block';
                 const E = window.ScriptStyleEngine;
                 const c = window.__llNewCtx;
-                E.applyPrefs(c);
+                // 🔴 2026-12-24 规则已在创建ctx时应用(云端优先)，此处仅同步UI与校验精灵
                 const mj = c.mojiu;
                 const hasMo = (c.ballOpts || []).some(function (n) { return String(n).indexOf('魔精灵') >= 0; });
                 const hasHun = (c.ballOpts || []).some(function (n) { return String(n).indexOf('魂精灵') >= 0; });
