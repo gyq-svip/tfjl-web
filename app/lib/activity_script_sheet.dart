@@ -94,6 +94,13 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
     );
     final rules = ActivityScriptCloud.get(_groupKey, all);
     if (rules != null) ScriptStyleEngine.applyRules(ctx, rules);
+    // 修正云端历史规则里误存的「幻精灵扔球」（幻精灵只用于换装备，不是球）
+    final ballCands = ctx['ballOpts'].where((b) => !b.toString().contains('幻精灵')).toList();
+    for (final r in (ctx['rules'] as List? ?? [])) {
+      if (r is Map && r['type'] == 'ball' && (r['ball']?.toString().contains('幻精灵') ?? false)) {
+        r['ball'] = ballCands.isNotEmpty ? ballCands.first : '魔精灵';
+      }
+    }
     if (!mounted) return;
     setState(() {
       _ctx = ctx;
@@ -117,6 +124,8 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
   // ------------------------------------------------ 引擎同口径工具
   List<String> get _cardOpts => (_ctx['cardOpts'] as List?)?.cast<String>() ?? [];
   List<String> get _ballOpts => (_ctx['ballOpts'] as List?)?.cast<String>() ?? [];
+  /// 扔球候选：只保留 光/魔/魂/冰精灵，排除幻精灵（幻精灵在引擎里是「换装备」用的 huanSprite）
+  List<String> get _ruleBallOpts => _ballOpts.where((b) => !b.contains('幻精灵')).toList();
   List<String> get _equipOpts => (_ctx['equipOpts'] as List?)?.cast<String>() ??
       const ['强袭', '龙心', '烟斗', '圣剑'];
   List<String> get _lvOpts => (_ctx['lvOpts'] as List?)?.cast<String>() ??
@@ -240,6 +249,27 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
     ]);
   }
 
+  /// 规则类型下拉：与 web 一致显示中文（值仍是英文 key）
+  Widget _pickType(String value, void Function(String?) onChanged) => SizedBox(
+        width: 62,
+        child: DropdownButton<String>(
+          value: value,
+          isDense: true,
+          isExpanded: true,
+          dropdownColor: const Color(0xFF1E1E3A),
+          style: const TextStyle(fontSize: 10.5, color: Color(0xFF7CFC9B)),
+          underline: Container(height: 1, color: const Color(0x557CFC9B)),
+          items: const [
+            DropdownMenuItem(value: 'card', child: Text('换卡')),
+            DropdownMenuItem(value: 'equip', child: Text('换装备')),
+            DropdownMenuItem(value: 'ball', child: Text('扔球')),
+            DropdownMenuItem(value: 'up', child: Text('上卡')),
+            DropdownMenuItem(value: 'down', child: Text('下卡')),
+          ],
+          onChanged: onChanged,
+        ),
+      );
+
   Widget _check(String label, bool value, void Function(bool) onChanged,
       {Color color = const Color(0xFF7CFC9B)}) =>
       InkWell(onTap: () => onChanged(!value), child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -277,9 +307,12 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
             ])),
           if (_tip.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(_tip, style: const TextStyle(fontSize: 10, color: Color(0xFFFFB74D)))),
-          Expanded(child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 10), child: Column(
+          if (_loading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else
+            Expanded(child: Column(children: [
+              // 规则区：可滚动，占上方 3/5
+              Expanded(flex: 3, child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 10), child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start, children: [
                     // 💡 首波提示（与 web llNewTip 一致）
                     Container(width: double.maxFinite, padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
@@ -437,15 +470,20 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
                           ...List.generate(smartEquips.length, (i) => _smartEquipRow(smartEquips[i], i, smartEquips.length)),
                         ],
                       ])),
-                    _divider(),
-                    const Text('生成结果（与电脑版逐字一致）',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF7CFC9B))),
-                    Container(width: double.maxFinite, height: 190,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: const Color(0x66000000), borderRadius: BorderRadius.circular(8)),
-                      child: SingleChildScrollView(child: SelectableText(_out,
-                        style: const TextStyle(fontSize: 10.5, fontFamily: 'monospace', color: Color(0xFFE8EAF2), height: 1.45)))),
                   ]))),
+              // 生成结果：延伸到「📋 复制脚本」按钮上方，占下方 2/5
+              const Divider(height: 6, color: Color(0x44FFFFFF)),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Text('生成结果（与电脑版逐字一致）',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF7CFC9B)))),
+              Expanded(flex: 2, child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Container(width: double.maxFinite,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: const Color(0x66000000), borderRadius: BorderRadius.circular(8)),
+                  child: SingleChildScrollView(child: SelectableText(_out,
+                    style: const TextStyle(fontSize: 10.5, fontFamily: 'monospace', color: Color(0xFFE8EAF2), height: 1.45)))))),
+            ])),
           Padding(padding: const EdgeInsets.all(9), child: Row(children: [
             Expanded(child: ElevatedButton.icon(
               onPressed: () async {
@@ -475,7 +513,8 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
       } else if (t == 'equip') {
         r['eq'] ??= _equipOpts.first;
       } else if (t == 'ball') {
-        r['ball'] ??= _ballOpts.isNotEmpty ? _ballOpts.first : '魔精灵';
+        r['ball'] ??= _ruleBallOpts.isNotEmpty ? _ruleBallOpts.first : '魔精灵';
+        if (r['ball'].toString().contains('幻精灵')) r['ball'] = _ruleBallOpts.isNotEmpty ? _ruleBallOpts.first : '魔精灵';
         r['gap'] ??= 5;
         r['times'] ??= 8;
       } else if (t == 'up') {
@@ -493,11 +532,10 @@ class _ActivityScriptSheetState extends State<ActivityScriptSheet> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 4, runSpacing: 3, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _numBox('波', r['w'], (s) { r['w'] = _cw(s, 1, _ctx); edit(); }, width: 44),
-          _pick('', type, ['card', 'equip', 'ball', 'up', 'down'], changeType,
-              width: 62, color: const Color(0xFF7CFC9B)),
+          _pickType(type, changeType),
           if (type == 'equip') _pick('', r['eq'], _equipOpts, (v) { r['eq'] = v; edit(); }, width: 62),
           if (type == 'ball') ...[
-            _pick('', r['ball'], _ballOpts, (v) { r['ball'] = v; edit(); }, width: 68),
+            _pick('', r['ball'], _ruleBallOpts, (v) { r['ball'] = v; edit(); }, width: 68),
             _numBox('每', r['gap'], (s) { r['gap'] = double.tryParse(s) ?? 5; edit(); }, width: 38, decimal: true),
             _numBox('秒共', r['times'], (s) { r['times'] = int.tryParse(s) ?? 8; edit(); }, width: 40),
             const Text('次', style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
