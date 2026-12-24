@@ -22,7 +22,7 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  int tab = 0;
+  int tab = 1; // 🔴 2026-12-24 默认打开「🏆 活动」tab（0精选 / 1活动 / 2航海）
   Map<String, dynamic> featured = {'items': []};
   final Set<int> expandedSailing = {};
   static const _cacheKey = 'library_featured_cache';
