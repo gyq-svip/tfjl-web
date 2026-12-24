@@ -8,6 +8,7 @@ import 'data_store.dart';
 import 'card_widget.dart';
 import 'sheets.dart';
 import 'library_page.dart';
+import 'nes_game/nes_game_page.dart';
 import 'net_prime.dart';
 import 'net_check_sheet.dart';
 import 'layout_config.dart';
@@ -1864,6 +1865,10 @@ class _HomePageState extends State<HomePage>
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const LibraryPage()));
               }, accent: const Color(0xFF4ECDC4)),
+              tool('🕹', 'NES 游戏', '内置经典游戏 · 本地 .nes · 自定义按键布局', () {
+                Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const NesGamePage()));
+              }, accent: const Color(0xFF7CFC9B)),
               tool('📖', '英雄图鉴', '英雄 · 皮肤 · 魔化 · 融合 技能与属性详情', () {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const CodexPage()));
