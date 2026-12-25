@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
+import '../game_keymap.dart';
 import '../ui_alpha.dart';
 import '../gba_game/gba_game_page.dart';
 import 'nes_controller.dart';
@@ -54,31 +55,47 @@ class _NesGamePageState extends State<NesGamePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
+    if (const bool.fromEnvironment('TFJL_AUDIO_DEBUG')) debugPrint('[KEYDBG] NES init addHandler');
+    GameKeymap.instance.ensureLoaded();
     _init();
   }
 
-  /// 硬件键盘 → NES 按键（模拟器/PC 键盘可玩）：WASD 方向，J=A，K=B，Enter/Space=START，右Shift/Backspace=SELECT
-  NesButton? _keyToNes(LogicalKeyboardKey k) {
-    if (k == LogicalKeyboardKey.keyW) return NesButton.up;
-    if (k == LogicalKeyboardKey.keyS) return NesButton.down;
-    if (k == LogicalKeyboardKey.keyA) return NesButton.left;
-    if (k == LogicalKeyboardKey.keyD) return NesButton.right;
-    if (k == LogicalKeyboardKey.keyJ) return NesButton.a;
-    if (k == LogicalKeyboardKey.keyK) return NesButton.b;
-    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) return NesButton.start;
-    if (k == LogicalKeyboardKey.shiftRight || k == LogicalKeyboardKey.backspace) return NesButton.select;
-    return null;
+  NesButton? _actionToNes(GameAction a) {
+    switch (a) {
+      case GameAction.up: return NesButton.up;
+      case GameAction.down: return NesButton.down;
+      case GameAction.left: return NesButton.left;
+      case GameAction.right: return NesButton.right;
+      case GameAction.a: return NesButton.a;
+      case GameAction.b: return NesButton.b;
+      case GameAction.start: return NesButton.start;
+      case GameAction.select: return NesButton.select;
+      case GameAction.l:
+      case GameAction.r:
+        return null; // NES 无肩键
+    }
   }
 
   bool _onKeyEvent(KeyEvent e) {
+    if (const bool.fromEnvironment('TFJL_AUDIO_DEBUG')) {
+      debugPrint('[KEYDBG] NES raw ${e.runtimeType} ${e.logicalKey.keyLabel} cap=${GameKeymap.instance.capturing}');
+    }
+    if (GameKeymap.instance.capturing) {
+      GameKeymap.instance.handleCaptureEvent(e);
+      return true;
+    }
     if (_editing || _gbaOpen) return false;
     if (_ctrl.romName.isEmpty) return false;
     if (e is KeyDownEvent) {
-      final b = _keyToNes(e.logicalKey);
+      final act = GameKeymap.instance.actionFor(e.logicalKey, includeLR: false, arrowsAsDirections: true);
+      final b = act == null ? null : _actionToNes(act);
       if (b == null) return false;
       if (_heldKeys[e.physicalKey] == null) {
         _heldKeys[e.physicalKey] = b;
         _ctrl.press(b);
+      }
+      if (const bool.fromEnvironment('TFJL_AUDIO_DEBUG')) {
+        debugPrint('[KEYDBG] NES down ${e.logicalKey.keyLabel} -> ${b.name}');
       }
       return true;
     }
@@ -230,7 +247,8 @@ class _NesGamePageState extends State<NesGamePage> {
     final act = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('💾 游戏进度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
         ListTile(leading: const Icon(Icons.save, color: Color(0xFF7CFC9B)),
@@ -244,7 +262,7 @@ class _NesGamePageState extends State<NesGamePage> {
           ListTile(leading: const Icon(Icons.delete, color: Color(0xFFFF8A80)),
             title: const Text('🗑 删除这份存档', style: TextStyle(fontSize: 13)),
             onTap: () => Navigator.pop(ctx, 'delete')),
-      ])),
+      ]))),
     );
     if (act == null || !mounted) return;
     try {
@@ -457,6 +475,8 @@ class _NesGamePageState extends State<NesGamePage> {
       MapEntry(NesWidgetType.singleBtn, 'b'),
       MapEntry(NesWidgetType.singleBtn, 'x'),
       MapEntry(NesWidgetType.singleBtn, 'y'),
+      MapEntry(NesWidgetType.singleBtn, 'c'),
+      MapEntry(NesWidgetType.singleBtn, 'z'),
       MapEntry(NesWidgetType.abxy, null),
       MapEntry(NesWidgetType.startSelect, null),
     ];
@@ -487,14 +507,15 @@ class _NesGamePageState extends State<NesGamePage> {
     final hz = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('⚡ X/Y 连击频率', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
         for (final v in [5, 8, 10, 12, 15, 20, 25, 30])
           ListTile(title: Text('每秒 $v 次', style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
             trailing: _turboHz == v ? const Icon(Icons.check, color: Color(0xFF7CFC9B)) : null,
             onTap: () => Navigator.pop(ctx, v)),
-      ])),
+      ]))),
     );
     if (hz != null) {
       setState(() => _turboHz = hz);
@@ -508,15 +529,30 @@ class _NesGamePageState extends State<NesGamePage> {
     final act = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('⚙ 游戏设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        ListTile(leading: Icon(_editing ? Icons.lock : Icons.lock_open, color: const Color(0xFF7CFC9B)),
+          title: Text(_editing ? '🔒 锁定布局（开始游戏）' : '✏️ 编辑布局（拖动/缩放/加控件）', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'edit')),
+        if (_editing) ...[
+          ListTile(leading: const Icon(Icons.add_circle_outline, color: Color(0xFF7CFC9B)),
+            title: const Text('➕ 添加控件（含 C=AB / Z=XY 组合键）', style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'add')),
+          ListTile(leading: const Icon(Icons.restore),
+            title: const Text('♻️ 恢复默认布局（摇杆）', style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'restore')),
+        ],
         ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFFFFD24A)),
           title: Text('🎮 游戏库（内置 ${_roms.length} + 云端 ${_cloudRoms.length}）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'roms')),
         ListTile(leading: const Icon(Icons.videogame_asset, color: Color(0xFF7CFC9B)),
           title: const Text('🎮 切换到 GBA 游戏（mGBA 核心）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'gba')),
+        ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
+          title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'keymap')),
         ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
           title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'save')),
@@ -539,22 +575,20 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: Icon(Icons.restart_alt),
           title: Text('重开游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
-        if (_editing) ...[
-          ListTile(leading: Icon(Icons.add_circle_outline, color: Color(0xFF7CFC9B)),
-            title: Text('添加控件（A/B/X/Y 可单独加）', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'add')),
-          ListTile(leading: Icon(Icons.restore),
-            title: Text('恢复默认布局（摇杆）', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'restore')),
-        ],
-      ])),
+      ]))),
     );
     switch (act) {
+      case 'edit':
+        _setEditing(!_editing);
+        break;
       case 'roms':
         _romMenu();
         break;
       case 'gba':
         await _openGbaPage();
+        break;
+      case 'keymap':
+        await showGameKeymapSheet(context, showLR: true);
         break;
       case 'save':
         _saveMenu();
@@ -980,21 +1014,45 @@ class _SingleButton extends StatelessWidget {
 
   bool get _turbo => btn == 'x' || btn == 'y';
   NesButton get _nesBtn => (btn == 'a' || btn == 'x') ? NesButton.a : NesButton.b;
-  Color get _color => _turbo
-      ? const Color(0xFFCE93D8)
-      : (btn == 'a' ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80));
+  Color get _color {
+    if (btn == 'c') return const Color(0xFFFFD24A); // C = A+B 同时按
+    if (btn == 'z') return const Color(0xFF9FA8DA); // Z = X+Y 同时连击
+    return _turbo ? const Color(0xFFCE93D8) : (btn == 'a' ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80));
+  }
+
+  void _down() {
+    if (btn == 'c') {
+      ctrl.press(NesButton.a);
+      ctrl.press(NesButton.b);
+    } else if (btn == 'z') {
+      ctrl.startTurbo(NesButton.a, hz: turboHz);
+      ctrl.startTurbo(NesButton.b, hz: turboHz);
+    } else if (_turbo) {
+      ctrl.startTurbo(_nesBtn, hz: turboHz);
+    } else {
+      ctrl.press(_nesBtn);
+    }
+  }
+
+  void _up() {
+    if (btn == 'c') {
+      ctrl.release(NesButton.a);
+      ctrl.release(NesButton.b);
+    } else if (btn == 'z') {
+      ctrl.stopTurbo(NesButton.a);
+      ctrl.stopTurbo(NesButton.b);
+    } else if (_turbo) {
+      ctrl.stopTurbo(_nesBtn);
+    } else {
+      ctrl.release(_nesBtn);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Listener(
-        onPointerDown: locked ? (_) {
-          if (_turbo) ctrl.startTurbo(_nesBtn, hz: turboHz); else ctrl.press(_nesBtn);
-        } : null,
-        onPointerUp: locked ? (_) {
-          if (_turbo) ctrl.stopTurbo(_nesBtn); else ctrl.release(_nesBtn);
-        } : null,
-        onPointerCancel: locked ? (_) {
-          if (_turbo) ctrl.stopTurbo(_nesBtn); else ctrl.release(_nesBtn);
-        } : null,
+        onPointerDown: locked ? (_) => _down() : null,
+        onPointerUp: locked ? (_) => _up() : null,
+        onPointerCancel: locked ? (_) => _up() : null,
         child: LayoutBuilder(builder: (_, c) => Center(
           child: Container(
             width: c.maxWidth, height: c.maxHeight,

@@ -1,0 +1,105 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// GBA 触屏控件类型（自由画布布局，可拖动/缩放/增删）
+enum GbaCtlType { joystick, dpad, a, b, l, r, start, select, c_ab }
+
+extension GbaCtlInfo on GbaCtlType {
+  String get label {
+    switch (this) {
+      case GbaCtlType.joystick:
+        return '摇杆';
+      case GbaCtlType.dpad:
+        return '方向键';
+      case GbaCtlType.a:
+        return 'A';
+      case GbaCtlType.b:
+        return 'B';
+      case GbaCtlType.l:
+        return 'L';
+      case GbaCtlType.r:
+        return 'R';
+      case GbaCtlType.start:
+        return 'START';
+      case GbaCtlType.select:
+        return 'SELECT';
+      case GbaCtlType.c_ab:
+        return 'C(AB)';
+    }
+  }
+}
+
+class GbaCtlItem {
+  GbaCtlItem({required this.type, required this.x, required this.y, required this.w, required this.h});
+  GbaCtlType type;
+  double x, y, w, h;
+
+  Map<String, dynamic> toJson() => {'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h};
+
+  static GbaCtlItem? fromJson(dynamic j) {
+    if (j is! Map) return null;
+    final name = (j['type'] ?? '').toString();
+    GbaCtlType? t;
+    for (final v in GbaCtlType.values) {
+      if (v.name == name) { t = v; break; }
+    }
+    if (t == null) return null;
+    double num2(dynamic v, double def) => v is num ? v.toDouble() : def;
+    return GbaCtlItem(
+      type: t,
+      x: num2(j['x'], 0),
+      y: num2(j['y'], 0),
+      w: num2(j['w'], 100).clamp(30, 640),
+      h: num2(j['h'], 100).clamp(24, 320),
+    );
+  }
+
+  GbaCtlItem clone() => GbaCtlItem(type: type, x: x, y: y, w: w, h: h);
+}
+
+/// GBA 控件布局持久化（基准画布 640x320，横屏等比缩放）
+class GbaLayout {
+  static const double baseW = 640;
+  static const double baseH = 320;
+  static const String _key = 'tfjl_gba_layout_v1';
+
+  static List<GbaCtlItem> defaults({bool joystick = true}) => [
+        if (joystick)
+          GbaCtlItem(type: GbaCtlType.joystick, x: 24, y: 168, w: 136, h: 136)
+        else
+          GbaCtlItem(type: GbaCtlType.dpad, x: 24, y: 168, w: 136, h: 136),
+        GbaCtlItem(type: GbaCtlType.a, x: 538, y: 206, w: 72, h: 72),
+        GbaCtlItem(type: GbaCtlType.b, x: 452, y: 228, w: 72, h: 72),
+        GbaCtlItem(type: GbaCtlType.l, x: 26, y: 96, w: 76, h: 42),
+        GbaCtlItem(type: GbaCtlType.r, x: 538, y: 96, w: 76, h: 42),
+        GbaCtlItem(type: GbaCtlType.select, x: 242, y: 280, w: 88, h: 32),
+        GbaCtlItem(type: GbaCtlType.start, x: 358, y: 280, w: 88, h: 32),
+      ];
+
+  static Future<List<GbaCtlItem>> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final txt = p.getString(_key);
+      if (txt != null && txt.isNotEmpty) {
+        final arr = jsonDecode(txt);
+        if (arr is List) {
+          final items = <GbaCtlItem>[];
+          for (final e in arr) {
+            final it = GbaCtlItem.fromJson(e);
+            if (it != null) items.add(it);
+          }
+          if (items.isNotEmpty) return items;
+        }
+      }
+    } catch (_) {}
+    return defaults();
+  }
+
+  static Future<void> save(List<GbaCtlItem> items) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_key, jsonEncode(items.map((e) => e.toJson()).toList()));
+    } catch (_) {}
+  }
+}

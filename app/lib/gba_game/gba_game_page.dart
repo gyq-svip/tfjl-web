@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -12,11 +13,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
+import '../game_keymap.dart';
 import '../nes_game/game_rom_cloud.dart';
 import '../ui_alpha.dart';
 import 'gba_controller.dart';
+import 'gba_layout.dart';
 
-/// 🎮 GBA 游戏页面（mGBA 原生核心，横屏体验）
+/// 🎮 GBA 游戏页面（mGBA 原生核心，横屏体验，支持自由布局控件：摇杆/方向键可切换、按键可拖动缩放/增删）
 class GbaGamePage extends StatefulWidget {
   const GbaGamePage({super.key});
 
@@ -40,7 +43,17 @@ class _GbaGamePageState extends State<GbaGamePage> {
   String _cloudStatus = '';
   bool _bgSoundBefore = true;
   Timer? _sramTimer;
-  final Map<PhysicalKeyboardKey, int> _heldKeys = {}; // 硬件键盘映射（WASD 方向 + J/K 等）
+  final Map<PhysicalKeyboardKey, int> _heldKeys = {}; // 硬件键盘映射（统一键位设置）
+
+  // 触屏控件自由布局
+  List<GbaCtlItem> _items = GbaLayout.defaults();
+  bool _editing = false;
+  bool _landscape = true; // 横竖屏自由切换（GBA 默认横屏，可切竖屏）
+  static const _orientKey = 'tfjl_gba_orient_v1';
+  Offset? _dragStart;
+  double? _dragX, _dragY, _dragW, _dragH;
+  bool _dragResize = false;
+  GbaCtlItem? _dragItem;
 
   final ValueNotifier<ui.Image?> _frameNotifier = ValueNotifier<ui.Image?>(null);
   // 每帧只刷新游戏画面这一小块，不再整页 setState
@@ -52,33 +65,52 @@ class _GbaGamePageState extends State<GbaGamePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
+    GameKeymap.instance.ensureLoaded();
     _init();
   }
 
-  /// 硬件键盘 → GBA 按键（模拟器/PC 键盘可玩）
-  /// WASD 方向，J=A，K=B，Enter/Space=START，右Shift/Backspace=SELECT，Q/U=L，E/I=R
-  int? _keyToGba(LogicalKeyboardKey k) {
-    if (k == LogicalKeyboardKey.keyW) return GbaBtn.up;
-    if (k == LogicalKeyboardKey.keyS) return GbaBtn.down;
-    if (k == LogicalKeyboardKey.keyA) return GbaBtn.left;
-    if (k == LogicalKeyboardKey.keyD) return GbaBtn.right;
-    if (k == LogicalKeyboardKey.keyJ) return GbaBtn.a;
-    if (k == LogicalKeyboardKey.keyK) return GbaBtn.b;
-    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) return GbaBtn.start;
-    if (k == LogicalKeyboardKey.shiftRight || k == LogicalKeyboardKey.backspace) return GbaBtn.select;
-    if (k == LogicalKeyboardKey.keyQ || k == LogicalKeyboardKey.keyU) return GbaBtn.l;
-    if (k == LogicalKeyboardKey.keyE || k == LogicalKeyboardKey.keyI) return GbaBtn.r;
-    return null;
+  int _actionToGba(GameAction a) {
+    switch (a) {
+      case GameAction.up:
+        return GbaBtn.up;
+      case GameAction.down:
+        return GbaBtn.down;
+      case GameAction.left:
+        return GbaBtn.left;
+      case GameAction.right:
+        return GbaBtn.right;
+      case GameAction.a:
+        return GbaBtn.a;
+      case GameAction.b:
+        return GbaBtn.b;
+      case GameAction.start:
+        return GbaBtn.start;
+      case GameAction.select:
+        return GbaBtn.select;
+      case GameAction.l:
+        return GbaBtn.l;
+      case GameAction.r:
+        return GbaBtn.r;
+    }
   }
 
   bool _onKeyEvent(KeyEvent e) {
+    if (GameKeymap.instance.capturing) {
+      GameKeymap.instance.handleCaptureEvent(e);
+      return true;
+    }
+    if (_editing) return false;
     if (!_coreReady || _ctrl.romName.isEmpty) return false;
     if (e is KeyDownEvent) {
-      final bit = _keyToGba(e.logicalKey);
-      if (bit == null) return false;
+      final act = GameKeymap.instance.actionFor(e.logicalKey, includeLR: true, arrowsAsDirections: true);
+      if (act == null) return false;
+      final bit = _actionToGba(act);
       if (_heldKeys[e.physicalKey] == null) {
         _heldKeys[e.physicalKey] = bit;
         _ctrl.pressButton(bit);
+      }
+      if (const bool.fromEnvironment('TFJL_AUDIO_DEBUG')) {
+        debugPrint('[KEYDBG] GBA down ${e.logicalKey.keyLabel} -> ${act.name}');
       }
       return true;
     }
@@ -100,9 +132,26 @@ class _GbaGamePageState extends State<GbaGamePage> {
     }
   }
 
+  Future<void> _applyOrientation() async {
+    await SystemChrome.setPreferredOrientations(_landscape
+        ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+        : const [DeviceOrientation.portraitUp]);
+  }
+
+  Future<void> _toggleOrientation() async {
+    setState(() => _landscape = !_landscape);
+    await _applyOrientation();
+    try { await (await SharedPreferences.getInstance()).setString(_orientKey, _landscape ? 'landscape' : 'portrait'); } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
   Future<void> _init() async {
-    // 强制横屏（GBA 原生横屏）
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    // 默认横屏（GBA 原生比例），也支持切竖屏，记住上次选择
+    try {
+      final o = (await SharedPreferences.getInstance()).getString(_orientKey);
+      _landscape = o != 'portrait';
+    } catch (_) {}
+    await _applyOrientation();
     _bgSoundBefore = BgSetting.soundOn;
     if (_bgSoundBefore) {
       await BgSetting.setSound(false);
@@ -111,6 +160,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     final docs = await getApplicationDocumentsDirectory();
     _saveDir = '${docs.path}/games/gba/saves';
     try { await Directory(_saveDir).create(recursive: true); } catch (_) {}
+    try { _items = await GbaLayout.load(); } catch (_) {}
     _coreReady = _ctrl.init('${docs.path}/games/gba');
     _coreChecked = true;
     bool sound = true;
@@ -118,6 +168,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     await _ctrl.initAudio(enable: sound);
     _ctrl.addFrameListener(_frameCb);
     if (!mounted) return;
+    setState(() {});
     if (!_coreReady) {
       setState(() => _status = 'GBA 核心不可用（仅支持 Android arm64，iOS 下期接入）');
       return;
@@ -241,7 +292,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
     final act = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('💾 游戏进度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
         ListTile(leading: const Icon(Icons.save, color: Color(0xFF7CFC9B)),
@@ -254,7 +306,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
           ListTile(leading: const Icon(Icons.delete, color: Color(0xFFFF8A80)),
             title: const Text('🗑 删除这份存档', style: TextStyle(fontSize: 13)),
             onTap: () => Navigator.pop(ctx, 'delete')),
-      ])),
+      ]))),
     );
     if (act == null || !mounted) return;
     if (act == 'save') {
@@ -283,6 +335,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
           child: Row(children: [
@@ -323,6 +376,156 @@ class _GbaGamePageState extends State<GbaGamePage> {
     }
   }
 
+  // ==================== 设置 / 自定义控件 ====================
+  GbaCtlItem _defaultItemFor(GbaCtlType t) {
+    switch (t) {
+      case GbaCtlType.joystick:
+      case GbaCtlType.dpad:
+        return GbaCtlItem(type: t, x: 24, y: 168, w: 136, h: 136);
+      case GbaCtlType.a:
+        return GbaCtlItem(type: t, x: 530, y: 200, w: 72, h: 72);
+      case GbaCtlType.b:
+        return GbaCtlItem(type: t, x: 444, y: 224, w: 72, h: 72);
+      case GbaCtlType.l:
+        return GbaCtlItem(type: t, x: 26, y: 96, w: 76, h: 42);
+      case GbaCtlType.r:
+        return GbaCtlItem(type: t, x: 530, y: 96, w: 76, h: 42);
+      case GbaCtlType.select:
+        return GbaCtlItem(type: t, x: 242, y: 280, w: 88, h: 32);
+      case GbaCtlType.start:
+        return GbaCtlItem(type: t, x: 358, y: 280, w: 88, h: 32);
+      case GbaCtlType.c_ab:
+        return GbaCtlItem(type: t, x: 486, y: 276, w: 70, h: 44);
+    }
+  }
+
+  Future<void> _moreMenu() async {
+    final hasJoystick = _items.any((i) => i.type == GbaCtlType.joystick);
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(12),
+          child: Text('⚙ GBA 设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        ListTile(leading: Icon(_editing ? Icons.lock : Icons.lock_open, color: const Color(0xFF7CFC9B)),
+          title: Text(_editing ? '🔒 锁定布局（开始游戏）' : '✏️ 编辑布局（拖动/缩放/删除控件）', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'edit')),
+        ListTile(leading: const Icon(Icons.screen_rotation, color: Color(0xFF4ECDC4)),
+          title: Text(_landscape ? '📱 切换竖屏（单手/竖屏也能玩）' : '🔄 切换横屏（GBA 原生比例）', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'orient')),
+        ListTile(leading: const Icon(Icons.gamepad, color: Color(0xFFFFD24A)),
+          title: Text('🕹 移动控制：切换为${hasJoystick ? "方向键" : "摇杆"}', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'switchMove')),
+        ListTile(leading: const Icon(Icons.add_circle_outline, color: Color(0xFF4ECDC4)),
+          title: const Text('➕ 添加控件（摇杆/方向键/A/B/L/R/START/SELECT）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'add')),
+        ListTile(leading: const Icon(Icons.restore, color: Color(0xFFFFD24A)),
+          title: const Text('♻️ 恢复默认布局', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'restore')),
+        ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
+          title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'keymap')),
+      ]))),
+    );
+    if (act == null || !mounted) return;
+    switch (act) {
+      case 'edit':
+        _releaseHeldKeys();
+        setState(() => _editing = !_editing);
+        break;
+      case 'orient':
+        await _toggleOrientation();
+        break;
+      case 'switchMove':
+        _switchMoveType();
+        break;
+      case 'add':
+        await _addCtlMenu();
+        break;
+      case 'restore':
+        setState(() { _items = GbaLayout.defaults(); _editing = false; });
+        _persistLayout();
+        break;
+      case 'keymap':
+        await showGameKeymapSheet(context, showLR: true);
+        break;
+    }
+  }
+
+  void _switchMoveType() {
+    setState(() {
+      final hasJoystick = _items.any((i) => i.type == GbaCtlType.joystick);
+      final idx = _items.indexWhere((i) => i.type == GbaCtlType.joystick || i.type == GbaCtlType.dpad);
+      if (idx >= 0) {
+        final old = _items[idx];
+        _items[idx] = GbaCtlItem(
+          type: hasJoystick ? GbaCtlType.dpad : GbaCtlType.joystick,
+          x: old.x, y: old.y, w: old.w, h: old.h,
+        );
+      } else {
+        _items.add(_defaultItemFor(hasJoystick ? GbaCtlType.dpad : GbaCtlType.joystick));
+      }
+    });
+    _persistLayout();
+  }
+
+  Future<void> _addCtlMenu() async {
+    final pick = await showModalBottomSheet<GbaCtlType>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(12),
+          child: Text('➕ 添加控件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        for (final t in GbaCtlType.values)
+          ListTile(dense: true,
+            leading: const Icon(Icons.add, size: 18, color: Color(0xFF4ECDC4)),
+            title: Text(t.label + (_items.any((i) => i.type == t) ? '（已存在，仍可再加）' : ''), style: const TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, t)),
+      ]))),
+    );
+    if (pick == null || !mounted) return;
+    final it = _defaultItemFor(pick);
+    final item = GbaCtlItem(
+      type: pick,
+      x: (it.x + 16).clamp(0.0, GbaLayout.baseW - it.w),
+      y: (it.y - 8).clamp(0.0, GbaLayout.baseH - it.h),
+      w: it.w, h: it.h,
+    );
+    setState(() {
+      _items.add(item);
+      _editing = true;
+    });
+    _persistLayout();
+  }
+
+  void _persistLayout() {
+    unawaited(GbaLayout.save(_items));
+  }
+
+  void _startDrag(PointerDownEvent e, GbaCtlItem item, double scale, bool resize) {
+    _dragStart = e.position;
+    _dragItem = item;
+    _dragResize = resize;
+    _dragX = item.x; _dragY = item.y; _dragW = item.w; _dragH = item.h;
+  }
+
+  void _moveDrag(PointerMoveEvent e, GbaCtlItem item, double scale, bool resize) {
+    if (_dragStart == null || _dragItem != item || _dragResize != resize) return;
+    final dx = (e.position.dx - _dragStart!.dx) / scale;
+    final dy = (e.position.dy - _dragStart!.dy) / scale;
+    setState(() {
+      if (resize) {
+        item.w = (_dragW! + dx).clamp(36.0, GbaLayout.baseW - item.x);
+        item.h = (_dragH! + dy).clamp(26.0, GbaLayout.baseH - item.y);
+      } else {
+        item.x = (_dragX! + dx).clamp(0.0, GbaLayout.baseW - item.w);
+        item.y = (_dragY! + dy).clamp(0.0, GbaLayout.baseH - item.h);
+      }
+    });
+  }
+
   Future<void> _toggleSound() async {
     _ctrl.soundOn = !_ctrl.soundOn;
     try { await (await SharedPreferences.getInstance()).setBool(_soundKey, _ctrl.soundOn); } catch (_) {}
@@ -360,18 +563,145 @@ class _GbaGamePageState extends State<GbaGamePage> {
           IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)), onPressed: _coreReady ? _romMenu : null),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20), onPressed: _toggleSound),
           IconButton(tooltip: '重开游戏', icon: const Icon(Icons.restart_alt, size: 20), onPressed: () => _ctrl.reset()),
+          IconButton(tooltip: '更多设置（布局/摇杆/键盘）', icon: Icon(_editing ? Icons.lock : Icons.more_vert, size: 20,
+            color: _editing ? const Color(0xFFFFD24A) : null), onPressed: _moreMenu),
         ],
       ),
       body: SafeArea(
-        child: Column(children: [
-          Expanded(child: Center(child: ValueListenableBuilder<ui.Image?>(
-            valueListenable: _frameNotifier,
-            builder: (_, img, __) => _screen(img),
-          ))),
-          if (_coreReady) _controls(),
-        ]),
+        child: LayoutBuilder(builder: (context, con) {
+          final portrait = con.maxHeight > con.maxWidth;
+          final double scale;
+          final double canvasW;
+          final double canvasH;
+          final double offX;
+          final double offY;
+          final double screenTop;
+          final double screenH;
+          if (portrait) {
+            // 竖屏：画面在上方，操作区贴底（双手更好按）
+            scale = con.maxWidth / GbaLayout.baseW;
+            canvasW = con.maxWidth;
+            canvasH = GbaLayout.baseH * scale;
+            offX = 0;
+            offY = con.maxHeight - canvasH;
+            screenTop = 0;
+            screenH = (con.maxHeight - canvasH).clamp(0.0, con.maxHeight);
+          } else {
+            scale = math.min(con.maxWidth / GbaLayout.baseW, con.maxHeight / GbaLayout.baseH);
+            canvasW = GbaLayout.baseW * scale;
+            canvasH = GbaLayout.baseH * scale;
+            offX = (con.maxWidth - canvasW) / 2;
+            offY = (con.maxHeight - canvasH) / 2;
+            screenTop = 0;
+            screenH = con.maxHeight;
+          }
+          return Stack(children: [
+            Positioned(
+              left: 0, right: 0, top: screenTop, height: screenH,
+              child: Center(
+                child: ValueListenableBuilder<ui.Image?>(
+                  valueListenable: _frameNotifier,
+                  builder: (_, img, __) => _screen(img),
+                ),
+              ),
+            ),
+            if (_coreReady)
+              Positioned(
+                left: offX, top: offY, width: canvasW, height: canvasH,
+                child: Stack(children: [
+                  for (final item in _items)
+                    Positioned(
+                      left: item.x * scale, top: item.y * scale,
+                      width: item.w * scale, height: item.h * scale,
+                      child: _itemFrame(item, scale),
+                    ),
+                ]),
+              ),
+            if (_editing)
+              Positioned(
+                left: 10, top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: const Color(0xDD1A1A34), borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xAA7CFC9B))),
+                  child: const Text('布局编辑中：拖动移动 · 右下角缩放 · 右上角 ✕ 删除 · 点右上角 ⋮ 可加控件/切摇杆',
+                    style: TextStyle(fontSize: 10.5, color: Color(0xFF7CFC9B))),
+                ),
+              ),
+          ]);
+        }),
       ),
     );
+  }
+
+  Widget _itemFrame(GbaCtlItem item, double scale) {
+    final child = _buildCtl(item, scale);
+    if (!_editing) return child;
+    return Stack(children: [
+      Positioned.fill(child: child),
+      Positioned.fill(
+        child: Listener(
+          onPointerDown: (e) => _startDrag(e, item, scale, false),
+          onPointerMove: (e) => _moveDrag(e, item, scale, false),
+          onPointerUp: (_) => _persistLayout(),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF7CFC9B), width: 1.4),
+              color: const Color(0x227CFC9B),
+            ),
+            alignment: Alignment.center,
+            child: Text(item.type.label,
+                style: const TextStyle(fontSize: 9, color: Color(0xFF07231F), backgroundColor: Color(0xCC7CFC9B))),
+          ),
+        ),
+      ),
+      Positioned(
+        right: 0, top: 0,
+        child: GestureDetector(
+          onTap: () {
+            setState(() => _items.remove(item));
+            _persistLayout();
+          },
+          child: Container(width: 22, height: 22,
+            decoration: const BoxDecoration(color: Color(0xFFFF6B6B), shape: BoxShape.circle),
+            child: const Icon(Icons.close, size: 14, color: Colors.white)),
+        ),
+      ),
+      Positioned(
+        right: 0, bottom: 0,
+        child: Listener(
+          onPointerDown: (e) => _startDrag(e, item, scale, true),
+          onPointerMove: (e) => _moveDrag(e, item, scale, true),
+          onPointerUp: (_) => _persistLayout(),
+          child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
+            child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildCtl(GbaCtlItem item, double scale) {
+    switch (item.type) {
+      case GbaCtlType.joystick:
+        return _GbaJoystick(ctrl: _ctrl, enabled: !_editing);
+      case GbaCtlType.dpad:
+        return _GbaDpad(ctrl: _ctrl, enabled: !_editing);
+      case GbaCtlType.a:
+        return _GbaButton(label: 'A', bit: GbaBtn.a, color: const Color(0xFF7CFC9B), ctrl: _ctrl, enabled: !_editing, small: false);
+      case GbaCtlType.b:
+        return _GbaButton(label: 'B', bit: GbaBtn.b, color: const Color(0xFFFF8A80), ctrl: _ctrl, enabled: !_editing, small: false);
+      case GbaCtlType.l:
+        return _GbaButton(label: 'L', bit: GbaBtn.l, color: const Color(0xFF64B5F6), ctrl: _ctrl, enabled: !_editing, small: true);
+      case GbaCtlType.r:
+        return _GbaButton(label: 'R', bit: GbaBtn.r, color: const Color(0xFF64B5F6), ctrl: _ctrl, enabled: !_editing, small: true);
+      case GbaCtlType.start:
+        return _GbaButton(label: 'START', bit: GbaBtn.start, color: const Color(0xFFB0BEC5), ctrl: _ctrl, enabled: !_editing, small: true);
+      case GbaCtlType.select:
+        return _GbaButton(label: 'SELECT', bit: GbaBtn.select, color: const Color(0xFFB0BEC5), ctrl: _ctrl, enabled: !_editing, small: true);
+      case GbaCtlType.c_ab:
+        return _GbaButton(label: 'C', bit: GbaBtn.a, secondBit: GbaBtn.b, color: const Color(0xFFFFD24A), ctrl: _ctrl, enabled: !_editing, small: true);
+    }
   }
 
   Widget _screen(ui.Image? frame) {
@@ -389,109 +719,305 @@ class _GbaGamePageState extends State<GbaGamePage> {
         const SizedBox(height: 10),
         Text(loadFailed
             ? _status
-            : (_ctrl.romName.isEmpty ? '点右上角 🎮 游戏库选择/下载 GBA 游戏\n（本地 .gba 或云端）\n键盘：WASD 方向 · J=A · K=B · Enter=START' : _status),
+            : (_ctrl.romName.isEmpty ? '点右上角 🎮 游戏库选择/下载 GBA 游戏\n（本地 .gba 或云端）\n键盘可自定义：左上角 ⋮ → 键盘按键设置' : _status),
           textAlign: TextAlign.center,
           style: TextStyle(color: loadFailed ? const Color(0xFFFF8A80) : const Color(0xFF9AA4B8), fontSize: 12, height: 1.6)),
       ]);
     }
     return Padding(
       padding: const EdgeInsets.all(6),
-      child: AspectRatio(aspectRatio: 3 / 2, child: RawImage(image: frame, fit: BoxFit.contain)),
-    );
-  }
-
-  Widget _controls() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      color: const Color(0xCC0E1424),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        _Dpad(ctrl: _ctrl),
-        const SizedBox(width: 18),
-        Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            _btn('L', GbaBtn.l, 58),
-            const SizedBox(width: 10),
-            _btn('R', GbaBtn.r, 58),
-          ]),
-          const SizedBox(height: 10),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            _btn('SELECT', GbaBtn.select, 64, small: true),
-            const SizedBox(width: 8),
-            _btn('START', GbaBtn.start, 64, small: true),
-          ]),
-        ]),
-        const Spacer(),
-        _btn('B', GbaBtn.b, 58, color: const Color(0xFFFF8A80)),
-        const SizedBox(width: 14),
-        _btn('A', GbaBtn.a, 58, color: const Color(0xFF7CFC9B)),
-      ]),
-    );
-  }
-
-  Widget _btn(String label, int bit, double size, {Color color = const Color(0xFF445577), bool small = false}) {
-    return Listener(
-      onPointerDown: (_) => _ctrl.pressButton(bit),
-      onPointerUp: (_) => _ctrl.releaseButton(bit),
-      onPointerCancel: (_) => _ctrl.releaseButton(bit),
-      child: Container(
-        width: small ? size * 1.15 : size,
-        height: small ? 34 : size,
-        decoration: BoxDecoration(color: color, shape: small ? BoxShape.rectangle : BoxShape.circle, borderRadius: small ? BorderRadius.circular(10) : null,
-          border: Border.all(color: Colors.white.withOpacity(0.35), width: 1.2)),
-        alignment: Alignment.center,
-        child: Text(label, style: TextStyle(fontSize: small ? 10 : 16, fontWeight: FontWeight.bold, color: const Color(0xFF0A0A18))),
+      child: FractionallySizedBox(
+        widthFactor: 0.82,
+        child: AspectRatio(aspectRatio: 3 / 2, child: RawImage(image: frame, fit: BoxFit.contain)),
       ),
     );
   }
 }
 
-class _Dpad extends StatefulWidget {
-  const _Dpad({required this.ctrl});
+/// 矩形胶囊按键（A/B/L/R/START/SELECT 通用，自由画布内自适应尺寸）
+class _GbaButton extends StatefulWidget {
+  const _GbaButton({
+    required this.label,
+    required this.bit,
+    required this.color,
+    required this.ctrl,
+    required this.enabled,
+    required this.small,
+    this.secondBit,
+  });
+  final String label;
+  final int bit;
+  final int? secondBit;
+  final Color color;
   final GbaController ctrl;
+  final bool enabled;
+  final bool small;
+
   @override
-  State<_Dpad> createState() => _DpadState();
+  State<_GbaButton> createState() => _GbaButtonState();
 }
 
-class _DpadState extends State<_Dpad> {
-  int? _cur;
-  static const double _size = 132;
+class _GbaButtonState extends State<_GbaButton> {
+  bool _down = false;
 
-  void _dir(Offset p) {
-    const half = _size / 2;
-    final dx = p.dx - half, dy = p.dy - half;
-    int bit;
-    if (dx.abs() > dy.abs()) {
-      bit = dx > 0 ? GbaBtn.right : GbaBtn.left;
-    } else {
-      bit = dy > 0 ? GbaBtn.down : GbaBtn.up;
-    }
-    if (bit == _cur) return;
-    if (_cur != null) widget.ctrl.releaseButton(_cur!);
-    _cur = bit;
-    widget.ctrl.pressButton(bit);
+  void _press() {
+    if (!widget.enabled || _down) return;
+    setState(() => _down = true);
+    widget.ctrl.pressButton(widget.bit);
+    if (widget.secondBit != null) widget.ctrl.pressButton(widget.secondBit!);
   }
 
   void _release() {
-    if (_cur != null) widget.ctrl.releaseButton(_cur!);
-    _cur = null;
+    if (!_down) return;
+    setState(() => _down = false);
+    widget.ctrl.releaseButton(widget.bit);
+    if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
   }
 
   @override
-  void dispose() { _release(); super.dispose(); }
+  void dispose() {
+    if (_down && widget.enabled) {
+      widget.ctrl.releaseButton(widget.bit);
+      if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+    }
+    super.dispose();
+  }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (e) => _dir(e.localPosition),
-    onPointerMove: (e) { if (e.buttons != 0) _dir(e.localPosition); },
-    onPointerUp: (_) => _release(),
-    onPointerCancel: (_) => _release(),
-    child: SizedBox(width: _size, height: _size, child: Stack(children: [
-      Center(child: Container(width: _size / 3, height: _size, color: const Color(0xCC2A2A44))),
-      Center(child: Container(width: _size, height: _size / 3, color: const Color(0xCC2A2A44))),
-      const Positioned(top: 4, left: 0, right: 0, child: Center(child: Text('▲', style: TextStyle(color: Color(0xFFB0B8D0), fontSize: 12)))),
-      const Positioned(bottom: 4, left: 0, right: 0, child: Center(child: Text('▼', style: TextStyle(color: Color(0xFFB0B8D0), fontSize: 12)))),
-      const Positioned(left: 4, top: 0, bottom: 0, child: Center(child: Text('◀', style: TextStyle(color: Color(0xFFB0B8D0), fontSize: 12)))),
-      const Positioned(right: 4, top: 0, bottom: 0, child: Center(child: Text('▶', style: TextStyle(color: Color(0xFFB0B8D0), fontSize: 12)))),
-    ])),
-  );
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => _press(),
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _down ? widget.color : widget.color.withOpacity(0.88),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.5),
+          boxShadow: _down ? const [] : [BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 4, offset: const Offset(0, 2))],
+        ),
+        alignment: Alignment.center,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(widget.label,
+                style: TextStyle(fontSize: widget.small ? 12 : 18, fontWeight: FontWeight.bold, color: const Color(0xFF0A0A18))),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 方向键（支持斜方向，同时按两个方向）
+class _GbaDpad extends StatefulWidget {
+  const _GbaDpad({required this.ctrl, required this.enabled});
+  final GbaController ctrl;
+  final bool enabled;
+
+  @override
+  State<_GbaDpad> createState() => _GbaDpadState();
+}
+
+class _GbaDpadState extends State<_GbaDpad> {
+  int _mask = 0;
+
+  static const _dirs = [GbaBtn.up, GbaBtn.down, GbaBtn.left, GbaBtn.right];
+
+  void _apply(Offset local, Size size) {
+    if (!widget.enabled || size.width <= 0 || size.height <= 0) return;
+    final cx = size.width / 2, cy = size.height / 2;
+    final nx = (local.dx - cx) / cx;
+    final ny = (local.dy - cy) / cy;
+    int m = 0;
+    const t = 0.30;
+    if (nx > t) m |= 1 << GbaBtn.right;
+    if (nx < -t) m |= 1 << GbaBtn.left;
+    if (ny > t) m |= 1 << GbaBtn.down;
+    if (ny < -t) m |= 1 << GbaBtn.up;
+    if (m == _mask) return;
+    final diff = m ^ _mask;
+    for (final b in _dirs) {
+      if (diff & (1 << b) != 0) {
+        if (m & (1 << b) != 0) {
+          widget.ctrl.pressButton(b);
+        } else {
+          widget.ctrl.releaseButton(b);
+        }
+      }
+    }
+    setState(() => _mask = m);
+  }
+
+  void _release() {
+    if (_mask == 0) return;
+    for (final b in _dirs) {
+      if (_mask & (1 << b) != 0) widget.ctrl.releaseButton(b);
+    }
+    if (mounted) setState(() => _mask = 0);
+    _mask = 0;
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  Widget _arrow(IconData icon, Alignment align, int bit) {
+    final on = _mask & (1 << bit) != 0;
+    return Align(
+      alignment: align,
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Icon(icon, size: 20, color: on ? const Color(0xFF7CFC9B) : const Color(0xCCB0B8D0)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, con) {
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => _apply(e.localPosition, con.biggest),
+        onPointerMove: (e) {
+          if (e.buttons != 0) _apply(e.localPosition, con.biggest);
+        },
+        onPointerUp: (_) => _release(),
+        onPointerCancel: (_) => _release(),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xCC242440),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withOpacity(0.35), width: 1.4),
+          ),
+          child: Stack(children: [
+            Center(child: Container(width: con.maxWidth * 0.32, height: con.maxHeight * 0.86, color: const Color(0x552F2F52))),
+            Center(child: Container(width: con.maxWidth * 0.86, height: con.maxHeight * 0.32, color: const Color(0x552F2F52))),
+            _arrow(Icons.keyboard_arrow_up, Alignment.topCenter, GbaBtn.up),
+            _arrow(Icons.keyboard_arrow_down, Alignment.bottomCenter, GbaBtn.down),
+            _arrow(Icons.keyboard_arrow_left, Alignment.centerLeft, GbaBtn.left),
+            _arrow(Icons.keyboard_arrow_right, Alignment.centerRight, GbaBtn.right),
+          ]),
+        ),
+      );
+    });
+  }
+}
+
+/// 摇杆（八方向，支持斜方向）
+class _GbaJoystick extends StatefulWidget {
+  const _GbaJoystick({required this.ctrl, required this.enabled});
+  final GbaController ctrl;
+  final bool enabled;
+
+  @override
+  State<_GbaJoystick> createState() => _GbaJoystickState();
+}
+
+class _GbaJoystickState extends State<_GbaJoystick> {
+  int _mask = 0;
+  Offset _knob = Offset.zero;
+  static const _dirs = [GbaBtn.up, GbaBtn.down, GbaBtn.left, GbaBtn.right];
+
+  void _apply(Offset local, Size size) {
+    if (!widget.enabled || size.width <= 0 || size.height <= 0) return;
+    final cx = size.width / 2, cy = size.height / 2;
+    final radius = math.min(size.width, size.height) / 2;
+    var dx = (local.dx - cx) / radius;
+    var dy = (local.dy - cy) / radius;
+    final len = math.sqrt(dx * dx + dy * dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    int m = 0;
+    const t = 0.32;
+    if (dx > t) m |= 1 << GbaBtn.right;
+    if (dx < -t) m |= 1 << GbaBtn.left;
+    if (dy > t) m |= 1 << GbaBtn.down;
+    if (dy < -t) m |= 1 << GbaBtn.up;
+    if (m != _mask) {
+      final diff = m ^ _mask;
+      for (final b in _dirs) {
+        if (diff & (1 << b) != 0) {
+          if (m & (1 << b) != 0) {
+            widget.ctrl.pressButton(b);
+          } else {
+            widget.ctrl.releaseButton(b);
+          }
+        }
+      }
+      _mask = m;
+    }
+    setState(() => _knob = Offset(dx, dy));
+  }
+
+  void _release() {
+    if (_mask != 0) {
+      for (final b in _dirs) {
+        if (_mask & (1 << b) != 0) widget.ctrl.releaseButton(b);
+      }
+      _mask = 0;
+    }
+    if (mounted) setState(() => _knob = Offset.zero);
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, con) {
+      final mn = math.min(con.maxWidth, con.maxHeight);
+      final knob = mn * 0.42;
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) => _apply(e.localPosition, con.biggest),
+        onPointerMove: (e) {
+          if (e.buttons != 0) _apply(e.localPosition, con.biggest);
+        },
+        onPointerUp: (_) => _release(),
+        onPointerCancel: (_) => _release(),
+        child: Center(
+          child: SizedBox(
+            width: mn, height: mn,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                width: mn, height: mn,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0x99242440),
+                  border: Border.all(color: Colors.white.withOpacity(0.4), width: 1.6),
+                ),
+              ),
+              // 四向小箭头提示
+              const Align(alignment: Alignment(0, -0.78), child: Icon(Icons.keyboard_arrow_up, size: 14, color: Color(0x99B0B8D0))),
+              const Align(alignment: Alignment(0, 0.78), child: Icon(Icons.keyboard_arrow_down, size: 14, color: Color(0x99B0B8D0))),
+              const Align(alignment: Alignment(-0.78, 0), child: Icon(Icons.keyboard_arrow_left, size: 14, color: Color(0x99B0B8D0))),
+              const Align(alignment: Alignment(0.78, 0), child: Icon(Icons.keyboard_arrow_right, size: 14, color: Color(0x99B0B8D0))),
+              Transform.translate(
+                offset: Offset(_knob.dx * mn * 0.27, _knob.dy * mn * 0.27),
+                child: Container(
+                  width: knob, height: knob,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xCC7CFC9B),
+                    border: Border.all(color: Colors.white.withOpacity(0.75), width: 1.6),
+                    boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 4)],
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    });
+  }
 }
