@@ -1,9 +1,9 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.2.1.apk",
   "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.2.1.ipa",
-  "body": "新增：内置NES模拟器(7款)+云端游戏库(Gitee上传/删除/改名+本地缓存)、活动脚本保存弹窗置顶修复",
-  "updated": "2026-12-25 10:07",
+  "body": "新增：模拟游戏进度保存/读取、横屏切换；修复：部分内置游戏无法打开",
+  "updated": "2026-12-25 11:53",
   "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.2.1.apk",
   "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.2.1.ipa"
 }

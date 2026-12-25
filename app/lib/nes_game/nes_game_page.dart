@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
 import '../ui_alpha.dart';
@@ -24,6 +27,7 @@ class _NesGamePageState extends State<NesGamePage> {
   final _ctrl = NesController();
   List<NesWidgetItem> _items = NesLayout.defaults();
   bool _editing = false; // false = 锁定（正常游玩），true = 编辑布局
+  bool _landscape = false; // 手动切横屏（GBA 原生横屏，NES 也可横屏玩）
   int _turboHz = 10;
   double _alpha = 1.0; // 底层动画背景可见度（BgSetting.opacity）
   bool _bgSoundBefore = true; // 进入游戏前的背景声音设置，退出时恢复
@@ -136,6 +140,82 @@ class _NesGamePageState extends State<NesGamePage> {
     }
   }
 
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+  }
+
+  /// 每款游戏独立存档文件（按当前 ROM 标识做 md5，内置/云端/本地互不覆盖）
+  String get _romKey {
+    if (_currentAsset.isNotEmpty) return _currentAsset;
+    if (_currentCloudFile != null && _currentCloudFile!.isNotEmpty) return 'cloud:$_currentCloudFile';
+    return _ctrl.romName;
+  }
+
+  Future<File> _saveFile() async {
+    final dir = await GameRomCloud.cacheDir();
+    final saves = Directory('${dir.path}/saves');
+    if (!await saves.exists()) await saves.create(recursive: true);
+    return File('${saves.path}/${md5.convert(utf8.encode(_romKey))}.state');
+  }
+
+  Future<void> _doSaveState(File f) async {
+    final bytes = await _ctrl.saveState();
+    if (bytes == null) { _toast('❌ 保存失败：游戏未运行'); return; }
+    await f.writeAsBytes(bytes);
+    _toast('✅ 进度已保存（${(bytes.length / 1024).toStringAsFixed(1)} KB）');
+  }
+
+  Future<void> _doLoadState(File f) async {
+    if (!await f.exists()) { _toast('暂无存档，先点「保存进度」'); return; }
+    final ok = _ctrl.loadState(await f.readAsBytes());
+    _toast(ok ? '✅ 已恢复上次保存的进度' : '❌ 存档读取失败（可能版本不兼容）');
+  }
+
+  void _saveMenu() async {
+    final f = await _saveFile();
+    final hasSave = await f.exists();
+    final kb = hasSave ? ((await f.length()) / 1024).toStringAsFixed(1) : '0';
+    if (!mounted) return;
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(12),
+          child: Text('💾 游戏进度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
+        ListTile(leading: const Icon(Icons.save, color: Color(0xFF7CFC9B)),
+          title: const Text('💾 保存当前进度', style: TextStyle(fontSize: 13)),
+          subtitle: const Text('保存完整游戏状态，下次可继续', style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          onTap: () => Navigator.pop(ctx, 'save')),
+        ListTile(leading: const Icon(Icons.restore, color: Color(0xFF4ECDC4)),
+          title: Text('📂 读取进度${hasSave ? '（$kb KB）' : '（暂无存档）'}', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'load')),
+        if (hasSave)
+          ListTile(leading: const Icon(Icons.delete, color: Color(0xFFFF8A80)),
+            title: const Text('🗑 删除这份存档', style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'delete')),
+      ])),
+    );
+    if (act == null || !mounted) return;
+    try {
+      if (act == 'save') await _doSaveState(f);
+      else if (act == 'load') await _doLoadState(f);
+      else if (act == 'delete') { await f.delete(); _toast('🗑 存档已删除'); }
+    } catch (e) {
+      _toast('❌ 操作失败：$e');
+    }
+  }
+
+  /// 切换横屏/竖屏（GBA 原生 240x160 横屏，横屏时画布自动旋转适配）
+  Future<void> _toggleOrientation() async {
+    _landscape = !_landscape;
+    await SystemChrome.setPreferredOrientations(_landscape
+        ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+        : [DeviceOrientation.portraitUp]);
+    if (mounted) setState(() {});
+    _toast(_landscape ? '🔄 已切到横屏（编辑布局请切回竖屏）' : '🔄 已切回竖屏');
+  }
+
   /// 游戏库：内置（离线保底）+ 云端（后台管理、自动缓存）+ 本地文件
   void _romMenu() async {
     final pick = await showModalBottomSheet<String>(
@@ -150,6 +230,12 @@ class _NesGamePageState extends State<NesGamePage> {
               icon: const Icon(Icons.refresh, size: 15, color: Color(0xFF4ECDC4)),
               label: const Text('刷新云端', style: TextStyle(fontSize: 11, color: Color(0xFF4ECDC4)))),
           ])),
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.folder_open, size: 18, color: Color(0xFFFFD24A)),
+          title: const Text('📂 选择本地 .nes 游戏文件', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
+          onTap: () { Navigator.pop(ctx); _pickRom(); },
+        ),
         Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
           child: Text('📦 内置（离线保底 · ${_roms.length} 款）',
             style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
@@ -184,12 +270,6 @@ class _NesGamePageState extends State<NesGamePage> {
           ListTile(dense: true,
             title: Text(_cloudStatus.isEmpty ? '正在获取云端游戏列表…' : _cloudStatus,
               style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.folder_open, size: 18, color: Color(0xFFFFD24A)),
-          title: const Text('📂 选择本地 .nes 游戏文件', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
-          onTap: () { Navigator.pop(ctx); _pickRom(); },
-        ),
       ]))),
     );
     if (pick == null || !mounted) return;
@@ -230,6 +310,8 @@ class _NesGamePageState extends State<NesGamePage> {
   @override
   void dispose() {
     _mini?.remove();
+    // 退出游戏恢复竖屏（主界面为竖屏设计）
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     _ctrl.removeFrameListener(_frameCb);
     _ctrl.dispose();
     // 退出游戏恢复背景声音
@@ -242,6 +324,7 @@ class _NesGamePageState extends State<NesGamePage> {
   void _persist() => NesLayout.save(_items);
 
   void _setEditing(bool v) {
+    if (v && _landscape) { _toast('请先切回竖屏再编辑布局'); return; }
     _ctrl.stopAllTurbo();
     setState(() => _editing = v);
   }
@@ -360,6 +443,12 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFFFFD24A)),
           title: Text('🎮 游戏库（内置 ${_roms.length} + 云端 ${_cloudRoms.length}）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'roms')),
+        ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
+          title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'save')),
+        ListTile(leading: const Icon(Icons.screen_rotation, color: Color(0xFF4ECDC4)),
+          title: Text(_landscape ? '📱 切回竖屏' : '🔄 切换横屏（横屏游戏推荐）', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'orient')),
         ListTile(leading: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off,
             color: _ctrl.soundOn ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80)),
           title: Text(_ctrl.soundOn ? '游戏声音：开' : '游戏声音：关', style: const TextStyle(fontSize: 13)),
@@ -389,6 +478,12 @@ class _NesGamePageState extends State<NesGamePage> {
     switch (act) {
       case 'roms':
         _romMenu();
+        break;
+      case 'save':
+        _saveMenu();
+        break;
+      case 'orient':
+        _toggleOrientation();
         break;
       case 'sound':
         await _ctrl.setSound(!_ctrl.soundOn);
@@ -483,12 +578,12 @@ class _NesGamePageState extends State<NesGamePage> {
       appBar: AppBar(
         backgroundColor: const Color(0x9916162C), // 半透明，透出底层动画背景
         elevation: 0,
-        title: Text('🕹 NES · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
+        title: Text('🕹 NES/GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(tooltip: '${_editing ? "锁定布局" : "编辑布局"}',
             icon: Icon(_editing ? Icons.lock_open : Icons.lock, size: 20, color: _editing ? const Color(0xFFFFD24A) : const Color(0xFF7CFC9B)),
-            onPressed: () => _setEditing(!_editing)),
+            onPressed: _landscape && !_editing ? null : () => _setEditing(!_editing)),
           IconButton(tooltip: '选择本地 .nes 游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _pickRom),
           IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, size: 20), onPressed: _moreMenu),
@@ -496,17 +591,38 @@ class _NesGamePageState extends State<NesGamePage> {
         ],
       ),
       body: LayoutBuilder(builder: (context, con) {
-        final scale = math.min(con.maxWidth / nesCanvasBaseW, con.maxHeight / nesCanvasBaseH);
+        final landscape = con.maxWidth > con.maxHeight;
+        final baseW = landscape ? nesCanvasBaseH : nesCanvasBaseW;
+        final baseH = landscape ? nesCanvasBaseW : nesCanvasBaseH;
+        final scale = math.min(con.maxWidth / baseW, con.maxHeight / baseH);
         return Center(
           child: SizedBox(
-            width: nesCanvasBaseW * scale,
-            height: nesCanvasBaseH * scale,
+            width: baseW * scale,
+            height: baseH * scale,
             child: Stack(children: [
               for (final item in _items)
                 Positioned(
-                  left: item.x * scale, top: item.y * scale,
-                  width: item.w * scale, height: item.h * scale,
+                  left: (landscape ? item.y : item.x) * scale,
+                  top: (landscape ? nesCanvasBaseW - (item.x + item.w) : item.y) * scale,
+                  width: (landscape ? item.h : item.w) * scale,
+                  height: (landscape ? item.w : item.h) * scale,
                   child: _itemFrame(item, scale),
+                ),
+              // 单独保存进度按钮（编辑布局时隐藏，不挡控件）
+              if (!_editing)
+                Positioned(
+                  right: 8 * scale, top: 8 * scale,
+                  child: GestureDetector(
+                    onTap: _saveMenu,
+                    child: Container(
+                      width: 34 * scale, height: 34 * scale,
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC1A1A34), shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xAAFFD24A), width: 1.2),
+                      ),
+                      child: Icon(Icons.save, size: 18 * scale, color: const Color(0xFFFFD24A)),
+                    ),
+                  ),
                 ),
             ]),
           ),

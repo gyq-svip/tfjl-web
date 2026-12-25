@@ -11,6 +11,7 @@ import 'package:tfjl_assistant/nes_core/nes/cartridge/cartridge.dart';
 import 'package:tfjl_assistant/nes_core/nes/event/event_bus.dart';
 import 'package:tfjl_assistant/nes_core/nes/event/nes_event.dart';
 import 'package:tfjl_assistant/nes_core/nes/nes.dart';
+import 'package:tfjl_assistant/nes_core/nes/nes_state.dart';
 
 /// 🕹 NES 模拟器控制器（NESd 0.6.0 纯 Dart 核心）
 /// 负责加载 ROM、跑帧、输出画面与声音(48kHz PCM)、按键与 X/Y 连击。
@@ -193,6 +194,38 @@ class NesController {
     nes?.reset();
     paused = false;
     nes?.resume();
+  }
+
+  /// 保存当前进度快照（完整 CPU/PPU/APU/卡带状态，暂停瞬间取状态避免跑帧不一致）
+  Future<Uint8List?> saveState() async {
+    final engine = nes;
+    if (engine == null) return null;
+    final wasPaused = paused;
+    if (!wasPaused) engine.pause();
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return engine.state.serialize();
+    } catch (_) {
+      return null;
+    } finally {
+      if (!wasPaused) engine.unpause();
+    }
+  }
+
+  /// 读取进度快照并恢复到当前游戏
+  bool loadState(Uint8List bytes) {
+    final engine = nes;
+    if (engine == null) return false;
+    final wasPaused = paused;
+    if (!wasPaused) engine.pause();
+    try {
+      engine.state = NESState.fromBytes(bytes);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (!wasPaused) engine.unpause();
+    }
   }
 
   void stopAllTurbo() {

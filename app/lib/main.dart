@@ -1865,7 +1865,7 @@ class _HomePageState extends State<HomePage>
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const LibraryPage()));
               }, accent: const Color(0xFF4ECDC4)),
-              tool('🕹', 'NES 游戏', '内置经典游戏 · 本地 .nes · 自定义按键布局', () {
+              tool('🕹', 'NES / GBA 游戏', '内置经典游戏 · 云端游戏库 · 自定义按键布局', () {
                 // 🔴 opaque:false 让底层 BgLayer 动画背景保持绘制，游戏页透明透出
                 Navigator.push(context, PageRouteBuilder(
                   opaque: false,
