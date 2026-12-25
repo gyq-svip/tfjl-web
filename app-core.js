@@ -28123,7 +28123,7 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
 
                 const modal = document.createElement('div');
                 modal.id = 'downloadSaveModal';
-                modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:100100;';
+                modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;z-index:2147483640;';
                 modal.innerHTML = `
             <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:2px solid rgba(255,152,0,0.5);border-radius:16px;padding:24px;max-width:480px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);max-height:85vh;overflow-y:auto;">
                 <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:16px;">
