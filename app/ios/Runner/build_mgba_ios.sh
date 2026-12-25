@@ -25,18 +25,24 @@ trap '
       echo "</details>"
     } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
   fi
-  # 回传日志到独立 ci-debug 分支（不污染 main / releases），仅在 CI 中执行
-  if [ -n "$GITHUB_ACTIONS" ] && [ -n "$GITHUB_WORKSPACE" ]; then
-    cp "$LOG" "$GITHUB_WORKSPACE/ci_mgba_ios_debug.log" 2>/dev/null || true
-    (
-      cd "$GITHUB_WORKSPACE" || exit 0
-      git config user.name "ci-bot" 2>/dev/null || true
-      git config user.email "ci@tfjl.local" 2>/dev/null || true
-      git add -f ci_mgba_ios_debug.log 2>/dev/null || true
-      git commit -m "ci debug: iOS mGBA build rc=$RC" 2>/dev/null || true
-      git push origin HEAD:refs/heads/ci-debug --force 2>/dev/null || true
-    )
-  fi
+  # 回传日志到独立 ci-debug 分支（不污染 main / releases）
+  # 注意：Xcode Run Script 子进程可能不带 GITHUB_* 环境变量，故从 PROJECT_DIR 相对定位仓库根
+  REPO_ROOT="$(cd "$PROJECT_DIR/../../.." && pwd)"
+  {
+    echo "=== env ==="
+    echo "GITHUB_ACTIONS=${GITHUB_ACTIONS:-<empty>} GITHUB_WORKSPACE=${GITHUB_WORKSPACE:-<empty>} CI=${CI:-<empty>}"
+    echo "SDKROOT=${SDKROOT:-} ARCHS=${ARCHS:-} CONFIGURATION=${CONFIGURATION:-} PROJECT_DIR=${PROJECT_DIR:-}"
+    echo "=== build log ==="
+  } > "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
+  cat "$LOG" >> "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
+  (
+    cd "$REPO_ROOT" || exit 0
+    git config user.name "ci-bot" 2>/dev/null || true
+    git config user.email "ci@tfjl.local" 2>/dev/null || true
+    git add -f ci_mgba_ios_debug.log 2>/dev/null || true
+    git commit -m "ci debug: iOS mGBA build rc=$RC" 2>/dev/null || true
+    git push origin HEAD:refs/heads/ci-debug --force 2>/dev/null || true
+  )
   cat "$LOG"
   if [ "$RC" -ne 0 ]; then
     echo "error: [TFJL-mGBA] build_mgba_ios.sh failed rc=$RC, see ci_mgba_ios_debug.log"
