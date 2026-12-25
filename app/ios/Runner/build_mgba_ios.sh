@@ -87,6 +87,8 @@ cmake -S "$SRC" -B "$BLD" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
   -DLIBRETRO_STATIC=ON \
+  -DBUILD_LTO=OFF \
+  -DSKIP_GIT=ON \
   -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_SHARED=OFF \
   -DUSE_ZLIB=OFF -DUSE_PNG=OFF -DUSE_FFMPEG=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF \
   -DUSE_ELF=OFF -DUSE_LUA=OFF -DUSE_JSON_C=OFF -DUSE_FREETYPE=OFF -DUSE_MINIZIP=OFF \
@@ -99,12 +101,9 @@ df -h / "$ROOT" 2>/dev/null || true
 tfjl_upload "$LOG" >/dev/null 2>&1 || true
 
 echo "[TFJL] step 4: cmake build $(date -u)"
-cmake --build "$BLD" --target mgba_libretro -j2 &
-CPID=$!
-while kill -0 "$CPID" 2>/dev/null; do
-  tfjl_upload "$LOG" >/dev/null 2>&1 || true
-  sleep 20
-done
-wait "$CPID"
+(while true; do tfjl_upload "$LOG" >/dev/null 2>&1 || true; sleep 20; done) &
+UPID=$!
+cmake --build "$BLD" --target mgba_libretro -j2
+kill "$UPID" 2>/dev/null || true
 cp "$BLD/mgba_libretro.a" "$OUT"
 echo "[TFJL] iOS mGBA static core built: $OUT ($(wc -c < "$OUT") bytes)"
