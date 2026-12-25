@@ -23,7 +23,9 @@
     function tok() {
         try {
             const el = document.getElementById('giteeToken');
-            return (el && el.value.trim()) || localStorage.getItem('TFJL_Gitee_Token') || '';
+            return (el && el.value.trim())
+                || localStorage.getItem('TFJL_Gitee_Token')
+                || (typeof window.__tfjlGiteeToken === 'function' ? window.__tfjlGiteeToken() : '');
         } catch (e) { return ''; }
     }
     function esc(s) {

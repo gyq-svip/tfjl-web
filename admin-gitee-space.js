@@ -1,6 +1,7 @@
 // ============================================================
 // 🗄 管理员：Gitee 空间与文件管理
-//   • 仅管理员浏览器 localStorage 存 Gitee 私人令牌，代码仓库不落任何凭据
+//   • 令牌按 app-core.js 同样方式 XOR+Base64 加密内置，打开后台自动带出，无需每次填写；
+//     localStorage 可覆盖（若日后在 Gitee 重置令牌，改此处密文即可）
 //   • 读取目录文件 + 逐个读实际大小 + 汇总当前目录占用 + 上传 / 删除文件
 //   • 说明：Gitee API 不提供「仓库总容量(含 Git 历史)」与 Release 附件删除接口，
 //     这两项需到 Gitee 网页「仓库管理 → 仓库总览 / Release」操作。
@@ -10,6 +11,18 @@
     const API = 'https://gitee.com/api/v5';
     const OWNER = 'dragon-soars-across-the-world_0';
     const TOKEN_KEY = 'TFJL_Gitee_Token';
+    // 🔐 与 app-core.js 的 ENC_TOKEN 同方案（XOR+Base64），仅后台使用，打开即自动带出
+    const ENC_GITEE_TOKEN = 'MXd7ex5WUlcFFSIrZHcnNydzKU5QBwcHSXArMnB3N3I=';
+    function _decGiteeTok() {
+        try {
+            const raw = atob(ENC_GITEE_TOKEN);
+            const key = 'TFJL-2026-GITEE';
+            let out = '';
+            for (let i = 0; i < raw.length; i++) out += String.fromCharCode(raw.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+            return out;
+        } catch (e) { return ''; }
+    }
+    window.__tfjlGiteeToken = _decGiteeTok;
     const REPO_CAP_MB = 500;   // Gitee 个人版单仓库上限
     const FILE_CAP_MB = 50;    // Gitee 个人版单文件上限
 
@@ -25,8 +38,11 @@
         if (el) { el.textContent = msg || ''; el.style.color = bad ? '#ff8a80' : '#7cfc9b'; }
     }
     function tok() {
-        try { return (document.getElementById('giteeToken') || {}).value.trim() || localStorage.getItem(TOKEN_KEY) || ''; }
-        catch (e) { return ''; }
+        try {
+            const v = (document.getElementById('giteeToken') || {}).value.trim();
+            if (v) return v;
+            return localStorage.getItem(TOKEN_KEY) || _decGiteeTok();
+        } catch (e) { return _decGiteeTok(); }
     }
     function saveTok() {
         try {
@@ -130,6 +146,11 @@
         if (menu) menu.style.display = 'none';
         const el = document.getElementById('adminPageGiteeSpace');
         if (el) el.style.display = 'block';
+        const inp = document.getElementById('giteeToken');
+        if (inp) {
+            if (!inp.value) inp.value = tok(); // 自动带出，无需每次填写
+            inp.oninput = saveTok;             // 改动即存盘
+        }
         status('');
         render();
     };

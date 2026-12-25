@@ -1116,9 +1116,9 @@
         <script defer src="admin-version-note.js?v=he95032b2"></script>
         <script defer src="admin-private-sync.js?v=ha8ce96aa"></script>
         <!-- 🎮 管理员：模拟器游戏库（games/<system>/，上传/删除/改名，手机自动缓存） -->
-        <script defer src="admin-games.js?v=h5e9d935f"></script>
+        <script defer src="admin-games.js?v=h4758b37d"></script>
         <!-- 🗄 管理员：Gitee 空间与文件管理 -->
-        <script defer src="admin-gitee-space.js?v=haa3f26dc"></script>
+        <script defer src="admin-gitee-space.js?v=h228680bd"></script>
 
         <script defer src="app-picker.js?v=h64067be1"></script>
 
@@ -2523,7 +2523,7 @@
                 <div style="background:rgba(124,252,155,.08);border-left:3px solid #7cfc9b;border-radius:6px;padding:11px;margin-bottom:12px;color:#d5f5e3;font-size:.74rem;line-height:1.7;">
                     游戏按平台保存在 <b>Gitee · tfjl-app-store</b> 仓库的 <b>games/nes/</b>、<b>games/gba/</b> 目录，操作后自动重建对应 <b>index.json</b>。<br>
                     手机 App 进入游戏页后自动拉取清单并<b>缓存到本地</b>，之后断网也能玩；远端删除/改名后，手机下次联网会同步清理/更新。<br>
-                    需先在「🗄 Gitee空间管理」页填一次 Gitee 私人令牌（本机保存）。GBA 内核接入前上传的游戏先存云端，接入后手机自动拉取缓存。App 内已内置多款 NES 保底游戏。单文件 ≤ 32MB（Gitee 单文件上限 50MB）。
+                    Gitee 令牌已加密内置，打开后台自动带出、无需填写（重启 PC 端也不用重填）。GBA 内核接入前上传的游戏先存云端，接入后手机自动拉取缓存。App 内已内置多款 NES 保底游戏。单文件 ≤ 32MB（Gitee 单文件上限 50MB）。
                 </div>
                 <div style="padding:12px 14px;border:1px solid rgba(78,205,196,.4);border-radius:12px;background:rgba(78,205,196,.06);margin-bottom:14px;">
                     <b style="color:#4ecdc4;font-size:.88rem;">☁ 上传新游戏</b>
@@ -2560,8 +2560,8 @@
                 <div style="padding:12px 14px;border:1px solid rgba(255,210,74,.35);border-radius:12px;background:rgba(255,210,74,.05);margin-bottom:14px;">
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
                         <div style="flex:1 1 260px;min-width:0;">
-                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">Gitee 私人令牌（仅存本机浏览器，不进代码）</div>
-                            <input id="giteeToken" type="password" class="admin-input" placeholder="Gitee 设置 → 私人令牌，需 projects 权限" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);border-radius:8px;color:#fff;font-size:.8rem;padding:7px 9px;outline:none;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">Gitee 私人令牌（已加密内置自动带出；此框可留空，重置令牌时才需改）</div>
+                            <input id="giteeToken" type="password" class="admin-input" placeholder="已内置，无需填写" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);border-radius:8px;color:#fff;font-size:.8rem;padding:7px 9px;outline:none;">
                         </div>
                         <div style="flex:0 1 170px;min-width:0;">
                             <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">仓库</div>
