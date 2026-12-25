@@ -3,9 +3,10 @@
 # 交叉编译出 libmgba_libretro.a（arm64 iphoneos），由 OTHER_LDFLAGS -force_load 链接进 Runner。
 set -e
 SHA="0756cfb071bf1031b60777cfa02efa360a015c32"
-BRIDGE="$PROJECT_DIR/tfjl_gba_bridge.c"
-OUT="$PROJECT_DIR/libmgba_libretro.a"
-ROOT="${BUILD_ROOT:-$PROJECT_DIR/../../native_gba}/tfjl_ios"
+BASE="${SRCROOT:-$PROJECT_DIR/Runner}"
+BRIDGE="$BASE/tfjl_gba_bridge.c"
+OUT="$BASE/libmgba_libretro.a"
+ROOT="${BUILD_ROOT:-$BASE/../../native_gba}/tfjl_ios"
 SRC="$ROOT/mgba_src"
 BLD="$ROOT/cmake_${CONFIGURATION:-Release}_${SDK_NAME:-iphoneos}"
 LOG="$ROOT/build_${CONFIGURATION:-Release}_${SDK_NAME:-iphoneos}.log"
@@ -27,11 +28,11 @@ trap '
   fi
   # 回传日志到独立 ci-debug 分支（不污染 main / releases）
   # 注意：Xcode Run Script 子进程可能不带 GITHUB_* 环境变量，故从 PROJECT_DIR 相对定位仓库根
-  REPO_ROOT="$(cd "$PROJECT_DIR/../../.." && pwd)"
+  REPO_ROOT="$(cd "$BASE/../../.." && pwd)"
   {
     echo "=== env ==="
     echo "GITHUB_ACTIONS=${GITHUB_ACTIONS:-<empty>} GITHUB_WORKSPACE=${GITHUB_WORKSPACE:-<empty>} CI=${CI:-<empty>}"
-    echo "SDKROOT=${SDKROOT:-} ARCHS=${ARCHS:-} CONFIGURATION=${CONFIGURATION:-} PROJECT_DIR=${PROJECT_DIR:-}"
+    echo "SDKROOT=${SDKROOT:-} ARCHS=${ARCHS:-} CONFIGURATION=${CONFIGURATION:-} SRCROOT=${SRCROOT:-} PROJECT_DIR=${PROJECT_DIR:-}"
     echo "=== build log ==="
   } > "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
   cat "$LOG" >> "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
