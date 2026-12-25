@@ -1,17 +1,15 @@
 // ============================================================
-// 🎮 管理员：模拟器游戏库（games/<system>/）
-//   • 复用 getGistToken()（已有 gist + repo 权限，无需另配 Token）
-//   • 支持新增 / 删除 / 改名；操作后自动重建 games/<system>/index.json
-//   • 手机端从 GitHub Pages 直链下载并缓存到本地，离线可玩
-//   • NES / GBA 均已开放上传；GBA 内核接入前上传的游戏先存云端，接入后手机自动缓存
+// 🎮 管理员：模拟器游戏库（Gitee tfjl-app-store / games/<system>/）
+//   • 上传/删除/改名走 Gitee Contents API（POST 创建 / PUT 更新 / DELETE 删除）
+//   • 令牌复用 Gitee 空间管理页保存的 localStorage.TFJL_Gitee_Token，不进代码仓库
+//   • 操作后自动重建 games/<system>/index.json，手机端走 Gitee 主域 API 秒读缓存
 // ============================================================
 (function () {
     'use strict';
-    const OWNER = 'gyq-svip';
-    const REPO = 'tfjl-web';
-    const BRANCH = 'main';
-    const API_ROOT = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/games';
-    const PAGES_ROOT = 'https://' + OWNER + '.github.io/' + REPO + '/games/';
+    const API = 'https://gitee.com/api/v5';
+    const OWNER = 'dragon-soars-across-the-world_0';
+    const REPO = 'tfjl-app-store';
+    const BRANCH = 'master';
     const MAX_MB = 32;
 
     const PLATFORMS = [
@@ -21,9 +19,13 @@
     let _platform = 'nes';
 
     function cur() { return PLATFORMS.find(p => p.id === _platform) || PLATFORMS[0]; }
-    function apiDir() { return API_ROOT + '/' + _platform; }
-    function pagesBase() { return PAGES_ROOT + _platform + '/'; }
-    function tok() { return (typeof getGistToken === 'function') ? getGistToken() : ''; }
+    function dirPath() { return 'games/' + _platform; }
+    function tok() {
+        try {
+            const el = document.getElementById('giteeToken');
+            return (el && el.value.trim()) || localStorage.getItem('TFJL_Gitee_Token') || '';
+        } catch (e) { return ''; }
+    }
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     }
@@ -41,69 +43,96 @@
         bar.innerHTML = PLATFORMS.map(p =>
             '<button class="admin-btn admin-btn-secondary" style="padding:5px 14px;font-size:.78rem;'
             + (p.id === _platform ? 'background:#7cfc9b;color:#07231f;font-weight:700;' : '')
-            + '" onclick="adminGamesSetPlatform(\'' + p.id + '\')">'
-            + (p.enabled ? '' : '🔒 ') + esc(p.label) + (p.enabled ? '' : '（下期）') + '</button>'
+            + '" onclick="adminGamesSetPlatform(\'' + p.id + '\')">' + esc(p.label) + '</button>'
         ).join('');
     }
 
-    async function api(url, opts) {
+    async function api(pathAndQuery, opts) {
         const t = tok();
-        if (!t) throw new Error('未找到管理员 Token，请先配置');
-        const o = Object.assign({
-            method: 'GET',
-            headers: {
-                'Accept': 'application/vnd.github+json',
-                'Authorization': 'token ' + t,
-                'Content-Type': 'application/json'
-            }
-        }, opts || {});
-        for (let attempt = 0; attempt < 5; attempt++) {
+        if (!t) throw new Error('请先在「🗄 Gitee空间管理」页填写 Gitee 私人令牌（只需填一次）');
+        const o = Object.assign({ method: 'GET' }, opts || {});
+        const sep = pathAndQuery.indexOf('?') >= 0 ? '&' : '?';
+        const url = API + pathAndQuery + sep + 'access_token=' + encodeURIComponent(t);
+        for (let attempt = 0; attempt < 4; attempt++) {
             const r = await fetch(url, o);
-            if (r.ok) {
-                if (r.status === 204) return null;
-                const txt = await r.text();
-                try { return JSON.parse(txt); } catch (e) { return txt; }
-            }
-            if ((r.status === 403 || r.status === 429) && attempt < 4) {
-                const msg = (await r.clone().text()).slice(0, 200);
-                const isRate = /rate limit/i.test(msg);
-                const resetH = r.headers.get('x-ratelimit-reset');
-                if (isRate && attempt >= 1) {
-                    let wait = '';
-                    if (resetH) {
-                        const sec = Math.max(0, Number(resetH) - Date.now() / 1000);
-                        if (sec > 0 && sec < 7200) wait = '约 ' + Math.ceil(sec / 60) + ' 分钟后';
-                    }
-                    throw new Error('⏳ GitHub 请求限流，' + (wait || '请等 5~10 分钟') + '自动恢复，连续点击会延长限流。');
-                }
-                await new Promise(res => setTimeout(res, (isRate ? 6000 : 1500) * (attempt + 1)));
+            const txt = await r.text();
+            let data = null;
+            try { data = JSON.parse(txt); } catch (e) { data = txt; }
+            if (r.ok) return data;
+            if ((r.status === 403 || r.status === 429 || r.status === 500) && attempt < 3) {
+                await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
                 continue;
             }
-            throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 160));
+            const msg = (data && (data.message || (data.messages && data.messages.join('; '))))
+                ? (data.message || data.messages.join('; ')) : ('HTTP ' + r.status + ' ' + txt.slice(0, 120));
+            throw new Error(String(msg).slice(0, 220));
         }
         throw new Error('请求失败，请稍后重试');
     }
 
+    function contentsUrl(p) {
+        return '/repos/' + OWNER + '/' + REPO + '/contents/' + p.split('/').map(encodeURIComponent).join('/');
+    }
     async function listDir() {
-        const data = await api(apiDir() + '?ref=' + BRANCH + '&t=' + Date.now());
+        const data = await api(contentsUrl(dirPath()));
         return Array.isArray(data) ? data : [];
     }
+    async function getFile(p) { return await api(contentsUrl(p)); }
+    async function createFile(p, b64, msg) {
+        return await api(contentsUrl(p), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg, content: b64, branch: BRANCH })
+        });
+    }
+    async function updateFile(p, b64, sha, msg) {
+        return await api(contentsUrl(p), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg, content: b64, sha: sha, branch: BRANCH })
+        });
+    }
+    async function deleteFile(p, sha, msg) {
+        return await api(contentsUrl(p), {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: msg, sha: sha, branch: BRANCH })
+        });
+    }
+    async function putFile(p, b64, msg) {
+        let sha = null;
+        try { const old = await getFile(p); if (old && old.sha) sha = old.sha; } catch (e) {}
+        if (sha) return updateFile(p, b64, sha, msg);
+        return createFile(p, b64, msg);
+    }
 
-    // 上传/删除/改名后重建手机端读取的轻量索引（走 Pages CDN，无 GitHub API 限流）
+    function bytesToBase64(bytes) {
+        const CH = 0x8000;
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += CH) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+        }
+        return btoa(bin);
+    }
+    function utf8ToBase64(str) {
+        return bytesToBase64(new TextEncoder().encode(str));
+    }
+
+    // 操作后重建手机端读取的轻量索引（走 Gitee 主域 API，国内快）
     async function rebuildIndex(items) {
         const ext = cur().ext;
-        let indexSha = null;
-        for (const f of items) { if (f.name === 'index.json') { indexSha = f.sha; break; } }
         const roms = items
             .filter(f => f.type === 'file' && f.name.toLowerCase().endsWith(ext))
             .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-            .map(f => ({ name: f.name.replace(/\.nes$/i, '').replace(/\.gba$/i, ''), file: f.name, size: f.size || 0, sha: f.sha, system: _platform }));
-        const body = {
-            message: 'chore(games): update ' + _platform + ' index',
-            content: btoa(unescape(encodeURIComponent(JSON.stringify({ version: 1, system: _platform, updatedAt: Date.now(), items: roms }))))
-        };
-        if (indexSha) body.sha = indexSha;
-        await api(apiDir() + '/index.json', { method: 'PUT', body: JSON.stringify(body) });
+            .map(f => ({
+                name: f.name.replace(/\.nes$/i, '').replace(/\.gba$/i, ''),
+                file: f.name,
+                size: Number(f.size) || 0,
+                sha: f.sha || '',
+                system: _platform
+            }));
+        const txt = JSON.stringify({ version: 1, system: _platform, updatedAt: Date.now(), items: roms });
+        await putFile(dirPath() + '/index.json', utf8ToBase64(txt), 'chore(games): update ' + _platform + ' index');
         return roms;
     }
 
@@ -111,11 +140,6 @@
         const box = document.getElementById('gamesList');
         if (!box) return;
         const p = cur();
-        if (!p.enabled) {
-            box.innerHTML = '<div style="color:#ffd24a;font-size:.78rem;padding:18px;text-align:center;line-height:1.8;">'
-                + esc(p.label) + ' 内核下一期接入，接入后即可在此直接上传 / 删除 / 改名 .gba 游戏。<br>目前 GBA 游戏先内置在 App 里。</div>';
-            return;
-        }
         box.innerHTML = '<div style="color:#8a96ac;font-size:.78rem;padding:18px;text-align:center;">加载中…</div>';
         try {
             const items = await listDir();
@@ -124,15 +148,23 @@
                 box.innerHTML = '<div style="color:#8a96ac;font-size:.78rem;padding:18px;text-align:center;">云端暂无游戏，上传一个 ' + esc(p.ext) + ' 试试</div>';
                 return;
             }
-            let h = '<div style="color:#7cfc9b;font-size:.76rem;margin-bottom:8px;">云端共 <b>' + roms.length + '</b> 款 · 手机进入游戏页后自动缓存，离线也能玩</div>';
+            const infos = [];
+            for (let i = 0; i < roms.length; i += 5) {
+                const batch = roms.slice(i, i + 5);
+                const got = await Promise.all(batch.map(async f => {
+                    try { const d = await getFile(dirPath() + '/' + f.name); return { name: f.name, size: d.size || 0, sha: d.sha || f.sha }; }
+                    catch (e) { return { name: f.name, size: 0, sha: f.sha }; }
+                }));
+                infos.push(...got);
+            }
+            let h = '<div style="color:#7cfc9b;font-size:.76rem;margin-bottom:8px;">Gitee 云端共 <b>' + infos.length + '</b> 款 · 手机进入游戏页后自动缓存，离线也能玩</div>';
             h += '<table style="width:100%;border-collapse:collapse;font-size:.75rem;">'
-                + '<tr style="color:#4ecdc4;"><th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.15);">游戏名称</th><th>体积</th><th>直链</th><th>操作</th></tr>';
-            roms.forEach(f => {
+                + '<tr style="color:#4ecdc4;"><th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.15);">游戏名称</th><th>体积</th><th>操作</th></tr>';
+            infos.forEach(f => {
                 const display = f.name.replace(/\.nes$/i, '').replace(/\.gba$/i, '');
                 h += '<tr style="border-bottom:1px solid rgba(255,255,255,.07);">'
                     + '<td style="padding:6px;color:#e8eaf2;">' + esc(display) + '</td>'
                     + '<td style="text-align:center;color:#cfd6e6;">' + fmtSize(f.size) + '</td>'
-                    + '<td style="text-align:center;"><a href="' + esc(pagesBase() + encodeURIComponent(f.name)) + '" target="_blank" style="color:#4ecdc4;font-size:.7rem;text-decoration:none;">测试</a></td>'
                     + '<td style="text-align:center;white-space:nowrap;">'
                     + '<button class="admin-btn admin-btn-secondary" style="padding:3px 8px;font-size:.72rem;background:#4ecdc4;color:#07231f;margin-right:4px;" onclick="adminGamesRename(' + JSON.stringify(f.name).replace(/"/g, '&quot;') + ')">✏️ 改名</button>'
                     + '<button class="admin-btn admin-btn-secondary" style="padding:3px 8px;font-size:.72rem;background:#ff6b6b;color:#fff;" onclick="adminGamesDelete(' + JSON.stringify(f.name).replace(/"/g, '&quot;') + ')">🗑 删除</button>'
@@ -147,15 +179,6 @@
         }
     }
 
-    function bytesToBase64(bytes) {
-        const CH = 0x8000;
-        let bin = '';
-        for (let i = 0; i < bytes.length; i += CH) {
-            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
-        }
-        return btoa(bin);
-    }
-
     window.adminGamesShow = function () {
         if (typeof window.adminHideAllPages === 'function') window.adminHideAllPages();
         const menu = document.getElementById('adminMenuSection');
@@ -166,19 +189,16 @@
         renderPlatformBar();
         render();
     };
-
     window.adminGamesSetPlatform = function (id) {
         _platform = id;
         status('');
         renderPlatformBar();
         render();
     };
-
     window.adminGamesRefresh = function () { status(''); render(); };
 
     window.adminGamesUpload = async function () {
         const p = cur();
-        if (!p.enabled) { status(p.label + ' 尚未开放', true); return; }
         const fileEl = document.getElementById('gamesFile');
         const nameEl = document.getElementById('gamesName');
         const f = fileEl && fileEl.files && fileEl.files[0];
@@ -187,22 +207,13 @@
         if (f.size > MAX_MB * 1048576) { status('单文件不能超过 ' + MAX_MB + ' MB', true); return; }
         const typed = (nameEl && nameEl.value.trim()) || f.name.replace(new RegExp('\\' + p.ext + '$', 'i'), '');
         const fileName = (typed.replace(/[\\/:*?"<>|]/g, '_') || 'game') + p.ext;
-        status('正在上传 ' + fileName + ' …');
+        const full = dirPath() + '/' + fileName;
+        status('正在上传到 Gitee：' + fileName + '（' + fmtSize(f.size) + '）…');
         try {
             const buf = await f.arrayBuffer();
-            const items = await listDir();
-            const exist = items.find(x => x.name === fileName);
-            const body = {
-                message: 'feat(games): add ' + _platform + '/' + fileName,
-                content: bytesToBase64(new Uint8Array(buf))
-            };
-            if (exist) {
-                body.sha = exist.sha;
-                body.message = 'chore(games): update ' + _platform + '/' + fileName;
-            }
-            await api(apiDir() + '/' + encodeURIComponent(fileName), { method: 'PUT', body: JSON.stringify(body) });
+            await putFile(full, bytesToBase64(new Uint8Array(buf)), 'feat(games): add ' + full);
             await rebuildIndex(await listDir());
-            status('✅ 已上传 ' + fileName + '（' + fmtSize(f.size) + '），手机端下次进入游戏页自动缓存');
+            status('✅ 已上传到 Gitee ' + full + '，手机端下次进入游戏页自动缓存');
             if (fileEl) fileEl.value = '';
             if (nameEl) nameEl.value = '';
             await render();
@@ -220,28 +231,25 @@
         if (!typed) { status('名称不能为空', true); return; }
         const newName = typed + ext;
         if (newName === oldName) return;
+        const oldFull = dirPath() + '/' + oldName, newFull = dirPath() + '/' + newName;
         status('正在改名 ' + oldName + ' → ' + newName + ' …');
         try {
             const items = await listDir();
             if (items.some(x => x.name === newName)) throw new Error('已存在同名游戏「' + newName + '」，请换一个名字');
-            const data = await api(apiDir() + '/' + encodeURIComponent(oldName) + '?ref=' + BRANCH);
-            if (!data || !data.sha) throw new Error('读取原文件失败');
-            let content = (data.content || '').replace(/\s/g, '');
-            if (!content && data.download_url) {
-                const resp = await fetch(data.download_url);
+            const d = await getFile(oldFull);
+            if (!d || !d.sha) throw new Error('读取原文件失败');
+            let b64 = (d.content || '').replace(/\s/g, '');
+            if (!b64 && d.download_url) {
+                const resp = await fetch(d.download_url);
                 if (!resp.ok) throw new Error('读取原文件二进制失败');
-                content = bytesToBase64(new Uint8Array(await resp.arrayBuffer()));
+                const bb = new Uint8Array(await resp.arrayBuffer());
+                let bin = '';
+                for (let i = 0; i < bb.length; i += 0x8000) bin += String.fromCharCode.apply(null, bb.subarray(i, i + 0x8000));
+                b64 = btoa(bin);
             }
-            if (!content) throw new Error('原文件内容为空');
-            // GitHub Contents API 无 MOVE：先写新文件，再删旧文件
-            await api(apiDir() + '/' + encodeURIComponent(newName), {
-                method: 'PUT',
-                body: JSON.stringify({ message: 'rename(games): ' + oldName + ' -> ' + newName, content: content })
-            });
-            await api(apiDir() + '/' + encodeURIComponent(oldName), {
-                method: 'DELETE',
-                body: JSON.stringify({ message: 'rename(games): remove old ' + oldName, sha: data.sha })
-            });
+            if (!b64) throw new Error('原文件内容为空');
+            await createFile(newFull, b64, 'rename(games): ' + oldName + ' -> ' + newName);
+            await deleteFile(oldFull, d.sha, 'rename(games): remove old ' + oldName);
             await rebuildIndex(await listDir());
             status('✅ 已改名为「' + typed + '」，手机端下次联网同步会更新名称');
             await render();
@@ -251,16 +259,13 @@
     };
 
     window.adminGamesDelete = async function (fileName) {
-        if (!confirm('确定删除云端游戏「' + String(fileName).replace(/\.nes$/i, '').replace(/\.gba$/i, '') + '」？\n手机端下次联网同步时会一并移除本地缓存。')) return;
+        if (!confirm('确定删除 Gitee 云端游戏「' + String(fileName).replace(/\.nes$/i, '').replace(/\.gba$/i, '') + '」？\n手机端下次联网同步时会一并移除本地缓存。')) return;
+        const full = dirPath() + '/' + fileName;
         status('正在删除 ' + fileName + ' …');
         try {
-            const items = await listDir();
-            const f = items.find(x => x.name === fileName);
-            if (!f) throw new Error('文件不存在（可能已被删除）');
-            await api(apiDir() + '/' + encodeURIComponent(fileName), {
-                method: 'DELETE',
-                body: JSON.stringify({ message: 'chore(games): remove ' + _platform + '/' + fileName, sha: f.sha })
-            });
+            const d = await getFile(full);
+            if (!d || !d.sha) throw new Error('文件不存在（可能已被删除）');
+            await deleteFile(full, d.sha, 'chore(games): remove ' + full);
             await rebuildIndex(await listDir());
             status('✅ 已删除 ' + fileName);
             await render();
