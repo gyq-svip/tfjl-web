@@ -98,3 +98,15 @@ if (System.getenv('GITHUB_ACTIONS') == 'true') {
         tasks.named('preBuild').configure { dependsOn 'tfjlPrebuildIosMgba' }
     }
 }
+
+// 🔴 防复发门禁：CI 构建必须命中固定签名，否则直接失败，绝不产出随机签名 APK
+if (System.getenv('GITHUB_ACTIONS') == 'true') {
+    afterEvaluate {
+        if (!rootProject.file('key.properties').exists() || !rootProject.file('tfjl-release.keystore').exists()) {
+            throw new GradleException('[TFJL] 固定签名密钥缺失，拒绝生成随机签名 APK！请检查 ci-sign.b64 还原逻辑')
+        }
+        if (android.buildTypes.release.signingConfig == null) {
+            throw new GradleException('[TFJL] release signingConfig 未生效，拒绝出包！')
+        }
+    }
+}
