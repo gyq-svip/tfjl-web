@@ -1,9 +1,9 @@
 {
   "version": "2.3.0",
-  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.2.2.apk",
-  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.2.2.ipa",
-  "body": "新增 GBA 模拟器（支持云端游戏库、进度保存/读取、横屏游玩）；新增键盘映射（WASD 方向，J=A、K=B，Enter=START）；优化模拟器画面与声音流畅度，修复暂停后残留声音",
-  "updated": "2026-12-25 13:23",
-  "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.2.2.apk",
-  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.2.2.ipa"
+  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.0.apk",
+  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.0.ipa",
+  "body": "新增：GBA模拟器（自由布局控件、摇杆/方向键切换、C=AB/Z=XY组合键、横竖屏自由切换）、统一键盘按键设置；优化：模拟器画面与声音流畅度、修复暂停残留声音和菜单滚动",
+  "updated": "2026-12-25 14:51",
+  "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.0.apk",
+  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.0.ipa"
 }
