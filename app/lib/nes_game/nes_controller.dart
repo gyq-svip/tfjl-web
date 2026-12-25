@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tfjl_assistant/nes_core/nes/apu/apu.dart' show apuSampleRate;
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
@@ -12,6 +11,7 @@ import 'package:tfjl_assistant/nes_core/nes/event/event_bus.dart';
 import 'package:tfjl_assistant/nes_core/nes/event/nes_event.dart';
 import 'package:tfjl_assistant/nes_core/nes/nes.dart';
 import 'package:tfjl_assistant/nes_core/nes/nes_state.dart';
+import 'package:tfjl_assistant/pcm_player.dart';
 
 /// 🕹 NES 模拟器控制器（NESd 0.6.0 纯 Dart 核心）
 /// 负责加载 ROM、跑帧、输出画面与声音(48kHz PCM)、按键与 X/Y 连击。
@@ -34,9 +34,14 @@ class NesController {
   DateTime? _fpsAt;
 
   // 低延迟 PCM 播放（48kHz 单声道 16-bit）
-  bool _audioReady = false;
-  bool _feeding = false;
-  final List<int> _pcm = <int>[];
+  PcmPlayer? _player;
+  bool _wasPausedBeforeGba = false;
+
+  // DSP：NES APU 输出是单极性（带明显直流偏置）且无低通，直接播放会闷/发毛刺
+  // 这里做一阶去直流高通 + 一阶低通柔化 + 适度增益（近似 FC 功放耦合特性）
+  Float32List _dspBuf = Float32List(0);
+  double _dcPrevX = 0, _dcY = 0;
+  double _lpY = 0;
 
   void addFrameListener(VoidCallback cb) => _frameListeners.add(cb);
   void removeFrameListener(VoidCallback cb) => _frameListeners.remove(cb);
@@ -52,53 +57,47 @@ class NesController {
   }
 
   Future<void> _setupAudio() async {
-    if (_audioReady) return;
+    if (_player?.isReady == true) return;
     try {
-      await FlutterPcmSound.setup(sampleRate: apuSampleRate, channelCount: 1);
-      await FlutterPcmSound.setFeedThreshold(apuSampleRate ~/ 30);
-      FlutterPcmSound.setFeedCallback(_onFeed);
-      _audioReady = true;
-      // 主动起步，让原生侧开始触发低水位回调
-      await FlutterPcmSound.feed(PcmArrayInt16.zeros(count: 800));
+      final p = PcmPlayer(sampleRate: apuSampleRate, channels: 1);
+      await p.setup();
+      p.enabled = soundOn;
+      _player = p;
     } catch (_) {
-      _audioReady = false;
+      _player = null;
     }
   }
 
   Future<void> setSound(bool v) async {
     soundOn = v;
-    if (!v) _pcm.clear();
+    _player?.enabled = v;
+    if (!v) _player?.clear();
     try {
       await (await SharedPreferences.getInstance()).setBool(_soundKey, v);
     } catch (_) {}
   }
 
-  void _onFeed(int remainingFrames) {
-    if (!_audioReady || _feeding) return;
-    _feeding = true;
-    try {
-      if (soundOn && _pcm.isNotEmpty) {
-        final take = _pcm.length >= 2400 ? 2400 : _pcm.length; // ~50ms 一块
-        final chunk = _pcm.sublist(0, take);
-        _pcm.removeRange(0, take);
-        FlutterPcmSound.feed(PcmArrayInt16.fromList(chunk));
-      } else {
-        // 静音填充，保持回调链不断（关闭声音/队列空时）
-        FlutterPcmSound.feed(PcmArrayInt16.zeros(count: 800));
-      }
-    } catch (_) {}
-    _feeding = false;
+  void _resetDsp() {
+    _dcPrevX = 0;
+    _dcY = 0;
+    _lpY = 0;
   }
 
   void _enqueueSamples(Float32List samples) {
-    if (!soundOn || !_audioReady) return;
-    for (final s in samples) {
-      _pcm.add((s * 32767).clamp(-32768, 32767).toInt());
+    if (!soundOn || samples.isEmpty) return;
+    final player = _player;
+    if (player == null) return;
+    if (_dspBuf.length < samples.length) _dspBuf = Float32List(samples.length + 512);
+    for (var i = 0; i < samples.length; i++) {
+      final x = samples[i];
+      // 去直流：y[n] = x[n] - x[n-1] + R*y[n-1]（fc≈38Hz @48k）
+      _dcY = x - _dcPrevX + 0.995 * _dcY;
+      _dcPrevX = x;
+      // 低通：fc≈13kHz，柔化方波锯齿
+      _lpY += 0.80 * (_dcY - _lpY);
+      _dspBuf[i] = _lpY * 1.5;
     }
-    // 队列过长（>1.5秒）说明供数过快，丢弃旧样本避免延迟累积
-    if (_pcm.length > apuSampleRate * 3) {
-      _pcm.removeRange(0, _pcm.length - apuSampleRate);
-    }
+    player.writeMonoFloat32(Float32List.view(_dspBuf.buffer, 0, samples.length));
   }
 
   Future<void> loadAsset([String asset = 'assets/games/nes/contra.nes', String? name]) async {
@@ -111,7 +110,7 @@ class NesController {
   }
 
   Future<void> load(Uint8List bytes, String name) async {
-    _releaseAudio();
+    await _releaseAudio();
     final cart = Cartridge.fromFile(name, bytes);
     final bus = EventBus();
     final engine = NES(cartridge: cart, eventBus: bus);
@@ -119,6 +118,7 @@ class NesController {
     eventBus = bus;
     romName = name;
     paused = false;
+    _resetDsp();
     engine.reset();
 
     _sub = bus.stream.listen((e) {
@@ -185,15 +185,46 @@ class NesController {
 
   void togglePause() {
     paused = !paused;
-    if (paused) nes?.pause(); else nes?.resume();
+    if (paused) {
+      nes?.pause();
+      // 暂停立即静音：清空缓冲并重建 AudioTrack，残留在设备里的声音马上停
+      final p = _player;
+      if (p != null) {
+        p.clear();
+        p.restart();
+      }
+    } else {
+      _resetDsp();
+      nes?.unpause();
+    }
   }
 
   void reset() {
-    stopAllTurbo();
-    _pcm.clear();
+    _resetDsp();
+    _player?.clear();
     nes?.reset();
     paused = false;
-    nes?.resume();
+    nes?.unpause();
+  }
+
+  /// 切到 GBA 页面前：暂停 NES 引擎并释放 PCM 通道（避免两套引擎/音频互相抢主线程与 AudioTrack）
+  Future<void> suspendForGba() async {
+    _wasPausedBeforeGba = paused;
+    stopAllTurbo();
+    if (!paused) {
+      paused = true;
+      nes?.pause();
+    }
+    await _releaseAudio();
+  }
+
+  /// 从 GBA 页返回后：恢复 NES 音频通道与引擎运行状态
+  Future<void> resumeFromGba() async {
+    await _setupAudio();
+    if (!_wasPausedBeforeGba) {
+      paused = false;
+      nes?.unpause();
+    }
   }
 
   /// 保存当前进度快照（完整 CPU/PPU/APU/卡带状态，暂停瞬间取状态避免跑帧不一致）
@@ -233,12 +264,13 @@ class NesController {
     _turboTimers.clear();
   }
 
-  void _releaseAudio() {
-    _pcm.clear();
-    if (_audioReady) {
-      FlutterPcmSound.setFeedCallback(null);
-      FlutterPcmSound.release().catchError((_) {});
-      _audioReady = false;
+  Future<void> _releaseAudio() async {
+    final p = _player;
+    _player = null;
+    if (p != null) {
+      try {
+        await p.dispose();
+      } catch (_) {}
     }
   }
 

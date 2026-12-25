@@ -29,7 +29,7 @@ class GameRom {
 
   Map<String, dynamic> toJson() => {'name': name, 'file': file, 'size': size, 'sha': sha};
 
-  String get displayName => name.isEmpty ? file.replaceAll(RegExp(r'\.nes$', caseSensitive: false), '') : name;
+  String get displayName => name.isEmpty ? file.replaceAll(RegExp(r'\.(nes|gba)$', caseSensitive: false), '') : name;
 }
 
 /// 已缓存到手机的 ROM（含本地文件路径）
@@ -40,35 +40,38 @@ class CachedGameRom {
   final String localFile; // 仅文件名，配合 cacheDir 使用
 }
 
-/// 🕹 云端游戏库：管理员在网页后台上传/删除 ROM，手机端自动拉取清单并缓存到本地。
-/// 内置游戏离线保底；云端游戏首次联网下载后离线可玩，远端删除后自动清理本地缓存。
+/// 🕹 云端游戏库（按平台实例：NES / GBA）：
+/// 管理员在网页后台上传/删除 ROM，手机端自动拉取清单并缓存到本地。
 class GameRomCloud {
-  static const String platform = 'nes'; // 未来 GBA 只需新增一个平台实例
+  GameRomCloud(this.platform);
+  final String platform;
+  static final nes = GameRomCloud('nes');
+  static final gba = GameRomCloud('gba');
+
   // 首选 Gitee 主域公开 Contents API（国内快、无需令牌、绕开 raw.giteeusercontent.com）
-  static const _giteeApi = 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-app-store/contents/games/$platform/';
+  String get _giteeApi => 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-app-store/contents/games/$platform/';
   // GitHub 兜底
-  static const _indexUrl = 'https://gyq-svip.github.io/tfjl-web/games/$platform/index.json';
-  static const _pagesBase = 'https://gyq-svip.github.io/tfjl-web/games/$platform/';
-  static const _rawBase = 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/games/$platform/';
-  static const _listKey = 'tfjl_games_${platform}_roms_v1';
-  static const _maxRomBytes = 32 * 1024 * 1024; // 单款上限 32MB（覆盖常见 GBA 游戏）
+  String get _indexUrl => 'https://gyq-svip.github.io/tfjl-web/games/$platform/index.json';
+  String get _pagesBase => 'https://gyq-svip.github.io/tfjl-web/games/$platform/';
+  String get _rawBase => 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/games/$platform/';
+  String get _listKey => 'tfjl_games_${platform}_roms_v1';
+  static const _maxRomBytes = 32 * 1024 * 1024; // 单款上限 32MB（GBA 硬件上限）
   static const _maxRoms = 30;
 
-  static bool _syncing = false;
+  bool _syncing = false;
 
-  static Future<Directory> cacheDir() async {
+  Future<Directory> cacheDir() async {
     final d = await getApplicationDocumentsDirectory();
     final dir = Directory('${d.path}/games/$platform');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
 
-  static String get _ext => platform == 'gba' ? '.gba' : '.nes';
+  String get _ext => platform == 'gba' ? '.gba' : '.nes';
 
   /// 拉取云端清单（首选 Gitee 主域 API，失败回退 GitHub Pages）
-  static Future<List<GameRom>> fetchIndex() async {
+  Future<List<GameRom>> fetchIndex() async {
     Exception? lastErr;
-    // 1) Gitee 公开 Contents API：content 为 base64，无需令牌
     try {
       final r = await http.get(
         Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}'),
@@ -85,7 +88,6 @@ class GameRomCloud {
     } catch (e) {
       lastErr = e is Exception ? e : Exception(e.toString());
     }
-    // 2) 兜底 GitHub Pages
     try {
       final r = await http.get(
         Uri.parse('$_indexUrl?t=${DateTime.now().millisecondsSinceEpoch}'),
@@ -102,14 +104,14 @@ class GameRomCloud {
     throw lastErr ?? Exception('清单获取失败');
   }
 
-  static List<GameRom> _parseItems(List? items) => (items ?? [])
+  List<GameRom> _parseItems(List? items) => (items ?? [])
       .whereType<Map>()
       .map((m) => GameRom.fromJson(Map<String, dynamic>.from(m)))
       .where((e) => e.file.toLowerCase().endsWith(_ext))
       .toList();
 
   /// 读本地已缓存清单（自动过滤文件已不存在的条目）
-  static Future<List<CachedGameRom>> cachedList() async {
+  Future<List<CachedGameRom>> cachedList() async {
     try {
       final p = await SharedPreferences.getInstance();
       final txt = p.getString(_listKey);
@@ -131,7 +133,7 @@ class GameRomCloud {
     }
   }
 
-  static Future<void> _saveList(List<CachedGameRom> list) async {
+  Future<void> _saveList(List<CachedGameRom> list) async {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_listKey, jsonEncode(list.map((e) => {'rom': e.rom.toJson(), 'localFile': e.localFile}).toList()));
@@ -139,18 +141,18 @@ class GameRomCloud {
   }
 
   /// 同款 ROM 的本地文件名（用 sha 前 12 位避免重名/覆盖）
-  static String _localName(GameRom r) {
+  String _localName(GameRom r) {
     final safeSha = r.sha.replaceAll(RegExp(r'[^0-9a-zA-Z]'), '');
     return '${safeSha.isEmpty ? 'rom' : safeSha.substring(0, safeSha.length < 12 ? safeSha.length : 12)}$_ext';
   }
 
-  static bool _validRom(Uint8List b) {
+  bool _validRom(Uint8List b) {
     if (b.length < 16) return false;
     if (platform == 'nes') return b[0] == 0x4E && b[1] == 0x45 && b[2] == 0x53;
     return true; // GBA 等其它平台只校验最小长度
   }
 
-  static Future<File> _download(GameRom r) async {
+  Future<File> _download(GameRom r) async {
     final dir = await cacheDir();
     final target = File('${dir.path}/${_localName(r)}');
     final tmp = File('${target.path}.part');
@@ -196,7 +198,7 @@ class GameRomCloud {
   }
 
   /// 同步远端清单到本地缓存：删掉远端已移除的、下载新增/更新的（不阻塞游戏）
-  static Future<List<CachedGameRom>> sync(List<GameRom> remote) async {
+  Future<List<CachedGameRom>> sync(List<GameRom> remote) async {
     if (_syncing) return cachedList();
     _syncing = true;
     try {
@@ -204,7 +206,6 @@ class GameRomCloud {
       final cur = await cachedList();
       final remoteByFile = {for (final r in remote) r.file: r};
 
-      // 1) 远端已删除 → 清理本地缓存文件
       final keep = <CachedGameRom>[];
       for (final c in cur) {
         if (remoteByFile.containsKey(c.rom.file)) {
@@ -214,7 +215,6 @@ class GameRomCloud {
         }
       }
 
-      // 2) 新增或 sha 变化的 → 下载缓存（限量，避免一次拉太多）
       for (final r in remote.take(_maxRoms)) {
         if (r.size > _maxRomBytes) continue;
         final exist = keep.firstWhere((c) => c.rom.file == r.file, orElse: () => const CachedGameRom(rom: GameRom(name: '', file: '', size: 0, sha: ''), localFile: ''));
@@ -223,10 +223,8 @@ class GameRomCloud {
           final f = await _download(r);
           keep.removeWhere((c) => c.rom.file == r.file);
           keep.add(CachedGameRom(rom: r, localFile: _localName(r)));
-          await _saveList(keep); // 每款下完即落盘，中途断网也不丢
-        } catch (_) {
-          // 单款失败不影响其他游戏
-        }
+          await _saveList(keep);
+        } catch (_) {}
       }
       await _saveList(keep);
       return keep;
@@ -236,7 +234,7 @@ class GameRomCloud {
   }
 
   /// 单独下载并缓存一款云端 ROM（菜单里点未缓存游戏时用）
-  static Future<CachedGameRom?> downloadOne(GameRom r) async {
+  Future<CachedGameRom?> downloadOne(GameRom r) async {
     final cur = await cachedList();
     for (final c in cur) {
       if (c.rom.file == r.file && c.rom.sha.isNotEmpty && c.rom.sha == r.sha) return c;
@@ -249,7 +247,7 @@ class GameRomCloud {
   }
 
   /// 找到某款云端 ROM 对应的本地缓存文件
-  static Future<File?> localFileFor(GameRom r) async {
+  Future<File?> localFileFor(GameRom r) async {
     final list = await cachedList();
     final dir = await cacheDir();
     for (final c in list) {

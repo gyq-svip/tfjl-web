@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
 import '../ui_alpha.dart';
+import '../gba_game/gba_game_page.dart';
 import 'nes_controller.dart';
 import 'nes_layout.dart';
 import 'game_rom_cloud.dart';
@@ -28,6 +30,8 @@ class _NesGamePageState extends State<NesGamePage> {
   List<NesWidgetItem> _items = NesLayout.defaults();
   bool _editing = false; // false = 锁定（正常游玩），true = 编辑布局
   bool _landscape = false; // 手动切横屏（GBA 原生横屏，NES 也可横屏玩）
+  bool _gbaOpen = false; // GBA 页覆盖在上层时，停用 NES 键盘映射
+  final Map<PhysicalKeyboardKey, NesButton> _heldKeys = {}; // 硬件键盘按键映射（WASD + J/K）
   int _turboHz = 10;
   double _alpha = 1.0; // 底层动画背景可见度（BgSetting.opacity）
   bool _bgSoundBefore = true; // 进入游戏前的背景声音设置，退出时恢复
@@ -40,14 +44,60 @@ class _NesGamePageState extends State<NesGamePage> {
   String _currentAsset = '';
   String? _currentCloudFile;
 
+  final ValueNotifier<ui.Image?> _frameNotifier = ValueNotifier<ui.Image?>(null);
+  // 每帧只刷新游戏画面这一小块，不再整页 setState（大幅减少 UI 线程负担）
   late final VoidCallback _frameCb = () {
-    if (mounted) setState(() {});
+    _frameNotifier.value = _ctrl.frame;
   };
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onKeyEvent);
     _init();
+  }
+
+  /// 硬件键盘 → NES 按键（模拟器/PC 键盘可玩）：WASD 方向，J=A，K=B，Enter/Space=START，右Shift/Backspace=SELECT
+  NesButton? _keyToNes(LogicalKeyboardKey k) {
+    if (k == LogicalKeyboardKey.keyW) return NesButton.up;
+    if (k == LogicalKeyboardKey.keyS) return NesButton.down;
+    if (k == LogicalKeyboardKey.keyA) return NesButton.left;
+    if (k == LogicalKeyboardKey.keyD) return NesButton.right;
+    if (k == LogicalKeyboardKey.keyJ) return NesButton.a;
+    if (k == LogicalKeyboardKey.keyK) return NesButton.b;
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) return NesButton.start;
+    if (k == LogicalKeyboardKey.shiftRight || k == LogicalKeyboardKey.backspace) return NesButton.select;
+    return null;
+  }
+
+  bool _onKeyEvent(KeyEvent e) {
+    if (_editing || _gbaOpen) return false;
+    if (_ctrl.romName.isEmpty) return false;
+    if (e is KeyDownEvent) {
+      final b = _keyToNes(e.logicalKey);
+      if (b == null) return false;
+      if (_heldKeys[e.physicalKey] == null) {
+        _heldKeys[e.physicalKey] = b;
+        _ctrl.press(b);
+      }
+      return true;
+    }
+    if (e is KeyUpEvent) {
+      final b = _heldKeys.remove(e.physicalKey);
+      if (b == null) return false;
+      if (!_heldKeys.values.contains(b)) _ctrl.release(b);
+      return true;
+    }
+    return false;
+  }
+
+  void _releaseHeldKeys() {
+    if (_heldKeys.isEmpty) return;
+    final bits = _heldKeys.values.toSet();
+    _heldKeys.clear();
+    for (final b in bits) {
+      _ctrl.release(b);
+    }
   }
 
   Future<void> _init() async {
@@ -75,7 +125,7 @@ class _NesGamePageState extends State<NesGamePage> {
       CachedGameRom? cachedChosen;
       if (last != null && last.startsWith('cloud:')) {
         final file = last.substring(6);
-        for (final c in await GameRomCloud.cachedList()) {
+        for (final c in await GameRomCloud.nes.cachedList()) {
           if (c.rom.file == file) { cachedChosen = c; break; }
         }
       }
@@ -109,7 +159,7 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   Future<void> _openCached(CachedGameRom c) async {
-    final dir = await GameRomCloud.cacheDir();
+    final dir = await GameRomCloud.nes.cacheDir();
     final path = '${dir.path}/${c.localFile}';
     final bytes = await File(path).readAsBytes();
     setState(() => _status = '加载中…');
@@ -123,13 +173,13 @@ class _NesGamePageState extends State<NesGamePage> {
   /// 后台拉云端清单并同步本地缓存（断网不影响已缓存/内置游戏）
   Future<void> _refreshCloud() async {
     try {
-      final remote = await GameRomCloud.fetchIndex();
+      final remote = await GameRomCloud.nes.fetchIndex();
       if (!mounted) return;
       setState(() {
         _cloudRoms = remote;
         _cloudStatus = '云端 ${remote.length} 款 · 缓存中…';
       });
-      final cached = await GameRomCloud.sync(remote);
+      final cached = await GameRomCloud.nes.sync(remote);
       if (!mounted) return;
       setState(() {
         _cached = cached;
@@ -153,7 +203,7 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   Future<File> _saveFile() async {
-    final dir = await GameRomCloud.cacheDir();
+    final dir = await GameRomCloud.nes.cacheDir();
     final saves = Directory('${dir.path}/saves');
     if (!await saves.exists()) await saves.create(recursive: true);
     return File('${saves.path}/${md5.convert(utf8.encode(_romKey))}.state');
@@ -294,21 +344,24 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   Future<void> _openCloud(GameRom r) async {
-    for (final c in await GameRomCloud.cachedList()) {
+    for (final c in await GameRomCloud.nes.cachedList()) {
       if (c.rom.file == r.file) { await _openCached(c); return; }
     }
     if (!mounted) return;
     setState(() => _status = '下载 ${r.displayName}…');
-    final c = await GameRomCloud.downloadOne(r);
+    final c = await GameRomCloud.nes.downloadOne(r);
     if (c == null) throw Exception('下载失败，请检查网络');
     if (!mounted) return;
-    final cached = await GameRomCloud.cachedList();
+    final cached = await GameRomCloud.nes.cachedList();
     setState(() => _cached = cached);
     await _openCached(c);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    _releaseHeldKeys();
+    _frameNotifier.dispose();
     _mini?.remove();
     // 退出游戏恢复竖屏（主界面为竖屏设计）
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -323,7 +376,25 @@ class _NesGamePageState extends State<NesGamePage> {
 
   void _persist() => NesLayout.save(_items);
 
+  /// 切到 GBA 页面：先暂停 NES 引擎并释放 PCM 通道，返回后再恢复，避免双引擎同时跑导致卡顿/抢音频
+  Future<void> _openGbaPage() async {
+    if (!mounted) return;
+    _gbaOpen = true;
+    _releaseHeldKeys();
+    await _ctrl.suspendForGba();
+    if (!mounted) {
+      _gbaOpen = false;
+      return;
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const GbaGamePage()));
+    _gbaOpen = false;
+    if (!mounted) return;
+    await _ctrl.resumeFromGba();
+    if (mounted) setState(() {});
+  }
+
   void _setEditing(bool v) {
+    if (v) _releaseHeldKeys();
     if (v && _landscape) { _toast('请先切回竖屏再编辑布局'); return; }
     _ctrl.stopAllTurbo();
     setState(() => _editing = v);
@@ -443,6 +514,9 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFFFFD24A)),
           title: Text('🎮 游戏库（内置 ${_roms.length} + 云端 ${_cloudRoms.length}）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'roms')),
+        ListTile(leading: const Icon(Icons.videogame_asset, color: Color(0xFF7CFC9B)),
+          title: const Text('🎮 切换到 GBA 游戏（mGBA 核心）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'gba')),
         ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
           title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'save')),
@@ -478,6 +552,9 @@ class _NesGamePageState extends State<NesGamePage> {
     switch (act) {
       case 'roms':
         _romMenu();
+        break;
+      case 'gba':
+        await _openGbaPage();
         break;
       case 'save':
         _saveMenu();
@@ -706,9 +783,12 @@ class _NesGamePageState extends State<NesGamePage> {
         return Container(
           decoration: BoxDecoration(color: Colors.transparent, borderRadius: BorderRadius.circular(4),
             border: Border.all(color: const Color(0x44FFFFFF))),
-          child: _ctrl.frame == null
-              ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-              : RawImage(image: _ctrl.frame!, fit: BoxFit.fill),
+          child: ValueListenableBuilder<ui.Image?>(
+            valueListenable: _frameNotifier,
+            builder: (_, img, __) => img == null
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                : RepaintBoundary(child: RawImage(image: img, fit: BoxFit.fill)),
+          ),
         );
       case NesWidgetType.dpad:
         return _Dpad(ctrl: _ctrl, locked: !_editing);
