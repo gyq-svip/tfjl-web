@@ -23,9 +23,27 @@ trap '
       tail -n 120 "$LOG"
       echo "~~~"
       echo "</details>"
-    } >> "$GITHUB_STEP_SUMMARY"
+    } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+  fi
+  # 回传日志到独立 ci-debug 分支（不污染 main / releases），仅在 CI 中执行
+  if [ -n "$GITHUB_ACTIONS" ] && [ -n "$GITHUB_WORKSPACE" ]; then
+    cp "$LOG" "$GITHUB_WORKSPACE/ci_mgba_ios_debug.log" 2>/dev/null || true
+    (
+      cd "$GITHUB_WORKSPACE" || exit 0
+      git config user.name "ci-bot" 2>/dev/null || true
+      git config user.email "ci@tfjl.local" 2>/dev/null || true
+      git add -f ci_mgba_ios_debug.log 2>/dev/null || true
+      git commit -m "ci debug: iOS mGBA build rc=$RC" 2>/dev/null || true
+      git push origin HEAD:refs/heads/ci-debug --force 2>/dev/null || true
+    )
   fi
   cat "$LOG"
+  if [ "$RC" -ne 0 ]; then
+    echo "error: [TFJL-mGBA] build_mgba_ios.sh failed rc=$RC, see ci_mgba_ios_debug.log"
+    grep -iE "error|fatal|failed|undefined|no such file" "$LOG" | tail -n 20 | while IFS= read -r line; do
+      echo "error: [TFJL-mGBA] $line"
+    done
+  fi
   exit $RC
 ' EXIT
 
