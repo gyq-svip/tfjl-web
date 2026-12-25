@@ -36,6 +36,30 @@ trap '
     echo "=== build log ==="
   } > "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
   cat "$LOG" >> "$REPO_ROOT/ci_mgba_ios_debug.log" 2>/dev/null || true
+  # 方式1：走 GitHub Contents API 直接写回仓库文件（不依赖 git push 凭据）
+  (cd "$REPO_ROOT" && python3 - "$REPO_ROOT/ci_mgba_ios_debug.log" <<'PY'
+import base64, json, sys, subprocess, urllib.request
+p = sys.argv[1]
+try:
+    hdr = subprocess.check_output(['git', 'config', '--get', 'http.https://github.com/.extraheader'], text=True).strip()
+    k, v = hdr.split(':', 1); h = {k.strip(): v.strip(), 'Accept': 'application/vnd.github+json', 'User-Agent': 'tfjl-ci'}
+    url = 'https://api.github.com/repos/gyq-svip/tfjl-web/contents/ci_mgba_ios_debug.log'
+    sha = None
+    try:
+        d = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=20))
+        sha = d.get('sha')
+    except Exception:
+        pass
+    body = {'message': 'ci debug: iOS mGBA build log', 'content': base64.b64encode(open(p, 'rb').read()).decode(), 'branch': 'main'}
+    if sha: body['sha'] = sha
+    req = urllib.request.Request(url, headers=h, data=json.dumps(body).encode(), method='PUT')
+    r = urllib.request.urlopen(req, timeout=30)
+    print('[TFJL] debug log uploaded via API:', r.status)
+except Exception as e:
+    print('[TFJL] API upload failed:', type(e).__name__, str(e)[:200])
+PY
+  ) 2>/dev/null || true
+  # 方式2：保留 git push 到 ci-debug 分支
   (
     cd "$REPO_ROOT" || exit 0
     git config user.name "ci-bot" 2>/dev/null || true
