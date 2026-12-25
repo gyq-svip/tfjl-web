@@ -100,9 +100,9 @@ class NesController {
     }
   }
 
-  Future<void> loadAsset() async {
-    final data = await rootBundle.load('assets/roms/contra.nes');
-    await load(data.buffer.asUint8List(), '超级玛丽 / 魂斗罗改版（内置）');
+  Future<void> loadAsset([String asset = 'assets/games/nes/contra.nes', String? name]) async {
+    final data = await rootBundle.load(asset);
+    await load(data.buffer.asUint8List(), name ?? asset.split('/').last);
   }
 
   Future<void> loadFile(String path, Uint8List bytes) async {

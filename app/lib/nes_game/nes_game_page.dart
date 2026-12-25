@@ -9,6 +9,8 @@ import '../bg_setting.dart';
 import '../ui_alpha.dart';
 import 'nes_controller.dart';
 import 'nes_layout.dart';
+import 'game_rom_cloud.dart';
+import 'nes_roms.dart';
 
 /// 🕹 NES 游戏页面：App 内可缩放浮层 + 仿 mqtt 自由画布按键布局
 class NesGamePage extends StatefulWidget {
@@ -27,6 +29,12 @@ class _NesGamePageState extends State<NesGamePage> {
   bool _bgSoundBefore = true; // 进入游戏前的背景声音设置，退出时恢复
   OverlayEntry? _mini;
   String _status = '加载中…';
+  List<BuiltinRom> _roms = [];
+  List<GameRom> _cloudRoms = [];
+  List<CachedGameRom> _cached = [];
+  String _cloudStatus = '';
+  String _currentAsset = '';
+  String? _currentCloudFile;
 
   late final VoidCallback _frameCb = () {
     if (mounted) setState(() {});
@@ -55,12 +63,168 @@ class _NesGamePageState extends State<NesGamePage> {
       _turboHz = hz;
       _alpha = BgSetting.opacity;
     });
+    // 内置游戏先秒开，云端清单与缓存放到后台，不阻塞进游戏
     try {
-      await _ctrl.loadAsset();
-      if (mounted) setState(() => _status = _ctrl.romName);
+      _roms = await loadBuiltinRoms();
+      final last = await loadLastRom();
+      BuiltinRom? chosen;
+      CachedGameRom? cachedChosen;
+      if (last != null && last.startsWith('cloud:')) {
+        final file = last.substring(6);
+        for (final c in await GameRomCloud.cachedList()) {
+          if (c.rom.file == file) { cachedChosen = c; break; }
+        }
+      }
+      if (last != null && !last.startsWith('cloud:')) {
+        for (final r in _roms) {
+          if (r.asset == last) { chosen = r; break; }
+        }
+      }
+      chosen ??= _roms.isNotEmpty ? _roms.first : null;
+      if (cachedChosen != null) {
+        await _openCached(cachedChosen);
+      } else if (chosen != null) {
+        await _openBuiltin(chosen);
+      } else {
+        await _ctrl.loadAsset();
+        if (mounted) setState(() => _status = _ctrl.romName);
+      }
     } catch (e) {
       if (mounted) setState(() => _status = '加载失败：$e');
     }
+    _refreshCloud();
+  }
+
+  Future<void> _openBuiltin(BuiltinRom rom) async {
+    setState(() => _status = '加载中…');
+    await _ctrl.loadAsset(rom.asset, rom.name);
+    _currentAsset = rom.asset;
+    _currentCloudFile = null;
+    await saveLastRom(rom.asset);
+    if (mounted) setState(() => _status = _ctrl.romName);
+  }
+
+  Future<void> _openCached(CachedGameRom c) async {
+    final dir = await GameRomCloud.cacheDir();
+    final path = '${dir.path}/${c.localFile}';
+    final bytes = await File(path).readAsBytes();
+    setState(() => _status = '加载中…');
+    await _ctrl.loadFile(path, bytes);
+    _currentAsset = '';
+    _currentCloudFile = c.rom.file;
+    await saveLastRom('cloud:${c.rom.file}');
+    if (mounted) setState(() => _status = _ctrl.romName);
+  }
+
+  /// 后台拉云端清单并同步本地缓存（断网不影响已缓存/内置游戏）
+  Future<void> _refreshCloud() async {
+    try {
+      final remote = await GameRomCloud.fetchIndex();
+      if (!mounted) return;
+      setState(() {
+        _cloudRoms = remote;
+        _cloudStatus = '云端 ${remote.length} 款 · 缓存中…';
+      });
+      final cached = await GameRomCloud.sync(remote);
+      if (!mounted) return;
+      setState(() {
+        _cached = cached;
+        _cloudStatus = '云端 ${remote.length} 款 · 已缓存 ${cached.length} 款';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _cloudStatus = '云端暂不可用（已缓存游戏仍可玩）');
+    }
+  }
+
+  /// 游戏库：内置（离线保底）+ 云端（后台管理、自动缓存）+ 本地文件
+  void _romMenu() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+          child: Row(children: [
+            const Text('🎮 游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+            const Spacer(),
+            TextButton.icon(onPressed: () { Navigator.pop(ctx); _refreshCloud(); },
+              icon: const Icon(Icons.refresh, size: 15, color: Color(0xFF4ECDC4)),
+              label: const Text('刷新云端', style: TextStyle(fontSize: 11, color: Color(0xFF4ECDC4)))),
+          ])),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+          child: Text('📦 内置（离线保底 · ${_roms.length} 款）',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
+        for (final r in _roms)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.sports_esports, size: 18, color: Color(0xFF4ECDC4)),
+            title: Text(r.name, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+            trailing: _currentAsset == r.asset && _currentCloudFile == null
+                ? const Icon(Icons.check, color: Color(0xFF7CFC9B))
+                : null,
+            onTap: () => Navigator.pop(ctx, 'builtin:${r.asset}'),
+          ),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+          child: Text('☁ 云端游戏（后台管理 · ${_cloudStatus.isEmpty ? '加载中…' : _cloudStatus}）',
+            style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
+        for (final r in _cloudRoms)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.cloud_download, size: 18, color: Color(0xFFFFD24A)),
+            title: Text(r.displayName, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+            subtitle: Text(_cached.any((c) => c.rom.file == r.file)
+                ? '已缓存到本地 · 点开即玩'
+                : '未缓存 · 点此下载（${(r.size / 1024).toStringAsFixed(0)} KB）',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+            trailing: _currentCloudFile == r.file
+                ? const Icon(Icons.check, color: Color(0xFF7CFC9B))
+                : null,
+            onTap: () => Navigator.pop(ctx, 'cloud:${r.file}'),
+          ),
+        if (_cloudRoms.isEmpty)
+          ListTile(dense: true,
+            title: Text(_cloudStatus.isEmpty ? '正在获取云端游戏列表…' : _cloudStatus,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.folder_open, size: 18, color: Color(0xFFFFD24A)),
+          title: const Text('📂 选择本地 .nes 游戏文件', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
+          onTap: () { Navigator.pop(ctx); _pickRom(); },
+        ),
+      ]))),
+    );
+    if (pick == null || !mounted) return;
+    try {
+      if (pick.startsWith('builtin:')) {
+        final asset = pick.substring(8);
+        for (final r in _roms) {
+          if (r.asset == asset) { await _openBuiltin(r); return; }
+        }
+      } else if (pick.startsWith('cloud:')) {
+        final file = pick.substring(6);
+        for (final r in _cloudRoms) {
+          if (r.file == file) { await _openCloud(r); return; }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _status = '加载失败：$e');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('❌ 加载失败：$e')));
+      }
+    }
+  }
+
+  Future<void> _openCloud(GameRom r) async {
+    for (final c in await GameRomCloud.cachedList()) {
+      if (c.rom.file == r.file) { await _openCached(c); return; }
+    }
+    if (!mounted) return;
+    setState(() => _status = '下载 ${r.displayName}…');
+    final c = await GameRomCloud.downloadOne(r);
+    if (c == null) throw Exception('下载失败，请检查网络');
+    if (!mounted) return;
+    final cached = await GameRomCloud.cachedList();
+    setState(() => _cached = cached);
+    await _openCached(c);
   }
 
   @override
@@ -98,6 +262,8 @@ class _NesGamePageState extends State<NesGamePage> {
       }
       setState(() => _status = '加载中…');
       await _ctrl.loadFile(path, bytes);
+      _currentAsset = '';
+      _currentCloudFile = null;
       if (mounted) setState(() => _status = _ctrl.romName);
     } catch (e) {
       if (mounted) {
@@ -191,6 +357,9 @@ class _NesGamePageState extends State<NesGamePage> {
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('⚙ 游戏设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFFFFD24A)),
+          title: Text('🎮 游戏库（内置 ${_roms.length} + 云端 ${_cloudRoms.length}）', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'roms')),
         ListTile(leading: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off,
             color: _ctrl.soundOn ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80)),
           title: Text(_ctrl.soundOn ? '游戏声音：开' : '游戏声音：关', style: const TextStyle(fontSize: 13)),
@@ -218,6 +387,9 @@ class _NesGamePageState extends State<NesGamePage> {
       ])),
     );
     switch (act) {
+      case 'roms':
+        _romMenu();
+        break;
       case 'sound':
         await _ctrl.setSound(!_ctrl.soundOn);
         if (mounted) setState(() {});
