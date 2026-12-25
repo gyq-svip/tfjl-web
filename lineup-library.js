@@ -628,7 +628,8 @@
     // ===== 新打法引擎已抽离到独立文件 script-style-engine.js（window.ScriptStyleEngine）=====
     //   兼容别名 __llNewRender / __llNewRefresh / __llNewRuleAdd… 由引擎自动挂载
 
-    // 保存当前生成的脚本到老马「合作脚本目录」（成功后 saveScriptToMaDir 会弹完整路径）
+    // 🔴 2026-12-25 活动脚本「保存到老马合作」：弹出保存脚本目录选择框 + 可修改文件名
+    //   （与需求墙「导入到老马 - 重命名」一致：选目录前可改名，不再静默直存）
     window.__llGenSaveMa = async function () {
         const ta = document.getElementById('llGenScriptText');
         const content = ta ? ta.value : '';
@@ -640,18 +641,60 @@
         const d = new Date();
         const stamp = d.getFullYear() + String(d.getMonth()+1).padStart(2,'0') + String(d.getDate()).padStart(2,'0');
         const hhmm = String(d.getHours()).padStart(2,'0') + String(d.getMinutes()).padStart(2,'0');
-        // 用用户点击的那天+组做文件名（如「第3天B组_20261222_1043.txt」），一眼知道是哪一组
         const g = window.__llCurGroup || {};
         const day = parseInt(String(g.lid || '').replace(/\D/g, ''), 10) || 1;
         const grp = g.side === 'teammate' ? 'B组' : 'A组';
-        const fileName = '第' + day + '天' + grp + '_' + stamp + '_' + hhmm + '.txt';
+        const defaultName = '第' + day + '天' + grp + '_' + stamp + '_' + hhmm + '.txt';
         const btn = document.getElementById('llGenSaveMaBtn');
-        const ok = await window.saveScriptToMaDir('coop', fileName, content);
-        if (ok && btn) {
-            const old = btn.textContent;
-            btn.textContent = '✅ 已保存';
-            setTimeout(function () { btn.textContent = old; }, 2000);
-        }
+        const ma = window.maDirs || {};
+        const dirs = [
+            ['coop', '🤝 合作脚本'], ['activity', '🎉 活动'], ['battle', '⚔ 对战JSON'],
+            ['battleMax', '📊 对战MAX'], ['screenshot', '📷 截图'],
+            ['logs', '📝 日志'], ['temp', '📄 临时脚本']
+        ].filter(function (x) { return !!ma[x[0]]; });
+
+        const old = document.getElementById('llSaveMaModal');
+        if (old) old.remove();
+        const m = document.createElement('div');
+        m.id = 'llSaveMaModal';
+        m.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);z-index:100003;display:flex;align-items:center;justify-content:center;padding:20px;';
+        m.onclick = function (e) { if (e.target === m) m.remove(); };
+        const cards = dirs.map(function (x) {
+            return '<div class="llSaveMaDir" data-key="' + x[0] + '" style="padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.05);cursor:pointer;display:flex;align-items:center;gap:8px;color:#fff;font-size:.85rem;">'
+                + '<span>' + x[1] + '</span><span style="color:rgba(255,255,255,.35);font-size:.68rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + String(ma[x[0]]).replace(/</g,'&lt;') + '</span></div>';
+        }).join('');
+        m.innerHTML = '<div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:2px solid rgba(255,152,0,.5);border-radius:16px;padding:22px;max-width:480px;width:100%;max-height:88vh;overflow-y:auto;">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">'
+            + '<span style="color:#ff9800;font-size:1.05rem;font-weight:bold;">📁 保存脚本</span>'
+            + '<span id="llSaveMaClose" style="cursor:pointer;color:rgba(255,255,255,.45);font-size:1.4rem;line-height:1;">×</span></div>'
+            + '<label style="display:block;color:rgba(255,255,255,.8);font-size:.78rem;margin-bottom:5px;">脚本文件名（可修改）：</label>'
+            + '<input id="llSaveMaName" value="' + defaultName.replace(/"/g,'&quot;') + '" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,152,0,.4);background:#2a2a4a;color:#fff;font-size:.9rem;">'
+            + '<div style="color:rgba(255,255,255,.5);font-size:.75rem;margin:12px 0 8px;">📁 保存到老马目录（点击即保存）：</div>'
+            + '<div style="display:flex;flex-direction:column;gap:6px;">' + (cards || '<div style="color:rgba(255,255,255,.4);font-size:.8rem;">⚠️ 未配置老马目录，请先在「APP本地设置」配置</div>') + '</div>'
+            + '<button id="llSaveMaCancel" style="width:100%;margin-top:12px;padding:9px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">取消</button>'
+            + '</div>';
+        document.body.appendChild(m);
+        const inp = m.querySelector('#llSaveMaName');
+        inp.focus();
+        const dot = inp.value.lastIndexOf('.');
+        if (dot > 0) inp.setSelectionRange(0, dot); else inp.select();
+        m.querySelector('#llSaveMaClose').onclick = function () { m.remove(); };
+        m.querySelector('#llSaveMaCancel').onclick = function () { m.remove(); };
+        const save = async function (key) {
+            let name = (inp.value || '').trim();
+            if (!name) { alert('文件名不能为空'); return; }
+            if (!/\.(txt|json)$/i.test(name)) name += '.txt';
+            const ok = await window.saveScriptToMaDir(key, name, content);
+            if (ok && btn) {
+                const oldTxt = btn.textContent;
+                btn.textContent = '✅ 已保存';
+                setTimeout(function () { btn.textContent = oldTxt; }, 2000);
+            }
+            m.remove();
+        };
+        m.querySelectorAll('.llSaveMaDir').forEach(function (card) {
+            card.onclick = function () { save(card.getAttribute('data-key')); };
+        });
     };
     window._llGenScript = async function (tab, lid, side) {
         try {
