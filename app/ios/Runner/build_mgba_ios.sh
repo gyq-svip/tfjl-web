@@ -8,9 +8,30 @@ OUT="$PROJECT_DIR/libmgba_libretro.a"
 ROOT="${BUILD_ROOT:-$PROJECT_DIR/../../native_gba}/tfjl_ios"
 SRC="$ROOT/mgba_src"
 BLD="$ROOT/cmake_${CONFIGURATION:-Release}_${SDK_NAME:-iphoneos}"
+LOG="$ROOT/build_${CONFIGURATION:-Release}_${SDK_NAME:-iphoneos}.log"
+mkdir -p "$ROOT"
+: > "$LOG"
+exec > "$LOG" 2>&1
+trap '
+  RC=$?
+  if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+    {
+      echo "### TFJL iOS mGBA build (rc=$RC)"
+      echo "<details><summary>build log</summary>"
+      echo ""
+      echo "~~~"
+      tail -n 120 "$LOG"
+      echo "~~~"
+      echo "</details>"
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  cat "$LOG"
+  exit $RC
+' EXIT
+
+echo "[TFJL] SDKROOT=${SDKROOT:-iphoneos} ARCHS=${ARCHS:-arm64} DEPLOY=${IPHONEOS_DEPLOYMENT_TARGET:-12.0}"
 
 if [ ! -f "$SRC/CMakeLists.txt" ]; then
-  mkdir -p "$ROOT"
   git init -q "$SRC"
   (
     cd "$SRC"
@@ -25,6 +46,7 @@ fi
 
 cmake -S "$SRC" -B "$BLD" \
   -DCMAKE_SYSTEM_NAME=iOS \
+  -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DCMAKE_OSX_SYSROOT="${SDKROOT:-iphoneos}" \
   -DCMAKE_OSX_ARCHITECTURES="${ARCHS:-arm64}" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-12.0}" \
@@ -37,4 +59,4 @@ cmake -S "$SRC" -B "$BLD" \
   -DUSE_LZMA=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DENABLE_DEBUGGERS=OFF -DENABLE_GDB_STUB=OFF
 cmake --build "$BLD" --target mgba_libretro -j4
 cp "$BLD/mgba_libretro.a" "$OUT"
-echo "[TFJL] iOS mGBA static core built: $OUT"
+echo "[TFJL] iOS mGBA static core built: $OUT ($(wc -c < "$OUT") bytes)"
