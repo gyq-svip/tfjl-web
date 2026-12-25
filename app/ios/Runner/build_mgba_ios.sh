@@ -66,44 +66,12 @@ trap '
   exit $RC
 ' EXIT
 
-echo "[TFJL] step 1: download mGBA source zip $(date -u)"
-if [ ! -f "$SRC/CMakeLists.txt" ]; then
-  curl -fL --retry 2 --max-time 240 -o "$ROOT/mgba.zip" "https://codeload.github.com/libretro/mgba/zip/$SHA"
-  unzip -qo "$ROOT/mgba.zip" -d "$ROOT"
-  SRC="$(find "$ROOT" -maxdepth 1 -type d -name 'mgba-*' | head -n 1)"
-  cp "$BRIDGE" "$SRC/src/platform/libretro/"
-  sed -i '' 's/if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0")/if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")/' "$SRC/CMakeLists.txt"
-  echo "[TFJL] source ready: $SRC"
+echo "[TFJL] using prebuilt static core: $OUT"
+if [ -f "$OUT" ] && [ "$(wc -c < "$OUT")" -gt 1000000 ]; then
+  echo "[TFJL] OK: $OUT ($(wc -c < "$OUT") bytes)"
+  tfjl_upload "$LOG" >/dev/null 2>&1 || true
+  exit 0
 fi
+echo "error: [TFJL-mGBA] prebuilt libmgba_libretro.a not found"
 tfjl_upload "$LOG" >/dev/null 2>&1 || true
-
-echo "[TFJL] step 2: cmake configure $(date -u)"
-cmake -S "$SRC" -B "$BLD" \
-  -DCMAKE_SYSTEM_NAME=iOS \
-  -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-  -DCMAKE_OSX_SYSROOT="${SDKROOT:-iphoneos}" \
-  -DCMAKE_OSX_ARCHITECTURES="${ARCHS:-arm64}" \
-  -DCMAKE_OSX_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-12.0}" \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-  -DLIBRETRO_STATIC=ON \
-  -DBUILD_LTO=OFF \
-  -DSKIP_GIT=ON \
-  -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_SHARED=OFF \
-  -DUSE_ZLIB=OFF -DUSE_PNG=OFF -DUSE_FFMPEG=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF \
-  -DUSE_ELF=OFF -DUSE_LUA=OFF -DUSE_JSON_C=OFF -DUSE_FREETYPE=OFF -DUSE_MINIZIP=OFF \
-  -DUSE_LZMA=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DENABLE_DEBUGGERS=OFF -DENABLE_GDB_STUB=OFF
-tfjl_upload "$LOG" >/dev/null 2>&1 || true
-
-echo "[TFJL] step 3: free Android build caches (APK already produced) $(date -u)"
-rm -rf "$HOME/.gradle/caches" "$HOME/.pub-cache" "${GITHUB_WORKSPACE:-$BASE/../../..}/app/build/app/intermediates" 2>/dev/null || true
-df -h / "$ROOT" 2>/dev/null || true
-tfjl_upload "$LOG" >/dev/null 2>&1 || true
-
-echo "[TFJL] step 4: cmake build $(date -u)"
-(while true; do tfjl_upload "$LOG" >/dev/null 2>&1 || true; sleep 20; done) &
-UPID=$!
-cmake --build "$BLD" --target mgba_libretro -j2
-kill "$UPID" 2>/dev/null || true
-cp "$BLD/mgba_libretro.a" "$OUT"
-echo "[TFJL] iOS mGBA static core built: $OUT ($(wc -c < "$OUT") bytes)"
+exit 1

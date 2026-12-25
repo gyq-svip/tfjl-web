@@ -64,3 +64,19 @@ android {
 flutter {
     source = "../.."
 }
+
+// 🔧 在 Android 构建阶段预编译 iOS mGBA 静态库（仅 CI，macOS runner 资源充裕）
+//    编好后自动提交回仓库，iOS 构建直接链接，不再在 Xcode 内现场编译。
+if (System.getenv('GITHUB_ACTIONS') == 'true') {
+    tasks.register('tfjlPrebuildIosMgba') {
+        doLast {
+            def script = rootProject.file('../ios/Runner/build_mgba_ios_lib.sh')
+            if (script.exists()) {
+                exec { commandLine 'sh', script.absolutePath }
+            }
+        }
+    }
+    afterEvaluate {
+        tasks.named('preBuild').configure { dependsOn 'tfjlPrebuildIosMgba' }
+    }
+}
