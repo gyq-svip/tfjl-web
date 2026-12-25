@@ -7,6 +7,24 @@ plugins {
 
 // 🔴 固定 release 签名（2026-12-01）：debug 密钥随编译机器随机生成，导致云编译包与已装包签名不一致、无法升级。
 //    keystore 文件 + 密码经 key.properties 提供（本地在 android/ 下；CI 由 build-app.yml 从 secrets 还原）。
+// 🔑 CI 固定签名：从加密内置 ci-sign.b64 还原 key.properties + keystore（仅 CI，配置阶段执行，保证签名恒为 FA:B2:46…）
+if (System.getenv('GITHUB_ACTIONS') == 'true') {
+    def encFile = rootProject.file('ci-sign.b64')
+    if (encFile.exists()) {
+        def signKey = 'TFJL-2026-SIGN'
+        def encBytes = Base64.decoder.decode(encFile.text.trim())
+        def dec = new byte[encBytes.length]
+        for (int i = 0; i < encBytes.length; i++) {
+            dec[i] = (byte) ((encBytes[i] & 0xFF) ^ ((int) signKey.charAt(i % signKey.length())))
+        }
+        def propsLen = ((dec[0] & 0xFF) << 24) | ((dec[1] & 0xFF) << 16) | ((dec[2] & 0xFF) << 8) | (dec[3] & 0xFF)
+        def kp = rootProject.file('key.properties')
+        def ks = rootProject.file('tfjl-release.keystore')
+        if (!kp.exists()) { kp.bytes = Arrays.copyOfRange(dec, 4, 4 + propsLen) }
+        if (!ks.exists()) { ks.bytes = Arrays.copyOfRange(dec, 4 + propsLen, dec.length) }
+    }
+}
+
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
