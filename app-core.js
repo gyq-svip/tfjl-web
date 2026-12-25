@@ -28127,10 +28127,11 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
                 modal.innerHTML = `
             <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:2px solid rgba(255,152,0,0.5);border-radius:16px;padding:24px;max-width:480px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);max-height:85vh;overflow-y:auto;">
                 <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:16px;">
-                    <div>
+                    <div style="flex:1;min-width:0;">
                         <span style="color:#ff9800;font-size:1.1rem;font-weight:bold;">${escapeHtml(opts.title || '📥 保存脚本')}</span>
-                        <div style="color:#fff;font-size:0.9rem;margin-top:4px;word-break:break-all;">${escapeHtml(fileName)}</div>
-                        <div style="color:rgba(255,255,255,0.35);font-size:0.7rem;">${fileSizeKB} KB</div>
+                        <div style="color:rgba(255,255,255,0.75);font-size:0.75rem;margin:8px 0 4px;">脚本文件名（可修改）：</div>
+                        <input id="_dlFileNameInput" value="${escapeHtml(fileName)}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,152,0,0.5);background:#2a2a4a;color:#fff;font-size:0.88rem;">
+                        <div style="color:rgba(255,255,255,0.35);font-size:0.7rem;margin-top:3px;">${fileSizeKB} KB</div>
                     </div>
                     <span id="_dlClose" style="cursor:pointer;color:rgba(255,255,255,0.4);font-size:1.5rem;line-height:1;transition:color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,0.4)'">×</span>
                 </div>
@@ -28162,32 +28163,50 @@ ${maSection}
                 modal.onclick = function(e) { if (e.target === modal) { modal.remove(); resolve(false); } };
 
                 let selectedCustomFolder = '';
+                const _fnInput = document.getElementById('_dlFileNameInput');
+                if (_fnInput) _fnInput.oninput = function () {
+                    const cp = document.getElementById('_customFullPath');
+                    if (cp && selectedCustomFolder) cp.textContent = selectedCustomFolder.replace(/[\\/]+$/, '') + '\\' + (_finalName());
+                };
 
                 // Close / Cancel
                 document.getElementById('_dlClose').onclick = () => { modal.remove(); resolve(false); };
                 document.getElementById('_cancelDownloadBtn').onclick = () => { modal.remove(); resolve(false); };
 
+                // 🔴 2026-12-25 文件名置顶可修改：改完名字直接点目录保存（所有入口复用同一套模板）
+                function _finalName() {
+                    const inp = document.getElementById('_dlFileNameInput');
+                    const v = inp ? String(inp.value || '').trim() : fileName;
+                    return v || fileName;
+                }
+                function _withFinalName(savePath) {
+                    const sep = Math.max(savePath.lastIndexOf('\\'), savePath.lastIndexOf('/'));
+                    return (sep >= 0 ? savePath.slice(0, sep + 1) : '') + _finalName();
+                }
+
                 // Save helpers
                 async function doSave(savePath) {
+                    const target = _withFinalName(savePath);
+                    const finalName = _finalName();
                     modal.remove();
                     try {
                         if (opts.binary) {
-                            await invokeFn('write_binary_file', { filePath: savePath, content_base64: content });
+                            await invokeFn('write_binary_file', { filePath: target, content_base64: content });
                         } else {
-                            await invokeFn('write_text_file', { filePath: savePath, content: content });
+                            await invokeFn('write_text_file', { filePath: target, content: content });
                         }
-                        if (typeof opts.onSaved === 'function') opts.onSaved(savePath);
-                        else showToast('✅ 已保存: ' + fileName);
+                        if (typeof opts.onSaved === 'function') opts.onSaved(target);
+                        else showToast('✅ 已保存: ' + finalName);
                         resolve(true);
                     } catch (e) {
                         console.warn('Tauri保存失败，降级到浏览器下载:', e);
                         if (opts.binary) {
                             try {
                                 const bytes = _b64ToBytes(content);
-                                _downloadBlobBytes(fileName, bytes);
+                                _downloadBlobBytes(finalName, bytes);
                             } catch (e2) { showToast('保存失败：' + (e && e.message || e), 'error'); }
-                        } else if (typeof opts.fallback === 'function') opts.fallback(fileName, content);
-                        else _downloadScriptBlob(fileName, content);
+                        } else if (typeof opts.fallback === 'function') opts.fallback(finalName, content);
+                        else _downloadScriptBlob(finalName, content);
                         resolve(true);
                     }
                 }
@@ -28209,7 +28228,7 @@ ${maSection}
                         selectedCustomFolder = folder;
                         document.getElementById('_selectedFolderText').textContent = folder;
                         document.getElementById('_selectedFolderText').style.color = 'rgba(255,255,255,0.8)';
-                        const fullPath = folder.replace(/[\\/]+$/, '') + '\\' + fileName;
+                        const fullPath = folder.replace(/[\\/]+$/, '') + '\\' + _finalName();
                         document.getElementById('_customFullPath').textContent = fullPath;
                         document.getElementById('_customPreview').style.display = 'block';
                     } catch (e) {
@@ -28220,7 +28239,7 @@ ${maSection}
                 // 自定义文件夹 — 确认保存
                 document.getElementById('_saveToCustomBtn').onclick = () => {
                     if (!selectedCustomFolder) return;
-                    const savePath = selectedCustomFolder.replace(/[\\/]+$/, '') + '\\' + fileName;
+                    const savePath = selectedCustomFolder.replace(/[\\/]+$/, '') + '\\' + _finalName();
                     doSave(savePath);
                 };
             });
