@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 云端 ROM 条目（来自 https://gyq-svip.github.io/tfjl-web/games/<system>/index.json）
+/// 云端 ROM 条目（来自 Gitee tfjl-app-store/games/<system>/index.json）
 class GameRom {
   const GameRom({
     required this.name,
@@ -43,6 +44,9 @@ class CachedGameRom {
 /// 内置游戏离线保底；云端游戏首次联网下载后离线可玩，远端删除后自动清理本地缓存。
 class GameRomCloud {
   static const String platform = 'nes'; // 未来 GBA 只需新增一个平台实例
+  // 首选 Gitee 主域公开 Contents API（国内快、无需令牌、绕开 raw.giteeusercontent.com）
+  static const _giteeApi = 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-app-store/contents/games/$platform/';
+  // GitHub 兜底
   static const _indexUrl = 'https://gyq-svip.github.io/tfjl-web/games/$platform/index.json';
   static const _pagesBase = 'https://gyq-svip.github.io/tfjl-web/games/$platform/';
   static const _rawBase = 'https://raw.githubusercontent.com/gyq-svip/tfjl-web/main/games/$platform/';
@@ -59,21 +63,50 @@ class GameRomCloud {
     return dir;
   }
 
-  /// 拉取云端清单（Pages CDN，无需 GitHub API，不占 API 限流）
+  static String get _ext => platform == 'gba' ? '.gba' : '.nes';
+
+  /// 拉取云端清单（首选 Gitee 主域 API，失败回退 GitHub Pages）
   static Future<List<GameRom>> fetchIndex() async {
-    final r = await http.get(
-      Uri.parse('$_indexUrl?t=${DateTime.now().millisecondsSinceEpoch}'),
-      headers: {'Cache-Control': 'no-cache'},
-    ).timeout(const Duration(seconds: 8));
-    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-    final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-    final items = (j['items'] as List?) ?? [];
-    return items
-        .whereType<Map>()
-        .map((m) => GameRom.fromJson(Map<String, dynamic>.from(m)))
-        .where((e) => e.file.toLowerCase().endsWith('.nes'))
-        .toList();
+    Exception? lastErr;
+    // 1) Gitee 公开 Contents API：content 为 base64，无需令牌
+    try {
+      final r = await http.get(
+        Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}'),
+      ).timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) {
+        final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+        final b64 = (j['content'] ?? '').toString().replaceAll(RegExp(r'\s'), '');
+        if (b64.isNotEmpty) {
+          final idx = jsonDecode(utf8.decode(base64Decode(b64))) as Map<String, dynamic>;
+          return _parseItems(idx['items'] as List?);
+        }
+      }
+      lastErr = Exception('Gitee HTTP ${r.statusCode}');
+    } catch (e) {
+      lastErr = e is Exception ? e : Exception(e.toString());
+    }
+    // 2) 兜底 GitHub Pages
+    try {
+      final r = await http.get(
+        Uri.parse('$_indexUrl?t=${DateTime.now().millisecondsSinceEpoch}'),
+        headers: {'Cache-Control': 'no-cache'},
+      ).timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) {
+        final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+        return _parseItems(j['items'] as List?);
+      }
+      lastErr = Exception('GitHub HTTP ${r.statusCode}');
+    } catch (e) {
+      lastErr = e is Exception ? e : Exception(e.toString());
+    }
+    throw lastErr ?? Exception('清单获取失败');
   }
+
+  static List<GameRom> _parseItems(List? items) => (items ?? [])
+      .whereType<Map>()
+      .map((m) => GameRom.fromJson(Map<String, dynamic>.from(m)))
+      .where((e) => e.file.toLowerCase().endsWith(_ext))
+      .toList();
 
   /// 读本地已缓存清单（自动过滤文件已不存在的条目）
   static Future<List<CachedGameRom>> cachedList() async {
@@ -108,7 +141,13 @@ class GameRomCloud {
   /// 同款 ROM 的本地文件名（用 sha 前 12 位避免重名/覆盖）
   static String _localName(GameRom r) {
     final safeSha = r.sha.replaceAll(RegExp(r'[^0-9a-zA-Z]'), '');
-    return '${safeSha.isEmpty ? 'rom' : safeSha.substring(0, safeSha.length < 12 ? safeSha.length : 12)}.nes';
+    return '${safeSha.isEmpty ? 'rom' : safeSha.substring(0, safeSha.length < 12 ? safeSha.length : 12)}$_ext';
+  }
+
+  static bool _validRom(Uint8List b) {
+    if (b.length < 16) return false;
+    if (platform == 'nes') return b[0] == 0x4E && b[1] == 0x45 && b[2] == 0x53;
+    return true; // GBA 等其它平台只校验最小长度
   }
 
   static Future<File> _download(GameRom r) async {
@@ -117,11 +156,31 @@ class GameRomCloud {
     final tmp = File('${target.path}.part');
     final encoded = Uri.encodeComponent(r.file);
     Exception? lastErr;
+
+    // 1) 首选 Gitee 主域 API（公开仓库无需令牌，返回 base64 content）
+    try {
+      final req = await http.get(Uri.parse('$_giteeApi$encoded')).timeout(const Duration(seconds: 40));
+      if (req.statusCode == 200) {
+        final j = jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>;
+        final b64 = (j['content'] ?? '').toString().replaceAll(RegExp(r'\s'), '');
+        final bytes = b64.isNotEmpty ? base64Decode(b64) : Uint8List(0);
+        if (_validRom(bytes)) {
+          await tmp.writeAsBytes(bytes);
+          if (await target.exists()) await target.delete();
+          await tmp.rename(target.path);
+          return target;
+        }
+      }
+      lastErr = Exception('Gitee HTTP ${req.statusCode}');
+    } catch (e) {
+      lastErr = e is Exception ? e : Exception(e.toString());
+    }
+
+    // 2) 兜底 GitHub Pages / raw 二进制
     for (final base in [_pagesBase, _rawBase]) {
       try {
         final req = await http.Client().get(Uri.parse('$base$encoded')).timeout(const Duration(seconds: 25));
-        if (req.statusCode == 200 && req.bodyBytes.length >= 16 &&
-            req.bodyBytes[0] == 0x4E && req.bodyBytes[1] == 0x45 && req.bodyBytes[2] == 0x53) {
+        if (req.statusCode == 200 && _validRom(req.bodyBytes)) {
           await tmp.writeAsBytes(req.bodyBytes);
           if (await target.exists()) await target.delete();
           await tmp.rename(target.path);

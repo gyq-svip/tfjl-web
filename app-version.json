@@ -1,9 +1,9 @@
 {
-  "version": "2.2.0",
+  "version": "2.2.1",
   "apk": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v2.2.0.apk",
   "ipa": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v2.2.0.ipa",
-  "body": "新增：内置 NES 模拟器（7款内置游戏+后台云端上传/删除/改名+本地缓存）、活动脚本保存弹窗层级修复",
-  "updated": "2026-12-25 09:24",
+  "body": "新增：内置NES模拟器(7款)+云端游戏库(Gitee上传/删除/改名+本地缓存)、活动脚本保存弹窗置顶修复",
+  "updated": "2026-12-25 09:51",
   "apk2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-android-v2.2.0.apk",
   "ipa2": "https://raw.githubusercontent.com/gyq-svip/tfjl-web/releases/tfjl-ios-v2.2.0.ipa"
 }
