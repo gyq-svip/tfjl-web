@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
+import '../bg_setting.dart';
+import '../ui_alpha.dart';
 import 'nes_controller.dart';
 import 'nes_layout.dart';
 
@@ -21,6 +23,8 @@ class _NesGamePageState extends State<NesGamePage> {
   List<NesWidgetItem> _items = NesLayout.defaults();
   bool _editing = false; // false = 锁定（正常游玩），true = 编辑布局
   int _turboHz = 10;
+  double _alpha = 1.0; // 底层动画背景可见度（BgSetting.opacity）
+  bool _bgSoundBefore = true; // 进入游戏前的背景声音设置，退出时恢复
   OverlayEntry? _mini;
   String _status = '加载中…';
 
@@ -35,6 +39,13 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   Future<void> _init() async {
+    // 进入游戏自动静音背景视频声音，退出时恢复用户原设置
+    _bgSoundBefore = BgSetting.soundOn;
+    if (_bgSoundBefore) {
+      await BgSetting.setSound(false);
+      UiAlpha.notifier.notifyListeners(); // 触发 main.dart 重建 BgLayer
+    }
+    await _ctrl.initAudio();
     final items = await NesLayout.load();
     final hz = await NesLayout.loadTurboHz();
     _ctrl.addFrameListener(_frameCb);
@@ -42,6 +53,7 @@ class _NesGamePageState extends State<NesGamePage> {
     setState(() {
       _items = items;
       _turboHz = hz;
+      _alpha = BgSetting.opacity;
     });
     try {
       await _ctrl.loadAsset();
@@ -56,6 +68,10 @@ class _NesGamePageState extends State<NesGamePage> {
     _mini?.remove();
     _ctrl.removeFrameListener(_frameCb);
     _ctrl.dispose();
+    // 退出游戏恢复背景声音
+    if (_bgSoundBefore && !BgSetting.soundOn) {
+      BgSetting.setSound(true).then((_) => UiAlpha.notifier.notifyListeners());
+    }
     super.dispose();
   }
 
@@ -68,34 +84,45 @@ class _NesGamePageState extends State<NesGamePage> {
 
   Future<void> _pickRom() async {
     try {
+      // 用 FileType.any 避免部分 Android 文件选择器按 .nes 扩展名过滤后列表为空
       final res = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['nes'],
+        type: FileType.any,
         withData: false,
       );
       final path = res?.files.first.path;
-      if (path == null) return;
+      if (path == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未选择文件')));
+        return;
+      }
       final bytes = await File(path).readAsBytes();
+      if (bytes.length < 16 || bytes[0] != 0x4E || bytes[1] != 0x45 || bytes[2] != 0x53) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('❌ 不是有效的 .nes 游戏文件')));
+        return;
+      }
       setState(() => _status = '加载中…');
       await _ctrl.loadFile(path, bytes);
       if (mounted) setState(() => _status = _ctrl.romName);
     } catch (e) {
-      if (mounted) setState(() => _status = 'ROM 读取失败：$e');
+      if (mounted) {
+        setState(() => _status = 'ROM 读取失败：$e');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('❌ 读取失败：$e')));
+      }
     }
   }
 
-  void _addWidget(NesWidgetType type) {
-    final id = '${type.name}_${DateTime.now().millisecondsSinceEpoch}';
+  void _addWidget(NesWidgetType type, [String? btn]) {
+    final id = '${type.name}${btn ?? ''}_${DateTime.now().millisecondsSinceEpoch}';
     final size = switch (type) {
       NesWidgetType.screen => const Size(320, 300),
       NesWidgetType.dpad => const Size(136, 136),
       NesWidgetType.joystick => const Size(130, 130),
       NesWidgetType.abxy => const Size(130, 130),
+      NesWidgetType.singleBtn => const Size(56, 56),
       NesWidgetType.startSelect => const Size(110, 48),
     };
     setState(() {
       _items.add(NesWidgetItem(
-        id: id, type: type,
+        id: id, type: type, btn: btn,
         x: (nesCanvasBaseW - size.width) / 2,
         y: 320, w: size.width, h: size.height,
       ));
@@ -104,20 +131,39 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   void _addMenu() async {
-    final t = await showModalBottomSheet<NesWidgetType>(
+    // A/B/X/Y 可单独添加，位置自由摆放；同时保留整组 ABXY 快捷选项
+    const opts = <MapEntry<NesWidgetType, String?>>[
+      MapEntry(NesWidgetType.screen, null),
+      MapEntry(NesWidgetType.joystick, null),
+      MapEntry(NesWidgetType.dpad, null),
+      MapEntry(NesWidgetType.singleBtn, 'a'),
+      MapEntry(NesWidgetType.singleBtn, 'b'),
+      MapEntry(NesWidgetType.singleBtn, 'x'),
+      MapEntry(NesWidgetType.singleBtn, 'y'),
+      MapEntry(NesWidgetType.abxy, null),
+      MapEntry(NesWidgetType.startSelect, null),
+    ];
+    final pick = await showModalBottomSheet<MapEntry<NesWidgetType, String?>>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
-          child: Text('＋ 添加控件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        for (final type in NesWidgetType.values)
+          child: Text('＋ 添加控件（A/B/X/Y 可单独添加）', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        for (final o in opts)
           ListTile(
-            leading: Text(NesWidgetItem.label(type), style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-            onTap: () => Navigator.pop(ctx, type),
+            dense: true,
+            leading: Text(NesWidgetItem.label(o.key, o.value), style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+            onTap: () => Navigator.pop(ctx, o),
           ),
-      ])),
+      ]))),
     );
-    if (t != null) _addWidget(t);
+    if (pick != null) _addWidget(pick.key, pick.value);
+  }
+
+  void _removeWidget(NesWidgetItem item) {
+    _ctrl.stopAllTurbo();
+    setState(() => _items.removeWhere((e) => e.id == item.id));
+    _persist();
   }
 
   void _turboMenu() async {
@@ -137,6 +183,108 @@ class _NesGamePageState extends State<NesGamePage> {
       setState(() => _turboHz = hz);
       NesLayout.saveTurboHz(hz);
     }
+  }
+
+  /// 透明度调节：让游戏层透出底层动画背景
+  /// 更多设置菜单（避免顶栏按钮过多溢出导致点不到）
+  void _moreMenu() async {
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(12),
+          child: Text('⚙ 游戏设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        ListTile(leading: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off,
+            color: _ctrl.soundOn ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80)),
+          title: Text(_ctrl.soundOn ? '游戏声音：开' : '游戏声音：关', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'sound')),
+        ListTile(leading: Icon(Icons.opacity, color: Color(0xFF4ECDC4)),
+          title: Text('动画背景亮度 ${(_alpha * 100).round()}%', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'alpha')),
+        ListTile(leading: Icon(Icons.flash_on, color: Color(0xFFFFD24A)),
+          title: Text('X/Y 连击频率 $_turboHz 次/秒', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'turbo')),
+        ListTile(leading: Icon(_ctrl.paused ? Icons.play_arrow : Icons.pause),
+          title: Text(_ctrl.paused ? '继续游戏' : '暂停游戏', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'pause')),
+        ListTile(leading: Icon(Icons.restart_alt),
+          title: Text('重开游戏', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'reset')),
+        if (_editing) ...[
+          ListTile(leading: Icon(Icons.add_circle_outline, color: Color(0xFF7CFC9B)),
+            title: Text('添加控件（A/B/X/Y 可单独加）', style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'add')),
+          ListTile(leading: Icon(Icons.restore),
+            title: Text('恢复默认布局（摇杆）', style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'restore')),
+        ],
+      ])),
+    );
+    switch (act) {
+      case 'sound':
+        await _ctrl.setSound(!_ctrl.soundOn);
+        if (mounted) setState(() {});
+        break;
+      case 'alpha':
+        _alphaMenu();
+        break;
+      case 'turbo':
+        _turboMenu();
+        break;
+      case 'pause':
+        setState(() => _ctrl.togglePause());
+        break;
+      case 'reset':
+        setState(() => _ctrl.reset());
+        break;
+      case 'add':
+        _addMenu();
+        break;
+      case 'restore':
+        setState(() => _items = NesLayout.defaults());
+        _persist();
+        break;
+    }
+  }
+
+  void _setBgOpacity(double v) {
+    BgSetting.opacity = v.clamp(0.15, 1.0);
+    BgSetting.save(); // 同步存盘（与主页背景设置一致）
+    UiAlpha.notifier.notifyListeners(); // 触发 main.dart 底层 BgLayer 重建
+    setState(() => _alpha = BgSetting.opacity);
+  }
+
+  void _alphaMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Text('💧 动画背景亮度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              const Spacer(),
+              Text('${(_alpha * 100).round()}%', style: const TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
+            ]),
+            const SizedBox(height: 8),
+            Slider(
+              value: _alpha, min: 0.15, max: 1.0, divisions: 17,
+              activeColor: const Color(0xFF7CFC9B),
+              onChanged: (v) { setS(() => {}); _setBgOpacity(v); },
+            ),
+            const Text('调节底层动画背景的明暗，游戏画面和按键保持清晰', style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+            const SizedBox(height: 6),
+            Row(children: [
+              for (final v in [0.35, 0.6, 0.85, 1.0])
+                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: OutlinedButton(onPressed: () => _setBgOpacity(v),
+                    child: Text('${(v * 100).round()}%', style: const TextStyle(fontSize: 10))))),
+            ]),
+          ]),
+        ),
+      )),
+    );
   }
 
   /// 最小化成 App 内右下角悬浮球（iOS/Android 通用）
@@ -162,28 +310,20 @@ class _NesGamePageState extends State<NesGamePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C18),
+      backgroundColor: Colors.transparent, // 透出 main.dart 底层 BgLayer 动画背景
       appBar: AppBar(
-        backgroundColor: const Color(0xFF16162C),
-        title: Text('🕹 NES 模拟器 · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
+        backgroundColor: const Color(0x9916162C), // 半透明，透出底层动画背景
+        elevation: 0,
+        title: Text('🕹 NES · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(tooltip: '${_editing ? "锁定布局" : "编辑布局"}',
-            icon: Icon(_editing ? Icons.lock_open : Icons.lock, size: 18, color: _editing ? const Color(0xFFFFD24A) : const Color(0xFF7CFC9B)),
+            icon: Icon(_editing ? Icons.lock_open : Icons.lock, size: 20, color: _editing ? const Color(0xFFFFD24A) : const Color(0xFF7CFC9B)),
             onPressed: () => _setEditing(!_editing)),
-          if (_editing) ...[
-            IconButton(tooltip: '添加控件', icon: const Icon(Icons.add_circle_outline, size: 19), onPressed: _addMenu),
-            IconButton(tooltip: '恢复默认布局', icon: const Icon(Icons.restore, size: 18), onPressed: () {
-              setState(() => _items = NesLayout.defaults());
-              _persist();
-            }),
-          ],
-          IconButton(tooltip: 'X/Y 连击频率', icon: const Icon(Icons.flash_on, size: 18, color: Color(0xFFFFD24A)), onPressed: _turboMenu),
-          IconButton(tooltip: '选择本地 .nes', icon: const Icon(Icons.folder_open, size: 18), onPressed: _pickRom),
-          IconButton(tooltip: _ctrl.paused ? '继续' : '暂停', icon: Icon(_ctrl.paused ? Icons.play_arrow : Icons.pause, size: 18),
-            onPressed: () { setState(() => _ctrl.togglePause()); }),
-          IconButton(tooltip: '重开', icon: const Icon(Icons.restart_alt, size: 18), onPressed: () => setState(() => _ctrl.reset())),
-          IconButton(tooltip: '最小化悬浮', icon: const Icon(Icons.minimize, size: 18), onPressed: _minimize),
+          IconButton(tooltip: '选择本地 .nes 游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
+            onPressed: _pickRom),
+          IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, size: 20), onPressed: _moreMenu),
+          IconButton(tooltip: '最小化悬浮', icon: const Icon(Icons.minimize, size: 20), onPressed: _minimize),
         ],
       ),
       body: LayoutBuilder(builder: (context, con) {
@@ -221,9 +361,18 @@ class _NesGamePageState extends State<NesGamePage> {
             border: Border.all(color: const Color(0xFF7CFC9B), width: 1.2),
           ), alignment: Alignment.topLeft,
           child: Padding(padding: const EdgeInsets.all(2),
-            child: Text(NesWidgetItem.label(item.type),
+            child: Text(NesWidgetItem.label(item.type, item.btn),
                 style: const TextStyle(fontSize: 8, color: Color(0xFF07231F),
                     backgroundColor: Color(0xCC7CFC9B))))),
+        ),
+      ),
+      // 右上角 ✕ 删除控件
+      Positioned(
+        right: 0, top: 0,
+        child: GestureDetector(
+          onTap: () => _removeWidget(item),
+          child: Container(width: 18, height: 18, color: const Color(0xDDFF8A80),
+            child: const Icon(Icons.close, size: 12, color: Colors.white)),
         ),
       ),
       Positioned(
@@ -270,7 +419,7 @@ class _NesGamePageState extends State<NesGamePage> {
     switch (item.type) {
       case NesWidgetType.screen:
         return Container(
-          decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(4),
+          decoration: BoxDecoration(color: Colors.transparent, borderRadius: BorderRadius.circular(4),
             border: Border.all(color: const Color(0x44FFFFFF))),
           child: _ctrl.frame == null
               ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
@@ -282,6 +431,9 @@ class _NesGamePageState extends State<NesGamePage> {
         return _Joystick(ctrl: _ctrl, locked: !_editing);
       case NesWidgetType.abxy:
         return _Abxy(ctrl: _ctrl, turboHz: _turboHz, locked: !_editing);
+      case NesWidgetType.singleBtn:
+        return _SingleButton(ctrl: _ctrl, turboHz: _turboHz, locked: !_editing,
+          label: (item.btn ?? 'a').toUpperCase(), btn: item.btn ?? 'a');
       case NesWidgetType.startSelect:
         return _StartSelect(ctrl: _ctrl, locked: !_editing);
     }
@@ -444,4 +596,48 @@ class _StartSelect extends StatelessWidget {
   ));
   @override
   Widget build(BuildContext context) => Row(children: [_btn('SELECT', NesButton.select), _btn('START', NesButton.start)]);
+}
+
+/// 单独添加的 A/B/X/Y 按键（A/B 单击，X/Y 连击）
+class _SingleButton extends StatelessWidget {
+  const _SingleButton({
+    required this.ctrl,
+    required this.turboHz,
+    required this.locked,
+    required this.label,
+    required this.btn,
+  });
+  final NesController ctrl;
+  final int turboHz;
+  final bool locked;
+  final String label;
+  final String btn;
+
+  bool get _turbo => btn == 'x' || btn == 'y';
+  NesButton get _nesBtn => (btn == 'a' || btn == 'x') ? NesButton.a : NesButton.b;
+  Color get _color => _turbo
+      ? const Color(0xFFCE93D8)
+      : (btn == 'a' ? const Color(0xFF7CFC9B) : const Color(0xFFFF8A80));
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: locked ? (_) {
+          if (_turbo) ctrl.startTurbo(_nesBtn, hz: turboHz); else ctrl.press(_nesBtn);
+        } : null,
+        onPointerUp: locked ? (_) {
+          if (_turbo) ctrl.stopTurbo(_nesBtn); else ctrl.release(_nesBtn);
+        } : null,
+        onPointerCancel: locked ? (_) {
+          if (_turbo) ctrl.stopTurbo(_nesBtn); else ctrl.release(_nesBtn);
+        } : null,
+        child: LayoutBuilder(builder: (_, c) => Center(
+          child: Container(
+            width: c.maxWidth, height: c.maxHeight,
+            decoration: BoxDecoration(color: _color, shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.5)),
+            child: Center(child: Text(label,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0A0A18)))),
+          ),
+        )),
+      );
 }

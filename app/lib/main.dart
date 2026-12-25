@@ -1866,8 +1866,13 @@ class _HomePageState extends State<HomePage>
                     MaterialPageRoute(builder: (_) => const LibraryPage()));
               }, accent: const Color(0xFF4ECDC4)),
               tool('🕹', 'NES 游戏', '内置经典游戏 · 本地 .nes · 自定义按键布局', () {
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const NesGamePage()));
+                // 🔴 opaque:false 让底层 BgLayer 动画背景保持绘制，游戏页透明透出
+                Navigator.push(context, PageRouteBuilder(
+                  opaque: false,
+                  pageBuilder: (_, __, ___) => const NesGamePage(),
+                  transitionsBuilder: (_, a, __, child) =>
+                      FadeTransition(opacity: a, child: child),
+                ));
               }, accent: const Color(0xFF7CFC9B)),
               tool('📖', '英雄图鉴', '英雄 · 皮肤 · 魔化 · 融合 技能与属性详情', () {
                 Navigator.push(context,

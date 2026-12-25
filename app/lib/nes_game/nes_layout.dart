@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 🕹 NES 自由画布控件类型（仿 mqtt_ios_app 自由画布）
-enum NesWidgetType { screen, dpad, joystick, abxy, startSelect }
+enum NesWidgetType { screen, dpad, joystick, abxy, singleBtn, startSelect }
 
 class NesWidgetItem {
   NesWidgetItem({
@@ -12,16 +12,19 @@ class NesWidgetItem {
     required this.y,
     required this.w,
     required this.h,
+    this.btn, // singleBtn 时用：a/b/x/y
   });
 
   final String id;
   final NesWidgetType type;
   double x, y, w, h;
+  final String? btn;
 
-  NesWidgetItem copy() => NesWidgetItem(id: id, type: type, x: x, y: y, w: w, h: h);
+  NesWidgetItem copy() => NesWidgetItem(id: id, type: type, x: x, y: y, w: w, h: h, btn: btn);
 
   Map<String, dynamic> toJson() => {
         'id': id, 'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h,
+        if (btn != null) 'btn': btn,
       };
 
   factory NesWidgetItem.fromJson(Map<String, dynamic> j) => NesWidgetItem(
@@ -34,39 +37,64 @@ class NesWidgetItem {
         y: (j['y'] as num?)?.toDouble() ?? 0,
         w: (j['w'] as num?)?.toDouble() ?? 60,
         h: (j['h'] as num?)?.toDouble() ?? 60,
+        btn: j['btn']?.toString(),
       );
 
-  static String label(NesWidgetType t) => const {
-        NesWidgetType.screen: '🖥 显示屏幕',
-        NesWidgetType.dpad: '✚ 十字方向键',
-        NesWidgetType.joystick: '🕹 摇杆',
-        NesWidgetType.abxy: '🔘 ABXY 按键',
-        NesWidgetType.startSelect: '⏻ Start/Select',
-      }[t]!;
+  static String label(NesWidgetType t, [String? btn]) => switch (t) {
+        NesWidgetType.screen => '🖥 显示屏幕',
+        NesWidgetType.dpad => '✚ 十字方向键',
+        NesWidgetType.joystick => '🕹 摇杆',
+        NesWidgetType.abxy => '🔘 ABXY 按键',
+        NesWidgetType.startSelect => '⏻ Start/Select',
+        NesWidgetType.singleBtn => switch (btn) {
+            'a' => '🔘 A 键（单击）',
+            'b' => '🔘 B 键（单击）',
+            'x' => '⚡ X 键（连击）',
+            'y' => '⚡ Y 键（连击）',
+            _ => '🔘 单键',
+          },
+      };
 }
 
 /// 自由画布基准宽（设计像素，所有坐标按此换算，与 mqtt 项目一致）
 const double nesCanvasBaseW = 360;
 const double nesCanvasBaseH = 620;
 const String _layoutKey = 'tfjl_nes_layout_v1';
+const String _layoutVerKey = 'tfjl_nes_layout_ver_v1';
+const int _layoutVer = 2; // v2: 默认方向键改为摇杆
 const String _turboKey = 'tfjl_nes_turbo_hz_v1';
+const String _alphaKey = 'tfjl_nes_alpha_v1';
 
 class NesLayout {
   static List<NesWidgetItem> defaults() => [
         NesWidgetItem(id: 'screen', type: NesWidgetType.screen, x: 20, y: 8, w: 320, h: 300),
-        NesWidgetItem(id: 'dpad', type: NesWidgetType.dpad, x: 14, y: 372, w: 136, h: 136),
+        NesWidgetItem(id: 'joystick', type: NesWidgetType.joystick, x: 14, y: 372, w: 136, h: 136),
         NesWidgetItem(id: 'abxy', type: NesWidgetType.abxy, x: 216, y: 372, w: 130, h: 130),
         NesWidgetItem(id: 'start', type: NesWidgetType.startSelect, x: 125, y: 530, w: 110, h: 48),
       ];
 
+  /// 旧默认布局（十字键）判断：仅自动迁移未被用户自定义过的旧默认
+  static bool _isOldDefault(List<NesWidgetItem> items) =>
+      items.length == 4 &&
+      items.any((e) => e.type == NesWidgetType.dpad) &&
+      items.every((e) => ['screen', 'dpad', 'abxy', 'start'].contains(e.id));
+
   static Future<List<NesWidgetItem>> load() async {
     try {
       final p = await SharedPreferences.getInstance();
+      final ver = p.getInt(_layoutVerKey) ?? 1;
       final txt = p.getString(_layoutKey);
       if (txt != null && txt.isNotEmpty) {
         final arr = jsonDecode(txt) as List;
         final items = arr.whereType<Map>().map((m) => NesWidgetItem.fromJson(m.cast<String, dynamic>())).toList();
-        if (items.isNotEmpty) return items;
+        if (items.isNotEmpty) {
+          if (ver < _layoutVer && _isOldDefault(items)) {
+            final fresh = defaults();
+            await save(fresh);
+            return fresh;
+          }
+          return items;
+        }
       }
     } catch (_) {}
     return defaults();
@@ -76,6 +104,7 @@ class NesLayout {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_layoutKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+      await p.setInt(_layoutVerKey, _layoutVer);
     } catch (_) {}
   }
 
@@ -90,6 +119,21 @@ class NesLayout {
   static Future<void> saveTurboHz(int hz) async {
     try {
       await (await SharedPreferences.getInstance()).setInt(_turboKey, hz);
+    } catch (_) {}
+  }
+
+  /// 游戏层透明度（0.15~1.0），透出底层动画背景
+  static Future<double> loadAlpha() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getDouble(_alphaKey);
+      if (v != null) return v.clamp(0.15, 1.0);
+    } catch (_) {}
+    return 1.0;
+  }
+
+  static Future<void> saveAlpha(double a) async {
+    try {
+      await (await SharedPreferences.getInstance()).setDouble(_alphaKey, a.clamp(0.15, 1.0));
     } catch (_) {}
   }
 }
