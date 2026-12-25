@@ -1115,6 +1115,8 @@
         <script defer src="admin-devmode-toggle.js?v=h54cd80fa"></script>
         <script defer src="admin-version-note.js?v=he95032b2"></script>
         <script defer src="admin-private-sync.js?v=ha8ce96aa"></script>
+        <!-- 🎮 管理员：模拟器游戏库（games/<system>/，上传/删除/改名，手机自动缓存） -->
+        <script defer src="admin-games.js?v=h086063a3"></script>
 
         <script defer src="app-picker.js?v=h64067be1"></script>
 
@@ -1758,7 +1760,7 @@
     <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
     <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
-    <script defer src="app-core.js?v=h4e8fbf43"></script>
+    <script defer src="app-core.js?v=h5eda690b"></script>
     <script defer src="app-feedback.js?v=hd272bcef"></script>
     <script defer src="admin-ctl.js?v=h258659e5"></script>
 
@@ -1884,6 +1886,10 @@
                     <div class="admin-menu-item" data-key="privateSyncManage" onclick="privSyncAdminShow()">
                         <span class="mi-emoji">🔐</span>
                         <div class="mi-text"><div class="mi-title">个人同步Gist管理</div><div class="mi-sub">清理未绑定/长期不用数据</div></div>
+                    </div>
+                    <div class="admin-menu-item" data-key="gamesManage" onclick="adminGamesShow()">
+                        <span class="mi-emoji">🕹</span>
+                        <div class="mi-text"><div class="mi-title">模拟器游戏管理</div><div class="mi-sub">NES / GBA · 上传·改名·删除</div></div>
                     </div>
                     <div class="admin-menu-item" data-key="cacheManage" onclick="adminShowPage('cacheManage')">
                         <span class="mi-emoji">🧹</span>
@@ -2500,6 +2506,39 @@
                 </div>
                 <div id="privSyncAdminStatus" style="color:#ffb74d;font-size:.78rem;min-height:18px;margin-bottom:8px;"></div>
                 <div id="privSyncAdminList" style="background:rgba(0,0,0,.28);border-radius:8px;padding:10px;"><div style="color:#8a96ac;font-size:.78rem;text-align:center;padding:20px;">点「刷新列表」加载</div></div>
+            </div>
+
+            <div id="adminPageGames" style="display:none;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;">
+                    <button class="admin-btn admin-btn-secondary" onclick="adminShowMenu()" style="padding:6px 12px;font-size:0.85rem;">← 返回</button>
+                    <h3 style="color:#7cfc9b;margin:0;font-size:1rem;">🕹 模拟器游戏管理</h3>
+                </div>
+                <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;" id="gamesPlatformBar"></div>
+                <div style="background:rgba(124,252,155,.08);border-left:3px solid #7cfc9b;border-radius:6px;padding:11px;margin-bottom:12px;color:#d5f5e3;font-size:.74rem;line-height:1.7;">
+                    游戏按平台保存在网站仓库 <b>games/nes/</b>、<b>games/gba/</b> 目录，操作后自动重建对应 <b>index.json</b>。<br>
+                    手机 App 进入游戏页后自动拉取清单并<b>缓存到本地</b>，之后断网也能玩；远端删除/改名后，手机下次联网会同步清理/更新。<br>
+                    App 内已内置多款保底游戏，没网也能直接玩。单文件建议 ≤ 8MB。
+                </div>
+                <div style="padding:12px 14px;border:1px solid rgba(78,205,196,.4);border-radius:12px;background:rgba(78,205,196,.06);margin-bottom:14px;">
+                    <b style="color:#4ecdc4;font-size:.88rem;">☁ 上传新游戏</b>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;">
+                        <div style="flex:1 1 220px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">游戏名称（留空则用文件名）</div>
+                            <input id="gamesName" class="admin-input" placeholder="如 超级玛丽" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(78,205,196,.35);border-radius:8px;color:#fff;font-size:.82rem;padding:8px 10px;outline:none;">
+                        </div>
+                        <div style="flex:1 1 260px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">选择游戏文件（当前平台 .nes / .gba）</div>
+                            <input id="gamesFile" type="file" accept=".nes,.gba" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(78,205,196,.35);border-radius:8px;color:#fff;font-size:.78rem;padding:6px 8px;">
+                        </div>
+                        <button class="admin-btn admin-btn-primary" onclick="adminGamesUpload()" style="background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;padding:8px 18px;">☁ 上传</button>
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;">
+                    <b style="color:#ffd24a;font-size:.88rem;">📋 云端游戏列表</b>
+                    <button class="admin-btn admin-btn-secondary" onclick="adminGamesRefresh()" style="margin-left:auto;padding:4px 12px;font-size:.74rem;">🔄 刷新</button>
+                </div>
+                <div id="gamesStatus" style="color:#7cfc9b;font-size:.76rem;min-height:18px;margin-bottom:8px;"></div>
+                <div id="gamesList" style="background:rgba(0,0,0,.28);border-radius:8px;padding:10px;"><div style="color:#8a96ac;font-size:.78rem;text-align:center;padding:20px;">点「刷新」加载</div></div>
             </div>
 
             <div id="adminPageCacheManage" style="display:none;">
