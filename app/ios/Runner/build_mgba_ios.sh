@@ -93,7 +93,18 @@ cmake -S "$SRC" -B "$BLD" \
   -DUSE_LZMA=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DENABLE_DEBUGGERS=OFF -DENABLE_GDB_STUB=OFF
 tfjl_upload "$LOG" >/dev/null 2>&1 || true
 
-echo "[TFJL] step 3: cmake build $(date -u)"
-cmake --build "$BLD" --target mgba_libretro -j4
+echo "[TFJL] step 3: free Android build caches (APK already produced) $(date -u)"
+rm -rf "$HOME/.gradle/caches" "$HOME/.pub-cache" "${GITHUB_WORKSPACE:-$BASE/../../..}/app/build/app/intermediates" 2>/dev/null || true
+df -h / "$ROOT" 2>/dev/null || true
+tfjl_upload "$LOG" >/dev/null 2>&1 || true
+
+echo "[TFJL] step 4: cmake build $(date -u)"
+cmake --build "$BLD" --target mgba_libretro -j2 &
+CPID=$!
+while kill -0 "$CPID" 2>/dev/null; do
+  tfjl_upload "$LOG" >/dev/null 2>&1 || true
+  sleep 20
+done
+wait "$CPID"
 cp "$BLD/mgba_libretro.a" "$OUT"
 echo "[TFJL] iOS mGBA static core built: $OUT ($(wc -c < "$OUT") bytes)"
