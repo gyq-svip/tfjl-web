@@ -1116,7 +1116,9 @@
         <script defer src="admin-version-note.js?v=he95032b2"></script>
         <script defer src="admin-private-sync.js?v=ha8ce96aa"></script>
         <!-- 🎮 管理员：模拟器游戏库（games/<system>/，上传/删除/改名，手机自动缓存） -->
-        <script defer src="admin-games.js?v=h992f2368"></script>
+        <script defer src="admin-games.js?v=h277a5a22"></script>
+        <!-- 🗄 管理员：Gitee 空间与文件管理 -->
+        <script defer src="admin-gitee-space.js?v=h9157305d"></script>
 
         <script defer src="app-picker.js?v=h64067be1"></script>
 
@@ -1891,6 +1893,10 @@
                         <span class="mi-emoji">🕹</span>
                         <div class="mi-text"><div class="mi-title">模拟器游戏管理</div><div class="mi-sub">NES / GBA · 上传·改名·删除</div></div>
                     </div>
+                    <div class="admin-menu-item" data-key="giteeSpace" onclick="adminGiteeShow()">
+                        <span class="mi-emoji">🗄</span>
+                        <div class="mi-text"><div class="mi-title">Gitee空间管理</div><div class="mi-sub">容量 / 列文件 / 上传·删除</div></div>
+                    </div>
                     <div class="admin-menu-item" data-key="cacheManage" onclick="adminShowPage('cacheManage')">
                         <span class="mi-emoji">🧹</span>
                         <div class="mi-text"><div class="mi-title">清除缓存</div></div>
@@ -2539,6 +2545,48 @@
                 </div>
                 <div id="gamesStatus" style="color:#7cfc9b;font-size:.76rem;min-height:18px;margin-bottom:8px;"></div>
                 <div id="gamesList" style="background:rgba(0,0,0,.28);border-radius:8px;padding:10px;"><div style="color:#8a96ac;font-size:.78rem;text-align:center;padding:20px;">点「刷新」加载</div></div>
+            </div>
+
+            <div id="adminPageGiteeSpace" style="display:none;">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:15px;">
+                    <button class="admin-btn admin-btn-secondary" onclick="adminShowMenu()" style="padding:6px 12px;font-size:0.85rem;">← 返回</button>
+                    <h3 style="color:#ffd24a;margin:0;font-size:1rem;">🗄 Gitee 空间与文件管理</h3>
+                </div>
+                <div style="background:rgba(255,210,74,.08);border-left:3px solid #ffd24a;border-radius:6px;padding:11px;margin-bottom:12px;color:#ffe8a8;font-size:.74rem;line-height:1.7;">
+                    Gitee 个人版配额：<b>单仓库 500MB</b> · <b>单文件 50MB</b> · 账号总计 5GB。<br>
+                    这里可<b>读取目录文件及实际大小、上传、删除文件</b>。<br>
+                    <span style="color:#ff8a80;">⚠️ Gitee API 不提供「仓库总容量（含 Git 历史）」和 Release 附件删除接口</span>：真实占用请到 Gitee 网页「仓库管理 → 仓库总览」查看；删完文件需执行仓库 GC 才真正回收历史空间；Release 里的安装包附件需在网页 Release 页面手动删。
+                </div>
+                <div style="padding:12px 14px;border:1px solid rgba(255,210,74,.35);border-radius:12px;background:rgba(255,210,74,.05);margin-bottom:14px;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+                        <div style="flex:1 1 260px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">Gitee 私人令牌（仅存本机浏览器，不进代码）</div>
+                            <input id="giteeToken" type="password" class="admin-input" placeholder="Gitee 设置 → 私人令牌，需 projects 权限" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);border-radius:8px;color:#fff;font-size:.8rem;padding:7px 9px;outline:none;">
+                        </div>
+                        <div style="flex:0 1 170px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">仓库</div>
+                            <select id="giteeRepo" style="width:100%;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);color:#ffd24a;border-radius:8px;padding:7px 9px;font-size:.8rem;">
+                                <option value="tfjl-app-store">tfjl-app-store（安装包/游戏）</option>
+                                <option value="tfjl-web">tfjl-web（网页镜像）</option>
+                            </select>
+                        </div>
+                        <div style="flex:1 1 160px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">目录路径（留空=根目录）</div>
+                            <input id="giteePath" class="admin-input" placeholder="如 games/gba" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);border-radius:8px;color:#fff;font-size:.8rem;padding:7px 9px;outline:none;">
+                        </div>
+                        <button class="admin-btn admin-btn-primary" onclick="adminGiteeRefresh()" style="background:linear-gradient(135deg,#ffd24a,#f0932b);color:#1a1a2e;font-weight:700;padding:8px 16px;">📂 读取</button>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;">
+                        <div style="flex:1 1 300px;min-width:0;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">上传文件到当前目录（≤ 50MB）</div>
+                            <input id="giteeFile" type="file" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(255,210,74,.35);border-radius:8px;color:#fff;font-size:.78rem;padding:6px 8px;">
+                        </div>
+                        <button class="admin-btn admin-btn-primary" onclick="adminGiteeUpload()" style="background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;padding:8px 16px;">☁ 上传到 Gitee</button>
+                    </div>
+                </div>
+                <div id="giteeSummary" style="color:#7cfc9b;font-size:.76rem;min-height:18px;margin-bottom:8px;"></div>
+                <div id="giteeStatus" style="color:#ffd24a;font-size:.76rem;min-height:18px;margin-bottom:8px;"></div>
+                <div id="giteeList" style="background:rgba(0,0,0,.28);border-radius:8px;padding:10px;"><div style="color:#8a96ac;font-size:.78rem;text-align:center;padding:20px;">填令牌后点「读取」加载文件</div></div>
             </div>
 
             <div id="adminPageCacheManage" style="display:none;">
