@@ -3,7 +3,7 @@
 //   • 复用 getGistToken()（已有 gist + repo 权限，无需另配 Token）
 //   • 支持新增 / 删除 / 改名；操作后自动重建 games/<system>/index.json
 //   • 手机端从 GitHub Pages 直链下载并缓存到本地，离线可玩
-//   • 当前开放 NES；GBA 内核下一期接入后，只需开放对应 ext 即可共用本页
+//   • NES / GBA 均已开放上传；GBA 内核接入前上传的游戏先存云端，接入后手机自动缓存
 // ============================================================
 (function () {
     'use strict';
@@ -16,7 +16,7 @@
 
     const PLATFORMS = [
         { id: 'nes', label: 'NES / FC', ext: '.nes', enabled: true },
-        { id: 'gba', label: 'GBA', ext: '.gba', enabled: false }
+        { id: 'gba', label: 'GBA', ext: '.gba', enabled: true }
     ];
     let _platform = 'nes';
 
