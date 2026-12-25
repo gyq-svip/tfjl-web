@@ -90,10 +90,7 @@ class _NesGamePageState extends State<NesGamePage> {
         withData: false,
       );
       final path = res?.files.first.path;
-      if (path == null) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('未选择文件')));
-        return;
-      }
+      if (path == null) return; // 取消或无文件：静默返回游戏页，不弹提示条
       final bytes = await File(path).readAsBytes();
       if (bytes.length < 16 || bytes[0] != 0x4E || bytes[1] != 0x45 || bytes[2] != 0x53) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('❌ 不是有效的 .nes 游戏文件')));

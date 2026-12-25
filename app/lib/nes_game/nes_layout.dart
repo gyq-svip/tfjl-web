@@ -66,11 +66,12 @@ const String _turboKey = 'tfjl_nes_turbo_hz_v1';
 const String _alphaKey = 'tfjl_nes_alpha_v1';
 
 class NesLayout {
+  /// 默认布局：屏幕在上，START/SELECT 放上方，左下摇杆、右下 ABXY
   static List<NesWidgetItem> defaults() => [
         NesWidgetItem(id: 'screen', type: NesWidgetType.screen, x: 20, y: 8, w: 320, h: 300),
-        NesWidgetItem(id: 'joystick', type: NesWidgetType.joystick, x: 14, y: 372, w: 136, h: 136),
-        NesWidgetItem(id: 'abxy', type: NesWidgetType.abxy, x: 216, y: 372, w: 130, h: 130),
-        NesWidgetItem(id: 'start', type: NesWidgetType.startSelect, x: 125, y: 530, w: 110, h: 48),
+        NesWidgetItem(id: 'start', type: NesWidgetType.startSelect, x: 215, y: 325, w: 120, h: 48),
+        NesWidgetItem(id: 'joystick', type: NesWidgetType.joystick, x: 16, y: 430, w: 136, h: 136),
+        NesWidgetItem(id: 'abxy', type: NesWidgetType.abxy, x: 210, y: 430, w: 134, h: 134),
       ];
 
   /// 旧默认布局（十字键）判断：仅自动迁移未被用户自定义过的旧默认
