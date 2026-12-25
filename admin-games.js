@@ -12,7 +12,7 @@
     const BRANCH = 'main';
     const API_ROOT = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/games';
     const PAGES_ROOT = 'https://' + OWNER + '.github.io/' + REPO + '/games/';
-    const MAX_MB = 8;
+    const MAX_MB = 32;
 
     const PLATFORMS = [
         { id: 'nes', label: 'NES / FC', ext: '.nes', enabled: true },
