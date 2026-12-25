@@ -3,7 +3,7 @@
 # 交叉编译出 libmgba_libretro.a（arm64 iphoneos），由 OTHER_LDFLAGS -force_load 链接进 Runner。
 set -e
 SHA="0756cfb071bf1031b60777cfa02efa360a015c32"
-BASE="${SRCROOT:-$PROJECT_DIR/Runner}"
+BASE="${SRCROOT:-$PROJECT_DIR}/Runner"
 BRIDGE="$BASE/tfjl_gba_bridge.c"
 OUT="$BASE/libmgba_libretro.a"
 ROOT="${BUILD_ROOT:-$BASE/../../native_gba}/tfjl_ios"
