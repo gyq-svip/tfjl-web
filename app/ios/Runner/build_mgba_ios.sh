@@ -1,0 +1,40 @@
+#!/bin/sh
+# Xcode 构建 iOS 时拉取固定版本 mGBA 源码，注入 tfjl_gba_bridge.c，
+# 交叉编译出 libmgba_libretro.a（arm64 iphoneos），由 OTHER_LDFLAGS -force_load 链接进 Runner。
+set -e
+SHA="0756cfb071bf1031b60777cfa02efa360a015c32"
+BRIDGE="$PROJECT_DIR/tfjl_gba_bridge.c"
+OUT="$PROJECT_DIR/libmgba_libretro.a"
+ROOT="${BUILD_ROOT:-$PROJECT_DIR/../../native_gba}/tfjl_ios"
+SRC="$ROOT/mgba_src"
+BLD="$ROOT/cmake_${CONFIGURATION:-Release}_${SDK_NAME:-iphoneos}"
+
+if [ ! -f "$SRC/CMakeLists.txt" ]; then
+  mkdir -p "$ROOT"
+  git init -q "$SRC"
+  (
+    cd "$SRC"
+    git remote add origin https://github.com/libretro/mgba.git
+    (git fetch -q --depth 1 origin "$SHA" || git fetch -q --depth 1 origin main)
+    git checkout -q FETCH_HEAD
+  )
+  cp "$BRIDGE" "$SRC/src/platform/libretro/"
+  # iOS 下 CMake 的 Apple 分支会误把部署目标设为 macOS 10.6，这里跳过
+  sed -i '' 's/if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0")/if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")/' "$SRC/CMakeLists.txt"
+fi
+
+cmake -S "$SRC" -B "$BLD" \
+  -DCMAKE_SYSTEM_NAME=iOS \
+  -DCMAKE_OSX_SYSROOT="${SDKROOT:-iphoneos}" \
+  -DCMAKE_OSX_ARCHITECTURES="${ARCHS:-arm64}" \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-12.0}" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DLIBRETRO_STATIC=ON \
+  -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_SHARED=OFF \
+  -DUSE_ZLIB=OFF -DUSE_PNG=OFF -DUSE_FFMPEG=OFF -DUSE_SQLITE3=OFF -DUSE_LIBZIP=OFF \
+  -DUSE_ELF=OFF -DUSE_LUA=OFF -DUSE_JSON_C=OFF -DUSE_FREETYPE=OFF -DUSE_MINIZIP=OFF \
+  -DUSE_LZMA=OFF -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF -DENABLE_DEBUGGERS=OFF -DENABLE_GDB_STUB=OFF
+cmake --build "$BLD" --target mgba_libretro -j4
+cp "$BLD/mgba_libretro.a" "$OUT"
+echo "[TFJL] iOS mGBA static core built: $OUT"

@@ -170,7 +170,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     if (!mounted) return;
     setState(() {});
     if (!_coreReady) {
-      setState(() => _status = 'GBA 核心不可用（仅支持 Android arm64，iOS 下期接入）');
+      setState(() => _status = 'GBA 核心不可用（仅支持 Android arm64 / iOS arm64）');
       return;
     }
     // 先刷新云端列表（不阻塞），再自动打开上次玩的那款
