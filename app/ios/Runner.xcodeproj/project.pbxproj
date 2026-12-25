@@ -251,7 +251,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/bin/sh \"$SRCROOT/build_mgba_ios.sh\" || exit 1\n/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
+			shellScript = "echo \"error: [TFJL-PHASE] SRCROOT=$SRCROOT PROJECT_DIR=$PROJECT_DIR PY=$(command -v python3 || echo none)\"\necho \"error: [TFJL-PHASE] FILE=$(ls -l \\\"$SRCROOT/build_mgba_ios.sh\\\" 2>&1)\"\n/bin/sh \"$SRCROOT/build_mgba_ios.sh\" || exit 1\n/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
 		};
 /* End PBXShellScriptBuildPhase section */
 
