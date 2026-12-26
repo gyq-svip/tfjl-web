@@ -14,31 +14,19 @@ mkdir -p "$ROOT"
 : > "$LOG"
 
 tfjl_upload() {
-  python3 - "$1" <<'PY'
+  python3 - "$1" "$SRCROOT/../../gist-enc.txt" "6cfc2b5587bcc9b87954062770ae338d" "ci_mgba_ios_build.log" <<'PY'
 import base64, json, sys, urllib.request
-enc = 'MXd7ex5WUlcFFSIrZHcnNydzKU5QBwcHSXArMnB3N3I='
-key = b'TFJL-2026-GITEE'
-raw = base64.b64decode(enc)
-tok = bytes(c ^ key[i % len(key)] for i, c in enumerate(raw)).decode()
-url = 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-app-store/contents/ci_mgba_ios_debug.log?access_token=' + tok
-p = sys.argv[1]
-data = open(p, 'rb').read()
-sha = None
+p, encfile, gid, fname = sys.argv[1:5]
 try:
-    old = json.load(urllib.request.urlopen(url, timeout=20))
-    sha = old.get('sha')
-except Exception:
-    pass
-body = {'message': 'ci debug: iOS mGBA build log', 'content': base64.b64encode(data).decode(), 'branch': 'master'}
-if sha:
-    body['sha'] = sha
-method = 'PUT' if sha else 'POST'
-req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'}, method=method)
-try:
-    r = urllib.request.urlopen(req, timeout=90)
-    print('[TFJL] gitee log upload ok', r.status)
+    raw = base64.b64decode(open(encfile, encoding='utf-8').read().strip())
+    k = b'TFJL-2026-GIST'
+    tok = bytes(c ^ k[i % len(k)] for i, c in enumerate(raw)).decode()
+    body = json.dumps({'files': {fname: {'content': open(p, 'rb').read().decode('utf-8', 'replace')}}}).encode()
+    req = urllib.request.Request('https://api.github.com/gists/' + gid, data=body,
+        headers={'Authorization': 'token ' + tok, 'Content-Type': 'application/json'}, method='PATCH')
+    urllib.request.urlopen(req, timeout=25).read()
 except Exception as e:
-    print('[TFJL] gitee log upload failed:', type(e).__name__, str(e)[:200])
+    print('[TFJL] gist log upload failed:', type(e).__name__, str(e)[:200])
 PY
 }
 
@@ -66,9 +54,46 @@ trap '
   exit $RC
 ' EXIT
 
+# 后台观察器：Flutter 吞掉 xcodebuild 输出，卡住时把进程树/磁盘状态回传到私密 Gist 取证据
+GIST_ID="6cfc2b5587bcc9b87954062770ae338d"
+GIST_FILE="$SRCROOT/../../gist-enc.txt"
+tfjl_watch_gist() {
+  python3 - "$1" "$GIST_FILE" "$GIST_ID" <<'PY'
+import base64, json, sys, urllib.request
+p, encfile, gid = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    raw = base64.b64decode(open(encfile, encoding='utf-8').read().strip())
+    k = b'TFJL-2026-GIST'
+    tok = bytes(c ^ k[i % len(k)] for i, c in enumerate(raw)).decode()
+    body = json.dumps({'files': {'ci_ios_watch.log': {'content': open(p, 'rb').read().decode('utf-8', 'replace')}}}).encode()
+    req = urllib.request.Request('https://api.github.com/gists/' + gid, data=body,
+        headers={'Authorization': 'token ' + tok, 'Content-Type': 'application/json'}, method='PATCH')
+    urllib.request.urlopen(req, timeout=20).read()
+except Exception as e:
+    pass
+PY
+}
+
+start_watch() {
+  (
+    WLOG="$ROOT/ios_watch.log"
+    for i in $(seq 1 100); do
+      sleep 15
+      {
+        echo "=== WATCH $i $(date -u) ==="
+        ps -axo pid,ppid,etime,stat,pcpu,pmem,command 2>/dev/null | grep -iE "xcodebuild|SWBBuildService|clang|ld64|/usr/bin/ld |flutter|Runner" | grep -v grep | head -30
+        echo "--- df ---"
+        df -h /Users/runner /private/tmp 2>/dev/null
+      } > "$WLOG"
+      tfjl_watch_gist "$WLOG"
+    done
+  ) >/dev/null 2>&1 &
+}
+
 echo "[TFJL] using prebuilt static core: $OUT"
 if [ -f "$OUT" ] && [ "$(wc -c < "$OUT")" -gt 1000000 ]; then
   echo "[TFJL] OK: $OUT ($(wc -c < "$OUT") bytes)"
+  start_watch
   tfjl_upload "$LOG" >/dev/null 2>&1 || true
   exit 0
 fi
