@@ -1,9 +1,9 @@
 {
   "version": "2.3.1",
   "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.1.apk",
-  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.0.ipa",
+  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.1.ipa",
   "body": "新增：GBA 模拟器（自由布局控件、摇杆/方向键切换、C=AB/Z=XY 组合键、横竖屏自由切换）、统一键盘按键设置；优化：模拟器画面与声音流畅度，修复暂停残留声音、菜单滚动和安卓覆盖升级签名不一致",
-  "updated": "2026-12-25 22:44",
+  "updated": "2026-12-26 10:58",
   "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.1.apk",
-  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.0.ipa"
+  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.1.ipa"
 }
