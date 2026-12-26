@@ -49,7 +49,7 @@ trap '
       echo "error: [TFJL-mGBA] $line"
     done
   fi
-  cat "$LOG"
+  # 禁止 cat "$LOG"：exec 已把 stdout 重定向到 $LOG，cat 自身输出会写回同一文件造成无限自复制卡死
   tfjl_upload "$LOG" >/dev/null 2>&1 || true
   exit $RC
 ' EXIT
