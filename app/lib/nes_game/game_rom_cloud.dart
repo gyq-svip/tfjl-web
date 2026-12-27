@@ -48,8 +48,27 @@ class GameRomCloud {
   static final nes = GameRomCloud('nes');
   static final gba = GameRomCloud('gba');
 
-  // 首选 Gitee 主域公开 Contents API（国内快、无需令牌、绕开 raw.giteeusercontent.com）
+  // 首选 Gitee 主域 Contents API（国内快、绕开 raw.giteeusercontent.com）
   String get _giteeApi => 'https://gitee.com/api/v5/repos/dragon-soars-across-the-world_0/tfjl-app-store/contents/games/$platform/';
+
+  // 🔐 与网页后台同款加密内置只读用途令牌（XOR+Base64）：Gitee 匿名 API 按 IP 限流 403，
+  //    带令牌走 5000 次/小时，避免云端游戏列表/下载回退到过期的 GitHub Pages 兜底。
+  static const _encGiteeToken = 'MXd7ex5WUlcFFSIrZHcnNydzKU5QBwcHSXArMnB3N3I=';
+  static String? _giteeTokCache;
+  static String _giteeToken() {
+    final c = _giteeTokCache;
+    if (c != null) return c;
+    try {
+      final raw = base64Decode(_encGiteeToken);
+      final key = utf8.encode('TFJL-2026-GITEE');
+      final out = BytesBuilder();
+      for (var i = 0; i < raw.length; i++) out.addByte(raw[i] ^ key[i % key.length]);
+      return _giteeTokCache = utf8.decode(out.takeBytes());
+    } catch (_) {
+      return _giteeTokCache = '';
+    }
+  }
+  String get _giteeAuth => '&access_token=${Uri.encodeComponent(_giteeToken())}';
   // GitHub 兜底
   String get _indexUrl => 'https://gyq-svip.github.io/tfjl-web/games/$platform/index.json';
   String get _pagesBase => 'https://gyq-svip.github.io/tfjl-web/games/$platform/';
@@ -75,7 +94,7 @@ class GameRomCloud {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         final r = await http.get(
-          Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}'),
+          Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}$_giteeAuth'),
         ).timeout(const Duration(seconds: 8));
         if (r.statusCode == 200) {
           final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
@@ -168,7 +187,7 @@ class GameRomCloud {
 
     // 1) 首选 Gitee 主域 API（公开仓库无需令牌，返回 base64 content）
     try {
-      final req = await http.get(Uri.parse('$_giteeApi$encoded')).timeout(const Duration(seconds: 40));
+      final req = await http.get(Uri.parse('$_giteeApi$encoded?$_giteeAuth'.replaceFirst('?&', '?'))).timeout(const Duration(seconds: 40));
       if (req.statusCode == 200) {
         final j = jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>;
         final b64 = (j['content'] ?? '').toString().replaceAll(RegExp(r'\s'), '');
