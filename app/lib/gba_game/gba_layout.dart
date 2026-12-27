@@ -58,23 +58,24 @@ class GbaCtlItem {
   GbaCtlItem clone() => GbaCtlItem(type: type, x: x, y: y, w: w, h: h);
 }
 
-/// GBA 控件布局持久化（基准画布 640x320，横屏等比缩放）
+/// GBA 控件布局持久化（与 NES 统一的 360x620 竖屏画布，屏幕在上、摇杆左下、ABXY 右下）
 class GbaLayout {
-  static const double baseW = 640;
-  static const double baseH = 320;
-  static const String _key = 'tfjl_gba_layout_v1';
+  static const double baseW = 360;
+  static const double baseH = 620;
+  static const String _key = 'tfjl_gba_layout_v2';
 
   static List<GbaCtlItem> defaults({bool joystick = true}) => [
         if (joystick)
-          GbaCtlItem(type: GbaCtlType.joystick, x: 24, y: 168, w: 136, h: 136)
+          GbaCtlItem(type: GbaCtlType.joystick, x: 14, y: 430, w: 136, h: 136)
         else
-          GbaCtlItem(type: GbaCtlType.dpad, x: 24, y: 168, w: 136, h: 136),
-        GbaCtlItem(type: GbaCtlType.a, x: 538, y: 206, w: 72, h: 72),
-        GbaCtlItem(type: GbaCtlType.b, x: 452, y: 228, w: 72, h: 72),
-        GbaCtlItem(type: GbaCtlType.l, x: 26, y: 96, w: 76, h: 42),
-        GbaCtlItem(type: GbaCtlType.r, x: 538, y: 96, w: 76, h: 42),
-        GbaCtlItem(type: GbaCtlType.select, x: 242, y: 280, w: 88, h: 32),
-        GbaCtlItem(type: GbaCtlType.start, x: 358, y: 280, w: 88, h: 32),
+          GbaCtlItem(type: GbaCtlType.dpad, x: 14, y: 430, w: 136, h: 136),
+        GbaCtlItem(type: GbaCtlType.l, x: 14, y: 330, w: 76, h: 42),
+        GbaCtlItem(type: GbaCtlType.r, x: 270, y: 330, w: 76, h: 42),
+        GbaCtlItem(type: GbaCtlType.select, x: 112, y: 352, w: 64, h: 36),
+        GbaCtlItem(type: GbaCtlType.start, x: 184, y: 352, w: 64, h: 36),
+        GbaCtlItem(type: GbaCtlType.b, x: 176, y: 466, w: 72, h: 72),
+        GbaCtlItem(type: GbaCtlType.a, x: 254, y: 434, w: 72, h: 72),
+        GbaCtlItem(type: GbaCtlType.c_ab, x: 254, y: 516, w: 72, h: 48),
       ];
 
   static Future<List<GbaCtlItem>> load() async {

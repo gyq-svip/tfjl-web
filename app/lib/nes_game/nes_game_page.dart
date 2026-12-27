@@ -5,12 +5,13 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
-import 'package:file_picker/file_picker.dart';
+import '../local_rom_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
 import '../game_keymap.dart';
+import '../telemetry.dart';
 import '../ui_alpha.dart';
 import '../gba_game/gba_game_page.dart';
 import 'nes_controller.dart';
@@ -125,6 +126,7 @@ class _NesGamePageState extends State<NesGamePage> {
       UiAlpha.notifier.notifyListeners(); // 触发 main.dart 重建 BgLayer
     }
     await _ctrl.initAudio();
+    Telemetry.I.enterPage('nes_game');
     final items = await NesLayout.load();
     final hz = await NesLayout.loadTurboHz();
     _ctrl.addFrameListener(_frameCb);
@@ -172,6 +174,7 @@ class _NesGamePageState extends State<NesGamePage> {
     _currentAsset = rom.asset;
     _currentCloudFile = null;
     await saveLastRom(rom.asset);
+    Telemetry.I.action('emu_play', {'system': 'nes', 'game': _ctrl.romName});
     if (mounted) setState(() => _status = _ctrl.romName);
   }
 
@@ -184,6 +187,7 @@ class _NesGamePageState extends State<NesGamePage> {
     _currentAsset = '';
     _currentCloudFile = c.rom.file;
     await saveLastRom('cloud:${c.rom.file}');
+    Telemetry.I.action('emu_play', {'system': 'nes', 'game': _ctrl.romName});
     if (mounted) setState(() => _status = _ctrl.romName);
   }
 
@@ -425,13 +429,8 @@ class _NesGamePageState extends State<NesGamePage> {
 
   Future<void> _pickRom() async {
     try {
-      // 用 FileType.any 避免部分 Android 文件选择器按 .nes 扩展名过滤后列表为空
-      final res = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-        withData: false,
-      );
-      final path = res?.files.first.path;
-      if (path == null) return; // 取消或无文件：静默返回游戏页，不弹提示条
+      final path = await pickLocalRomPath(context, 'nes');
+      if (path == null) return; // 取消：返回游戏页
       final bytes = await File(path).readAsBytes();
       if (bytes.length < 16 || bytes[0] != 0x4E || bytes[1] != 0x45 || bytes[2] != 0x53) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('❌ 不是有效的 .nes 游戏文件')));
@@ -441,6 +440,7 @@ class _NesGamePageState extends State<NesGamePage> {
       await _ctrl.loadFile(path, bytes);
       _currentAsset = '';
       _currentCloudFile = null;
+      Telemetry.I.action('emu_play', {'system': 'nes', 'game': _ctrl.romName});
       if (mounted) setState(() => _status = _ctrl.romName);
     } catch (e) {
       if (mounted) {
@@ -710,9 +710,7 @@ class _NesGamePageState extends State<NesGamePage> {
             onPressed: _pickRom),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
             onPressed: _toggleSound),
-          IconButton(tooltip: '保存/读取进度', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
-            onPressed: _saveMenu),
-          IconButton(tooltip: '更多设置（布局/横竖屏/键盘）', icon: const Icon(Icons.more_vert, size: 20),
+          IconButton(tooltip: '更多设置（布局/横竖屏/键盘/进度）', icon: const Icon(Icons.more_vert, size: 20),
             onPressed: _moreMenu),
         ],
       ),

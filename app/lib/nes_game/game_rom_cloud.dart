@@ -69,24 +69,31 @@ class GameRomCloud {
 
   String get _ext => platform == 'gba' ? '.gba' : '.nes';
 
-  /// 拉取云端清单（首选 Gitee 主域 API，失败回退 GitHub Pages）
+  /// 拉取云端清单（首选 Gitee 主域 API，403/429 退避重试，失败才回退 GitHub Pages）
   Future<List<GameRom>> fetchIndex() async {
     Exception? lastErr;
-    try {
-      final r = await http.get(
-        Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}'),
-      ).timeout(const Duration(seconds: 8));
-      if (r.statusCode == 200) {
-        final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-        final b64 = (j['content'] ?? '').toString().replaceAll(RegExp(r'\s'), '');
-        if (b64.isNotEmpty) {
-          final idx = jsonDecode(utf8.decode(base64Decode(b64))) as Map<String, dynamic>;
-          return _parseItems(idx['items'] as List?);
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final r = await http.get(
+          Uri.parse('${_giteeApi}index.json?t=${DateTime.now().millisecondsSinceEpoch}'),
+        ).timeout(const Duration(seconds: 8));
+        if (r.statusCode == 200) {
+          final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+          final b64 = (j['content'] ?? '').toString().replaceAll(RegExp(r'\s'), '');
+          if (b64.isNotEmpty) {
+            final idx = jsonDecode(utf8.decode(base64Decode(b64))) as Map<String, dynamic>;
+            return _parseItems(idx['items'] as List?);
+          }
         }
+        lastErr = Exception('Gitee HTTP ${r.statusCode}');
+        if (r.statusCode == 403 || r.statusCode == 429 || r.statusCode >= 500) {
+          await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+          continue;
+        }
+        break;
+      } catch (e) {
+        lastErr = e is Exception ? e : Exception(e.toString());
       }
-      lastErr = Exception('Gitee HTTP ${r.statusCode}');
-    } catch (e) {
-      lastErr = e is Exception ? e : Exception(e.toString());
     }
     try {
       final r = await http.get(

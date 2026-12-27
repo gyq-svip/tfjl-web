@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
-import 'package:file_picker/file_picker.dart';
+import '../local_rom_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
 import '../game_keymap.dart';
+import '../telemetry.dart';
 import '../nes_game/game_rom_cloud.dart';
 import '../ui_alpha.dart';
 import 'gba_controller.dart';
@@ -42,13 +43,14 @@ class _GbaGamePageState extends State<GbaGamePage> {
   List<CachedGameRom> _cached = [];
   String _cloudStatus = '';
   bool _bgSoundBefore = true;
+  double _alpha = 1.0; // 底层动画背景可见度（BgSetting.opacity，与 NES 一致）
   Timer? _sramTimer;
   final Map<PhysicalKeyboardKey, int> _heldKeys = {}; // 硬件键盘映射（统一键位设置）
 
   // 触屏控件自由布局
   List<GbaCtlItem> _items = GbaLayout.defaults();
   bool _editing = false;
-  bool _landscape = true; // 横竖屏自由切换（GBA 默认横屏，可切竖屏）
+  bool _landscape = false; // 横竖屏自由切换（与 NES 一致，默认竖屏）
   static const _orientKey = 'tfjl_gba_orient_v1';
   Offset? _dragStart;
   double? _dragX, _dragY, _dragW, _dragH;
@@ -66,6 +68,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
     GameKeymap.instance.ensureLoaded();
+    Telemetry.I.enterPage('gba_game');
     _init();
   }
 
@@ -146,10 +149,10 @@ class _GbaGamePageState extends State<GbaGamePage> {
   }
 
   Future<void> _init() async {
-    // 默认横屏（GBA 原生比例），也支持切竖屏，记住上次选择
+    // 默认竖屏（与 NES 一致），仅在用户明确选过横屏时才横屏
     try {
       final o = (await SharedPreferences.getInstance()).getString(_orientKey);
-      _landscape = o != 'portrait';
+      _landscape = o == 'landscape';
     } catch (_) {}
     await _applyOrientation();
     _bgSoundBefore = BgSetting.soundOn;
@@ -157,6 +160,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
       await BgSetting.setSound(false);
       UiAlpha.notifier.notifyListeners();
     }
+    _alpha = BgSetting.opacity;
     final docs = await getApplicationDocumentsDirectory();
     _saveDir = '${docs.path}/games/gba/saves';
     try { await Directory(_saveDir).create(recursive: true); } catch (_) {}
@@ -255,6 +259,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
     _ctrl.start();
     _sramTimer?.cancel();
     _sramTimer = Timer.periodic(const Duration(seconds: 5), (_) => _saveSram());
+    Telemetry.I.action('emu_play', {'system': 'gba', 'game': name});
     if (mounted) setState(() => _status = name);
   }
 
@@ -265,8 +270,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
 
   Future<void> _pickLocalRom() async {
     try {
-      final res = await FilePicker.platform.pickFiles(type: FileType.any, withData: false);
-      final path = res?.files.first.path;
+      final path = await pickLocalRomPath(context, 'gba');
       if (path == null) return;
       final bytes = await File(path).readAsBytes();
       final isGba = bytes.length >= 0xC0 && bytes[0xB2] == 0x96; // GBA 卡带头固定字节
@@ -339,7 +343,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
           child: Row(children: [
-            const Text('🎮 GBA 游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+            const Text('🎮 游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
             const Spacer(),
             TextButton.icon(onPressed: () { Navigator.pop(ctx); _refreshCloud(); },
               icon: const Icon(Icons.refresh, size: 15, color: Color(0xFF4ECDC4)),
@@ -350,11 +354,11 @@ class _GbaGamePageState extends State<GbaGamePage> {
           title: const Text('📂 选择本地 .gba 游戏文件', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
           onTap: () { Navigator.pop(ctx); _pickLocalRom(); }),
         Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-          child: Text('☁ 云端 GBA（${_cloudStatus.isEmpty ? "加载中…" : _cloudStatus}）',
+          child: Text('☁ 云端游戏（后台管理 · ${_cloudStatus.isEmpty ? "加载中…" : _cloudStatus}）',
             style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
         for (final r in _cloudRoms)
           ListTile(dense: true,
-            leading: const Icon(Icons.cloud_download, size: 18, color: Color(0xFF4ECDC4)),
+            leading: const Icon(Icons.cloud_download, size: 18, color: Color(0xFFFFD24A)),
             title: Text(r.displayName, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
             subtitle: Text(_cached.any((c) => c.rom.file == r.file)
                 ? '已缓存到本地 · 点开即玩'
@@ -381,21 +385,21 @@ class _GbaGamePageState extends State<GbaGamePage> {
     switch (t) {
       case GbaCtlType.joystick:
       case GbaCtlType.dpad:
-        return GbaCtlItem(type: t, x: 24, y: 168, w: 136, h: 136);
+        return GbaCtlItem(type: t, x: 14, y: 430, w: 136, h: 136);
       case GbaCtlType.a:
-        return GbaCtlItem(type: t, x: 530, y: 200, w: 72, h: 72);
+        return GbaCtlItem(type: t, x: 254, y: 434, w: 72, h: 72);
       case GbaCtlType.b:
-        return GbaCtlItem(type: t, x: 444, y: 224, w: 72, h: 72);
+        return GbaCtlItem(type: t, x: 176, y: 466, w: 72, h: 72);
       case GbaCtlType.l:
-        return GbaCtlItem(type: t, x: 26, y: 96, w: 76, h: 42);
+        return GbaCtlItem(type: t, x: 14, y: 330, w: 76, h: 42);
       case GbaCtlType.r:
-        return GbaCtlItem(type: t, x: 530, y: 96, w: 76, h: 42);
+        return GbaCtlItem(type: t, x: 270, y: 330, w: 76, h: 42);
       case GbaCtlType.select:
-        return GbaCtlItem(type: t, x: 242, y: 280, w: 88, h: 32);
+        return GbaCtlItem(type: t, x: 112, y: 352, w: 64, h: 36);
       case GbaCtlType.start:
-        return GbaCtlItem(type: t, x: 358, y: 280, w: 88, h: 32);
+        return GbaCtlItem(type: t, x: 184, y: 352, w: 64, h: 36);
       case GbaCtlType.c_ab:
-        return GbaCtlItem(type: t, x: 486, y: 276, w: 70, h: 44);
+        return GbaCtlItem(type: t, x: 254, y: 516, w: 72, h: 48);
     }
   }
 
@@ -435,6 +439,12 @@ class _GbaGamePageState extends State<GbaGamePage> {
         ListTile(leading: const Icon(Icons.restart_alt),
           title: const Text('重开游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
+        ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
+          title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'save')),
+        ListTile(leading: const Icon(Icons.opacity, color: Color(0xFF4ECDC4)),
+          title: Text('动画背景亮度 ${(_alpha * 100).round()}%', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'alpha')),
       ]))),
     );
     if (act == null || !mounted) return;
@@ -467,6 +477,12 @@ class _GbaGamePageState extends State<GbaGamePage> {
         break;
       case 'reset':
         setState(() => _ctrl.reset());
+        break;
+      case 'save':
+        _saveMenu();
+        break;
+      case 'alpha':
+        _alphaMenu();
         break;
     }
   }
@@ -550,6 +566,47 @@ class _GbaGamePageState extends State<GbaGamePage> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _setBgOpacity(double v) async {
+    BgSetting.opacity = v.clamp(0.15, 1.0);
+    await BgSetting.save();
+    UiAlpha.notifier.notifyListeners();
+    if (mounted) setState(() => _alpha = BgSetting.opacity);
+  }
+
+  void _alphaMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: StatefulBuilder(
+        builder: (ctx, setS) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Text('💧 动画背景亮度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              const Spacer(),
+              Text('${(_alpha * 100).round()}%', style: const TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
+            ]),
+            const SizedBox(height: 8),
+            Slider(
+              value: _alpha, min: 0.15, max: 1.0, divisions: 17,
+              activeColor: const Color(0xFF7CFC9B),
+              onChanged: (v) { setS(() => {}); _setBgOpacity(v); },
+            ),
+            const Text('调节底层动画背景的明暗，游戏画面和按键保持清晰', style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+            const SizedBox(height: 6),
+            Row(children: [
+              for (final v in [0.35, 0.6, 0.85, 1.0])
+                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: OutlinedButton(onPressed: () => _setBgOpacity(v),
+                    child: Text('${(v * 100).round()}%', style: const TextStyle(fontSize: 10))))),
+            ]),
+          ]),
+        ),
+      )),
+    );
+    if (mounted) setState(() => _alpha = BgSetting.opacity);
+  }
+
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
@@ -570,13 +627,13 @@ class _GbaGamePageState extends State<GbaGamePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0F1A),
+      backgroundColor: Colors.transparent, // 与 NES 一致：透出底层动画背景
       appBar: AppBar(
-        backgroundColor: const Color(0xDD141A2E),
+        backgroundColor: const Color(0x9916162C),
         elevation: 0,
         title: Text('🕹 GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
-        // 与 NES 页保持一致的顶部按钮顺序：游戏库 / 本地文件 / 声音 / 进度 / 更多设置
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+        // 与 NES 页保持一致的顶部按钮顺序：游戏库 / 本地文件 / 声音 / 更多设置
         actions: [
           IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _coreReady ? _romMenu : null),
@@ -584,48 +641,25 @@ class _GbaGamePageState extends State<GbaGamePage> {
             onPressed: _coreReady ? _pickLocalRom : null),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
             onPressed: _toggleSound),
-          IconButton(tooltip: '保存/读取进度', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
-            onPressed: _coreReady ? _saveMenu : null),
-          IconButton(tooltip: '更多设置（布局/摇杆/键盘）', icon: const Icon(Icons.more_vert, size: 20),
+          IconButton(tooltip: '更多设置（布局/摇杆/键盘/进度）', icon: const Icon(Icons.more_vert, size: 20),
             onPressed: _moreMenu),
         ],
       ),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, con) {
-          final portrait = con.maxHeight > con.maxWidth;
-          final double scale;
-          final double canvasW;
-          final double canvasH;
-          final double offX;
-          final double offY;
-          final double screenTop;
-          final double screenH;
-          if (portrait) {
-            // 竖屏：画面在上方，操作区贴底（双手更好按）
-            scale = con.maxWidth / GbaLayout.baseW;
-            canvasW = con.maxWidth;
-            canvasH = GbaLayout.baseH * scale;
-            offX = 0;
-            offY = con.maxHeight - canvasH;
-            screenTop = 0;
-            screenH = (con.maxHeight - canvasH).clamp(0.0, con.maxHeight);
-          } else {
-            scale = math.min(con.maxWidth / GbaLayout.baseW, con.maxHeight / GbaLayout.baseH);
-            canvasW = GbaLayout.baseW * scale;
-            canvasH = GbaLayout.baseH * scale;
-            offX = (con.maxWidth - canvasW) / 2;
-            offY = (con.maxHeight - canvasH) / 2;
-            screenTop = 0;
-            screenH = con.maxHeight;
-          }
+          // 与 NES 完全一致的 360x620 画布：屏幕在上、摇杆左下、ABXY 右下
+          final scale = math.min(con.maxWidth / GbaLayout.baseW, con.maxHeight / GbaLayout.baseH);
+          final canvasW = GbaLayout.baseW * scale;
+          final canvasH = GbaLayout.baseH * scale;
+          final offX = (con.maxWidth - canvasW) / 2;
+          final offY = (con.maxHeight - canvasH) / 2;
           return Stack(children: [
             Positioned(
-              left: 0, right: 0, top: screenTop, height: screenH,
-              child: Center(
-                child: ValueListenableBuilder<ui.Image?>(
-                  valueListenable: _frameNotifier,
-                  builder: (_, img, __) => _screen(img),
-                ),
+              left: offX + 20 * scale, top: offY + 8 * scale,
+              width: 320 * scale, height: 214 * scale,
+              child: ValueListenableBuilder<ui.Image?>(
+                valueListenable: _frameNotifier,
+                builder: (_, img, __) => _screen(img),
               ),
             ),
             if (_coreReady)

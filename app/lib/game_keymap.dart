@@ -243,7 +243,15 @@ class _KeymapSheetState extends State<_KeymapSheet> {
   @override
   Widget build(BuildContext context) {
     final km = GameKeymap.instance;
-    return SafeArea(
+    // 弹层自身处理键盘事件：部分 Android/模拟器里弹层的焦点节点会先消费按键，
+    // 导致游戏页注册的 HardwareKeyboard 全局 handler 收不到，改键无反应。
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, e) {
+        if (!km.capturing) return KeyEventResult.ignored;
+        return km.handleCaptureEvent(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+      },
+      child: SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(
@@ -295,6 +303,7 @@ class _KeymapSheetState extends State<_KeymapSheet> {
             ),
           ),
         ]),
+      ),
       ),
     );
   }
