@@ -110,6 +110,16 @@ class NesController {
   }
 
   Future<void> load(Uint8List bytes, String name) async {
+    // 🔴 切游戏前必须彻底关闭上一个游戏：取消事件订阅 + 停掉旧主循环 + 清连击 + 释放音频
+    //    旧实现直接覆盖 nes/_sub，旧 NES.run() 的 while(on) 循环会永远空转并继续推帧/推音频，
+    //    每切一次就多一套引擎，表现为「切游戏越来越卡，退出重开就丝滑」。
+    stopAllTurbo();
+    await _sub?.cancel();
+    _sub = null;
+    await nes?.stopAndAwait();
+    nes = null;
+    eventBus = null;
+    _converting = false;
     await _releaseAudio();
     final cart = Cartridge.fromFile(name, bytes);
     final bus = EventBus();
@@ -207,23 +217,40 @@ class NesController {
     nes?.unpause();
   }
 
-  /// 切到 GBA 页面前：暂停 NES 引擎并释放 PCM 通道（避免两套引擎/音频互相抢主线程与 AudioTrack）
+  /// 切到 GBA 页面前：彻底停掉 NES 主循环并释放 PCM 通道（保留内存状态，返回可续玩）
   Future<void> suspendForGba() async {
     _wasPausedBeforeGba = paused;
     stopAllTurbo();
-    if (!paused) {
-      paused = true;
-      nes?.pause();
-    }
+    await _sub?.cancel();
+    _sub = null;
+    paused = true;
+    await nes?.stopAndAwait();
     await _releaseAudio();
   }
 
-  /// 从 GBA 页返回后：恢复 NES 音频通道与引擎运行状态
+  /// 从 GBA 页返回后：重新订阅并启动 NES 主循环，恢复音频与暂停状态
   Future<void> resumeFromGba() async {
+    final engine = nes;
+    final bus = eventBus;
+    if (engine == null || bus == null) return;
     await _setupAudio();
+    _sub = bus.stream.listen((e) {
+      if (e is FrameNesEvent) {
+        _frameCount++;
+        final now = DateTime.now();
+        if (_fpsAt == null) _fpsAt = now;
+        if (now.difference(_fpsAt!).inSeconds >= 1) {
+          fps = _frameCount;
+          _frameCount = 0;
+          _fpsAt = now;
+        }
+        _enqueueSamples(e.samples);
+        if (!_converting) _convertFrame();
+      }
+    });
     if (!_wasPausedBeforeGba) {
       paused = false;
-      nes?.unpause();
+      engine.run();
     }
   }
 

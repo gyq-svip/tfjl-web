@@ -426,6 +426,15 @@ class _GbaGamePageState extends State<GbaGamePage> {
         ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
           title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keymap')),
+        ListTile(leading: const Icon(Icons.videogame_asset, color: Color(0xFF7CFC9B)),
+          title: const Text('🎮 返回 NES 模拟器', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'nes')),
+        ListTile(leading: Icon(_ctrl.paused ? Icons.play_arrow : Icons.pause),
+          title: Text(_ctrl.paused ? '继续游戏' : '暂停游戏', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'pause')),
+        ListTile(leading: const Icon(Icons.restart_alt),
+          title: const Text('重开游戏', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'reset')),
       ]))),
     );
     if (act == null || !mounted) return;
@@ -449,6 +458,15 @@ class _GbaGamePageState extends State<GbaGamePage> {
         break;
       case 'keymap':
         await showGameKeymapSheet(context, showLR: true);
+        break;
+      case 'nes':
+        if (mounted) Navigator.pop(context);
+        break;
+      case 'pause':
+        setState(() => _ctrl.togglePause());
+        break;
+      case 'reset':
+        setState(() => _ctrl.reset());
         break;
     }
   }
@@ -558,13 +576,18 @@ class _GbaGamePageState extends State<GbaGamePage> {
         elevation: 0,
         title: Text('🕹 GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
           style: const TextStyle(fontSize: 13, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+        // 与 NES 页保持一致的顶部按钮顺序：游戏库 / 本地文件 / 声音 / 进度 / 更多设置
         actions: [
-          IconButton(tooltip: '保存/读取进度', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)), onPressed: _coreReady ? _saveMenu : null),
-          IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)), onPressed: _coreReady ? _romMenu : null),
-          IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20), onPressed: _toggleSound),
-          IconButton(tooltip: '重开游戏', icon: const Icon(Icons.restart_alt, size: 20), onPressed: () => _ctrl.reset()),
-          IconButton(tooltip: '更多设置（布局/摇杆/键盘）', icon: Icon(_editing ? Icons.lock : Icons.more_vert, size: 20,
-            color: _editing ? const Color(0xFFFFD24A) : null), onPressed: _moreMenu),
+          IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
+            onPressed: _coreReady ? _romMenu : null),
+          IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
+            onPressed: _coreReady ? _pickLocalRom : null),
+          IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
+            onPressed: _toggleSound),
+          IconButton(tooltip: '保存/读取进度', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
+            onPressed: _coreReady ? _saveMenu : null),
+          IconButton(tooltip: '更多设置（布局/摇杆/键盘）', icon: const Icon(Icons.more_vert, size: 20),
+            onPressed: _moreMenu),
         ],
       ),
       body: SafeArea(

@@ -418,6 +418,11 @@ class _NesGamePageState extends State<NesGamePage> {
     setState(() => _editing = v);
   }
 
+  Future<void> _toggleSound() async {
+    await _ctrl.setSound(!_ctrl.soundOn);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _pickRom() async {
     try {
       // 用 FileType.any 避免部分 Android 文件选择器按 .nes 扩展名过滤后列表为空
@@ -575,6 +580,9 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: Icon(Icons.restart_alt),
           title: Text('重开游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
+        ListTile(leading: const Icon(Icons.minimize, color: Color(0xFF4ECDC4)),
+          title: const Text('最小化悬浮', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'minimize')),
       ]))),
     );
     switch (act) {
@@ -611,6 +619,9 @@ class _NesGamePageState extends State<NesGamePage> {
         break;
       case 'reset':
         setState(() => _ctrl.reset());
+        break;
+      case 'minimize':
+        _minimize();
         break;
       case 'add':
         _addMenu();
@@ -691,14 +702,18 @@ class _NesGamePageState extends State<NesGamePage> {
         elevation: 0,
         title: Text('🕹 NES/GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+        // 与 GBA 页保持一致的顶部按钮顺序：游戏库 / 本地文件 / 声音 / 进度 / 更多设置
         actions: [
-          IconButton(tooltip: '${_editing ? "锁定布局" : "编辑布局"}',
-            icon: Icon(_editing ? Icons.lock_open : Icons.lock, size: 20, color: _editing ? const Color(0xFFFFD24A) : const Color(0xFF7CFC9B)),
-            onPressed: _landscape && !_editing ? null : () => _setEditing(!_editing)),
-          IconButton(tooltip: '选择本地 .nes 游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
+          IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
+            onPressed: _romMenu),
+          IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _pickRom),
-          IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, size: 20), onPressed: _moreMenu),
-          IconButton(tooltip: '最小化悬浮', icon: const Icon(Icons.minimize, size: 20), onPressed: _minimize),
+          IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
+            onPressed: _toggleSound),
+          IconButton(tooltip: '保存/读取进度', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
+            onPressed: _saveMenu),
+          IconButton(tooltip: '更多设置（布局/横竖屏/键盘）', icon: const Icon(Icons.more_vert, size: 20),
+            onPressed: _moreMenu),
         ],
       ),
       body: LayoutBuilder(builder: (context, con) {

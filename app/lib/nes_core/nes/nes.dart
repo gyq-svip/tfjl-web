@@ -38,6 +38,10 @@ class NES {
   bool paused = false;
   bool stopAfterNextFrame = false;
 
+  // 防止重复 run() 导致多个主循环并存（切游戏/切模拟器时残留旧循环会持续吃 CPU）
+  bool _loopActive = false;
+  Future<void>? _runFuture;
+
   bool fastForward = false;
 
   late DateTime _frameStart;
@@ -88,15 +92,32 @@ class NES {
     ppu.reset();
   }
 
-  Future<void> run() async {
+  Future<void> run() {
+    if (_loopActive) return _runFuture ?? Future.value();
     on = true;
     running = true;
     paused = false;
+    _runFuture = _runLoop();
+    return _runFuture!;
+  }
 
+  /// 停止主循环并等待其真正退出，避免 stop()/run() 竞态留下两个循环
+  Future<void> stopAndAwait() async {
+    stop();
+    final f = _runFuture;
+    if (f != null) {
+      try { await f.timeout(const Duration(milliseconds: 150)); } catch (_) {}
+    }
+    _runFuture = null;
+  }
+
+  Future<void> _runLoop() async {
+    _loopActive = true;
     _frameStart = DateTime.now();
 
     var frameTime = Duration.zero;
 
+    try {
     while (on) {
       if (!running) {
         await wait(const Duration(milliseconds: 10));
@@ -139,6 +160,10 @@ class NES {
 
         await wait(_sleepBudget);
       }
+    }
+    } finally {
+      _loopActive = false;
+      on = false;
     }
   }
 
