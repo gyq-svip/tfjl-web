@@ -288,44 +288,72 @@ class _GbaGamePageState extends State<GbaGamePage> {
   // ==================== 存档（即时存档 state + 电池 SRAM） ====================
   String get _stateFileKey => md5.convert(utf8.encode(_romKey)).toString();
 
+  /// 3 个独立存档卡槽（每款游戏互不覆盖）；卡槽1 兼容旧单存档路径
+  File _stateFile(int slot) {
+    final f = File('$_saveDir/${_stateFileKey}_slot$slot.state');
+    if (slot == 1 && !f.existsSync()) {
+      final old = File('$_saveDir/$_stateFileKey.state');
+      if (old.existsSync()) return old;
+    }
+    return f;
+  }
+
   Future<void> _saveMenu() async {
     if (_ctrl.romName.isEmpty) { _toast('请先选择游戏'); return; }
-    final f = File('$_saveDir/$_stateFileKey.state');
-    final has = f.existsSync();
-    final kb = has ? (f.lengthSync() / 1024).toStringAsFixed(1) : '0';
+    final slots = <int, File>{for (final s in [1, 2, 3]) s: _stateFile(s)};
+    final info = <int, String>{};
+    for (final e in slots.entries) {
+      info[e.key] = e.value.existsSync() ? '${(e.value.lengthSync() / 1024).toStringAsFixed(1)} KB' : '暂无存档';
+    }
     final act = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
       isScrollControlled: true,
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('💾 游戏进度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
-        ListTile(leading: const Icon(Icons.save, color: Color(0xFF7CFC9B)),
-          title: const Text('💾 保存当前进度', style: TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'save')),
-        ListTile(leading: const Icon(Icons.restore, color: Color(0xFF4ECDC4)),
-          title: Text('📂 读取进度${has ? '（$kb KB）' : '（暂无存档）'}', style: const TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'load')),
-        if (has)
-          ListTile(leading: const Icon(Icons.delete, color: Color(0xFFFF8A80)),
-            title: const Text('🗑 删除这份存档', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'delete')),
+        const Padding(padding: EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Text('💾 游戏进度 · 3 个卡槽', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
+        for (final s in [1, 2, 3]) ...[
+          Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
+            child: Row(children: [
+              Text('卡槽 $s', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              const Spacer(),
+              Text(info[s]!, style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8))),
+            ])),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'save:$s'),
+              child: const Text('💾 保存', style: TextStyle(fontSize: 12)))),
+            const SizedBox(width: 6),
+            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'load:$s'),
+              child: const Text('📂 读取', style: TextStyle(fontSize: 12)))),
+            if (info[s] != '暂无存档') ...[
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'del:$s'),
+                child: const Text('🗑 删除', style: TextStyle(fontSize: 12, color: Color(0xFFFF8A80))))),
+            ],
+          ])),
+        ],
+        const SizedBox(height: 10),
       ]))),
     );
     if (act == null || !mounted) return;
-    if (act == 'save') {
+    final parts = act.split(':');
+    if (parts.length != 2) return;
+    final slot = int.tryParse(parts[1]);
+    if (slot == null || !slots.containsKey(slot)) return;
+    final f = slots[slot]!;
+    if (parts[0] == 'save') {
       final data = _ctrl.saveState();
       if (data == null) { _toast('❌ 保存失败'); return; }
       f.writeAsBytesSync(data);
       _saveSram();
-      _toast('✅ 进度已保存（${(data.length / 1024).toStringAsFixed(1)} KB）');
-    } else if (act == 'load') {
-      if (!f.existsSync()) { _toast('暂无存档，先点保存进度'); return; }
+      _toast('✅ 卡槽 $slot 进度已保存（${(data.length / 1024).toStringAsFixed(1)} KB）');
+    } else if (parts[0] == 'load') {
+      if (!f.existsSync()) { _toast('卡槽 $slot 暂无存档，先点保存'); return; }
       final ok = _ctrl.loadState(f.readAsBytesSync());
-      _toast(ok ? '✅ 已恢复保存的进度' : '❌ 存档读取失败');
-    } else if (act == 'delete') {
+      _toast(ok ? '✅ 已恢复卡槽 $slot 的进度' : '❌ 存档读取失败');
+    } else if (parts[0] == 'del') {
       try { f.deleteSync(); } catch (_) {}
-      _toast('🗑 存档已删除');
+      _toast('🗑 卡槽 $slot 存档已删除');
     }
   }
 
@@ -383,6 +411,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
   // ==================== 设置 / 自定义控件 ====================
   GbaCtlItem _defaultItemFor(GbaCtlType t) {
     switch (t) {
+      case GbaCtlType.screen:
+        return GbaCtlItem(type: t, x: 20, y: 8, w: 320, h: 214);
       case GbaCtlType.joystick:
       case GbaCtlType.dpad:
         return GbaCtlItem(type: t, x: 14, y: 430, w: 136, h: 136);
@@ -439,9 +469,6 @@ class _GbaGamePageState extends State<GbaGamePage> {
         ListTile(leading: const Icon(Icons.restart_alt),
           title: const Text('重开游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
-        ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
-          title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'save')),
         ListTile(leading: const Icon(Icons.opacity, color: Color(0xFF4ECDC4)),
           title: Text('动画背景亮度 ${(_alpha * 100).round()}%', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'alpha')),
@@ -639,6 +666,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
             onPressed: _coreReady ? _romMenu : null),
           IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _coreReady ? _pickLocalRom : null),
+          IconButton(tooltip: '存档（3 个卡槽）', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
+            onPressed: _coreReady ? _saveMenu : null),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
             onPressed: _toggleSound),
           IconButton(tooltip: '更多设置（布局/摇杆/键盘/进度）', icon: const Icon(Icons.more_vert, size: 20),
@@ -654,14 +683,6 @@ class _GbaGamePageState extends State<GbaGamePage> {
           final offX = (con.maxWidth - canvasW) / 2;
           final offY = (con.maxHeight - canvasH) / 2;
           return Stack(children: [
-            Positioned(
-              left: offX + 20 * scale, top: offY + 8 * scale,
-              width: 320 * scale, height: 214 * scale,
-              child: ValueListenableBuilder<ui.Image?>(
-                valueListenable: _frameNotifier,
-                builder: (_, img, __) => _screen(img),
-              ),
-            ),
             if (_coreReady)
               Positioned(
                 left: offX, top: offY, width: canvasW, height: canvasH,
@@ -740,6 +761,15 @@ class _GbaGamePageState extends State<GbaGamePage> {
 
   Widget _buildCtl(GbaCtlItem item, double scale) {
     switch (item.type) {
+      case GbaCtlType.screen:
+        return Container(
+          decoration: BoxDecoration(color: Colors.transparent, borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: const Color(0x44FFFFFF))),
+          child: ValueListenableBuilder<ui.Image?>(
+            valueListenable: _frameNotifier,
+            builder: (_, img, __) => _screen(img),
+          ),
+        );
       case GbaCtlType.joystick:
         return _GbaJoystick(ctrl: _ctrl, enabled: !_editing);
       case GbaCtlType.dpad:
@@ -781,13 +811,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
           style: TextStyle(color: loadFailed ? const Color(0xFFFF8A80) : const Color(0xFF9AA4B8), fontSize: 12, height: 1.6)),
       ]);
     }
-    return Padding(
-      padding: const EdgeInsets.all(6),
-      child: FractionallySizedBox(
-        widthFactor: 0.82,
-        child: AspectRatio(aspectRatio: 3 / 2, child: RawImage(image: frame, fit: BoxFit.contain)),
-      ),
-    );
+    return RawImage(image: frame, fit: BoxFit.contain);
   }
 }
 

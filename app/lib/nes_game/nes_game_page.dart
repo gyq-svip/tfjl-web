@@ -223,11 +223,18 @@ class _NesGamePageState extends State<NesGamePage> {
     return _ctrl.romName;
   }
 
-  Future<File> _saveFile() async {
+  /// 3 个独立存档卡槽（每款游戏互不覆盖）；卡槽1 兼容旧单存档路径
+  Future<File> _saveFile(int slot) async {
     final dir = await GameRomCloud.nes.cacheDir();
     final saves = Directory('${dir.path}/saves');
     if (!await saves.exists()) await saves.create(recursive: true);
-    return File('${saves.path}/${md5.convert(utf8.encode(_romKey))}.state');
+    final hash = md5.convert(utf8.encode(_romKey)).toString();
+    final f = File('${saves.path}/${hash}_slot$slot.state');
+    if (slot == 1 && !await f.exists()) {
+      final old = File('${saves.path}/$hash.state');
+      if (await old.exists()) return old;
+    }
+    return f;
   }
 
   Future<void> _doSaveState(File f) async {
@@ -244,35 +251,52 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   void _saveMenu() async {
-    final f = await _saveFile();
-    final hasSave = await f.exists();
-    final kb = hasSave ? ((await f.length()) / 1024).toStringAsFixed(1) : '0';
+    final slots = <int, File>{for (final s in [1, 2, 3]) s: await _saveFile(s)};
+    final info = <int, String>{};
+    for (final e in slots.entries) {
+      info[e.key] = await e.value.exists() ? '${((await e.value.length()) / 1024).toStringAsFixed(1)} KB' : '暂无存档';
+    }
     if (!mounted) return;
     final act = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
       isScrollControlled: true,
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('💾 游戏进度', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
-        ListTile(leading: const Icon(Icons.save, color: Color(0xFF7CFC9B)),
-          title: const Text('💾 保存当前进度', style: TextStyle(fontSize: 13)),
-          subtitle: const Text('保存完整游戏状态，下次可继续', style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
-          onTap: () => Navigator.pop(ctx, 'save')),
-        ListTile(leading: const Icon(Icons.restore, color: Color(0xFF4ECDC4)),
-          title: Text('📂 读取进度${hasSave ? '（$kb KB）' : '（暂无存档）'}', style: const TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'load')),
-        if (hasSave)
-          ListTile(leading: const Icon(Icons.delete, color: Color(0xFFFF8A80)),
-            title: const Text('🗑 删除这份存档', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'delete')),
+        const Padding(padding: EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Text('💾 游戏进度 · 3 个卡槽', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFD24A)))),
+        for (final s in [1, 2, 3]) ...[
+          Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
+            child: Row(children: [
+              Text('卡槽 $s', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              const Spacer(),
+              Text(info[s]!, style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8))),
+            ])),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'save:$s'),
+              child: const Text('💾 保存', style: TextStyle(fontSize: 12)))),
+            const SizedBox(width: 6),
+            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'load:$s'),
+              child: const Text('📂 读取', style: TextStyle(fontSize: 12)))),
+            if (info[s] != '暂无存档') ...[
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx, 'del:$s'),
+                child: const Text('🗑 删除', style: TextStyle(fontSize: 12, color: Color(0xFFFF8A80))))),
+            ],
+          ])),
+        ],
+        const SizedBox(height: 10),
       ]))),
     );
     if (act == null || !mounted) return;
+    final parts = act.split(':');
+    if (parts.length != 2) return;
+    final slot = int.tryParse(parts[1]);
+    if (slot == null || !slots.containsKey(slot)) return;
+    final f = slots[slot]!;
     try {
-      if (act == 'save') await _doSaveState(f);
-      else if (act == 'load') await _doLoadState(f);
-      else if (act == 'delete') { await f.delete(); _toast('🗑 存档已删除'); }
+      if (parts[0] == 'save') await _doSaveState(f);
+      else if (parts[0] == 'load') await _doLoadState(f);
+      else if (parts[0] == 'del') { await f.delete(); _toast('🗑 卡槽 $slot 存档已删除'); }
     } catch (e) {
       _toast('❌ 操作失败：$e');
     }
@@ -558,9 +582,6 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
           title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keymap')),
-        ListTile(leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
-          title: const Text('💾 保存 / 读取进度', style: TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'save')),
         ListTile(leading: const Icon(Icons.screen_rotation, color: Color(0xFF4ECDC4)),
           title: Text(_landscape ? '📱 切回竖屏' : '🔄 切换横屏（横屏游戏推荐）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'orient')),
@@ -708,6 +729,8 @@ class _NesGamePageState extends State<NesGamePage> {
             onPressed: _romMenu),
           IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _pickRom),
+          IconButton(tooltip: '存档（3 个卡槽）', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
+            onPressed: _saveMenu),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
             onPressed: _toggleSound),
           IconButton(tooltip: '更多设置（布局/横竖屏/键盘/进度）', icon: const Icon(Icons.more_vert, size: 20),

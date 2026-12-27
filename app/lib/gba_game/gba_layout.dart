@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// GBA 触屏控件类型（自由画布布局，可拖动/缩放/增删）
-enum GbaCtlType { joystick, dpad, a, b, l, r, start, select, c_ab }
+enum GbaCtlType { screen, joystick, dpad, a, b, l, r, start, select, c_ab }
 
 extension GbaCtlInfo on GbaCtlType {
   String get label {
     switch (this) {
+      case GbaCtlType.screen:
+        return '🖥 显示屏幕';
       case GbaCtlType.joystick:
         return '摇杆';
       case GbaCtlType.dpad:
@@ -62,9 +64,10 @@ class GbaCtlItem {
 class GbaLayout {
   static const double baseW = 360;
   static const double baseH = 620;
-  static const String _key = 'tfjl_gba_layout_v2';
+  static const String _key = 'tfjl_gba_layout_v3';
 
   static List<GbaCtlItem> defaults({bool joystick = true}) => [
+        GbaCtlItem(type: GbaCtlType.screen, x: 20, y: 8, w: 320, h: 214),
         if (joystick)
           GbaCtlItem(type: GbaCtlType.joystick, x: 14, y: 430, w: 136, h: 136)
         else
