@@ -203,25 +203,53 @@
         const p = cur();
         const fileEl = document.getElementById('gamesFile');
         const nameEl = document.getElementById('gamesName');
-        const f = fileEl && fileEl.files && fileEl.files[0];
-        if (!f) { status('请先选择一个 ' + p.ext + ' 文件', true); return; }
-        if (!f.name.toLowerCase().endsWith(p.ext)) { status('只支持 ' + p.ext + ' 文件', true); return; }
-        if (f.size > MAX_MB * 1048576) { status('单文件不能超过 ' + MAX_MB + ' MB', true); return; }
-        const typed = (nameEl && nameEl.value.trim()) || f.name.replace(new RegExp('\\' + p.ext + '$', 'i'), '');
-        const fileName = (typed.replace(/[\\/:*?"<>|]/g, '_') || 'game') + p.ext;
-        const full = dirPath() + '/' + fileName;
-        status('正在上传到 Gitee：' + fileName + '（' + fmtSize(f.size) + '）…');
-        try {
-            const buf = await f.arrayBuffer();
-            await putFile(full, bytesToBase64(new Uint8Array(buf)), 'feat(games): add ' + full);
-            await rebuildIndex(await listDir());
-            status('✅ 已上传到 Gitee ' + full + '，手机端下次进入游戏页自动缓存');
-            if (fileEl) fileEl.value = '';
-            if (nameEl) nameEl.value = '';
-            await render();
-        } catch (e) {
-            status('❌ 上传失败：' + e.message, true);
+        const files = fileEl && fileEl.files ? Array.from(fileEl.files) : [];
+        if (!files.length) { status('请先选择 ' + p.ext + ' 文件（支持多选批量上传）', true); return; }
+
+        // 单文件且填写了名称才用自定义名；多选一律用各文件的默认文件名（后续可在列表里改名）
+        const typed = nameEl && nameEl.value.trim();
+        const useTyped = files.length === 1 && !!typed;
+        const used = new Set();
+        const queue = [];
+        const errs = [];
+        for (const f of files) {
+            if (!f.name.toLowerCase().endsWith(p.ext)) { errs.push(f.name + '：只支持 ' + p.ext); continue; }
+            if (f.size > MAX_MB * 1048576) { errs.push(f.name + '：超过 ' + MAX_MB + ' MB'); continue; }
+            const base = (useTyped ? typed : f.name.replace(new RegExp('\\' + p.ext + '$', 'i'), ''))
+                .replace(/[\\/:*?"<>|]/g, '_').trim() || 'game';
+            let fileName = base + p.ext;
+            let n = 2;
+            while (used.has(fileName.toLowerCase())) fileName = base + '_' + (n++) + p.ext;
+            used.add(fileName.toLowerCase());
+            queue.push({ file: f, fileName });
         }
+        if (!queue.length) { status('❌ 没有可上传的文件：' + errs.join('；'), true); return; }
+
+        const ok = [];
+        for (let i = 0; i < queue.length; i++) {
+            const item = queue[i];
+            const full = dirPath() + '/' + item.fileName;
+            status('正在上传到 Gitee（' + (i + 1) + '/' + queue.length + '）：' + item.fileName + '（' + fmtSize(item.file.size) + '）…');
+            try {
+                const buf = await item.file.arrayBuffer();
+                await putFile(full, bytesToBase64(new Uint8Array(buf)), 'feat(games): add ' + full);
+                ok.push(item.fileName);
+            } catch (e) {
+                errs.push(item.fileName + '：' + e.message);
+            }
+        }
+        // 批量上传只在全部结束后重建一次索引，避免重复写 index.json
+        if (ok.length) {
+            try { await rebuildIndex(await listDir()); }
+            catch (e) { errs.push('索引更新失败：' + e.message); }
+        }
+        const okText = ok.length > 5 ? ok.slice(0, 5).join('、') + ' 等 ' + ok.length + ' 个' : ok.join('、');
+        const msg = (ok.length ? '✅ 已上传 ' + ok.length + ' 个游戏：' + okText : '❌ 上传失败')
+            + (errs.length ? '｜⚠️ ' + errs.join('；') : '｜手机端下次进入游戏页自动缓存');
+        status(msg, ok.length === 0);
+        if (fileEl) fileEl.value = '';
+        if (nameEl) nameEl.value = '';
+        await render();
     };
 
     window.adminGamesRename = async function (oldName) {

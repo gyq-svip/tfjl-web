@@ -1116,7 +1116,7 @@
         <script defer src="admin-version-note.js?v=he95032b2"></script>
         <script defer src="admin-private-sync.js?v=ha8ce96aa"></script>
         <!-- 🎮 管理员：模拟器游戏库（games/<system>/，上传/删除/改名，手机自动缓存） -->
-        <script defer src="admin-games.js?v=h4758b37d"></script>
+        <script defer src="admin-games.js?v=h8daf8422"></script>
         <!-- 🗄 管理员：Gitee 空间与文件管理 -->
         <script defer src="admin-gitee-space.js?v=h228680bd"></script>
 
@@ -2529,12 +2529,12 @@
                     <b style="color:#4ecdc4;font-size:.88rem;">☁ 上传新游戏</b>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px;">
                         <div style="flex:1 1 220px;min-width:0;">
-                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">游戏名称（留空则用文件名）</div>
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">游戏名称（留空则用文件名；多选时按各文件名）</div>
                             <input id="gamesName" class="admin-input" placeholder="如 超级玛丽" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(78,205,196,.35);border-radius:8px;color:#fff;font-size:.82rem;padding:8px 10px;outline:none;">
                         </div>
                         <div style="flex:1 1 260px;min-width:0;">
-                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">选择游戏文件（当前平台 .nes / .gba）</div>
-                            <input id="gamesFile" type="file" accept=".nes,.gba" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(78,205,196,.35);border-radius:8px;color:#fff;font-size:.78rem;padding:6px 8px;">
+                            <div style="font-size:.7rem;color:rgba(255,255,255,.55);margin-bottom:4px;">选择游戏文件（可多选批量上传，当前平台 .nes / .gba）</div>
+                            <input id="gamesFile" type="file" accept=".nes,.gba" multiple style="width:100%;box-sizing:border-box;background:rgba(0,0,0,.4);border:1px solid rgba(78,205,196,.35);border-radius:8px;color:#fff;font-size:.78rem;padding:6px 8px;">
                         </div>
                         <button class="admin-btn admin-btn-primary" onclick="adminGamesUpload()" style="background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;padding:8px 18px;">☁ 上传</button>
                     </div>
