@@ -819,7 +819,7 @@
         const btn = document.getElementById('llGenSaveLocalBtn');
         if (btn) { const old = btn.textContent; btn.textContent = '✅ 已存本机'; setTimeout(function () { btn.textContent = old; }, 1800); }
         const tip = document.getElementById('llGenSailTip');
-        if (tip) tip.textContent = '✅ 配置已保存（仅存本机，不上传云端），下次点「📜生成脚本」可直接下载使用';
+        if (tip) tip.textContent = '✅ 配置已保存（含当前选卡与脚本设置，仅存本机），改选卡或规则后重新生成会实时更新';
         document.querySelectorAll('[data-sailsaved="' + lid + '"]').forEach(function (el) { el.style.display = 'inline'; });
     };
     window.__llSailDownloadLocal = function () {
@@ -1141,10 +1141,9 @@
                 sailTip.style.display = showTip ? 'block' : 'none';
                 if (showTip) {
                     const dt = new Date((sailSaved && sailSaved.ts) || (sailCfg && sailCfg.ts) || Date.now());
-                    sailTip.textContent = (sailSaved
-                        ? '✅ 本机已有此套脚本（' + dt.toLocaleString('zh-CN') + '），已直接载入，点「⬇ 下载使用」即可'
-                        : '✅ 已自动恢复上次设置（' + dt.toLocaleString('zh-CN') + '）')
-                        + ' · 改设置自动缓存本机，不上传云端';
+                    sailTip.textContent = '✅ 已恢复上次配置（' + dt.toLocaleString('zh-CN') + '），脚本按当前绿点选卡实时生成'
+                        + (sailSaved ? '，点「⬇ 下载使用」可下载当前脚本' : '')
+                        + ' · 改选卡/设置自动缓存本机，不上传云端';
                 }
             }
             if (_styleNow === 'new') {
@@ -1171,8 +1170,18 @@
                     ? '（🚢 大航海 #' + (String(lid).replace(/\D/g, '') || lid) + ' · 仅存本机）'
                     : '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try {
+                    // 🔴 2026-12-29：航海一律按「当前绿点选卡 + 已恢复设置」实时生成，
+                    //    绝不用 TFJL_SailScripts 里的历史文本快照覆盖（否则换卡后仍上旧卡）
                     const full = E.buildFull(c);
-                    document.getElementById('llGenScriptText').value = sailSaved ? sailSaved.content : full;
+                    document.getElementById('llGenScriptText').value = full;
+                    if (_isSail && sailSaved && sailSaved.content !== full) {
+                        // 同步本机存档快照，供「⬇ 下载使用」下载到最新脚本
+                        try {
+                            const all = __llSailSavedAll();
+                            all[lid] = { content: full, ts: Date.now() };
+                            localStorage.setItem(SAIL_SCRIPTS_KEY, JSON.stringify(all));
+                        } catch (e0) {}
+                    }
                 } catch (e) {}
             } else {
                 if (ruleArea) ruleArea.style.display = 'none';
