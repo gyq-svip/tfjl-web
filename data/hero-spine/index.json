@@ -2269,10 +2269,13 @@
    "idle"
   ],
   "pngs": 1,
-  "models": {},
-  "modelPngs": {
-   "mifeng": 1
+  "models": {
+   "聂风·蜜蜂": "niefeeng"
   },
-  "updated": "2026-11-10"
+  "modelPngs": {
+   "mifeng": 1,
+   "niefeeng": 1
+  },
+  "updated": "2026-12-29"
  }
 }

@@ -37634,6 +37634,13 @@
     "damageType": 1
    }
   ],
-  "skins": []
+  "skins": [
+   {
+    "note": "聂风·蜜蜂",
+    "model": "niefeeng",
+    "folder": "mifeng",
+    "describe": "额外被动：战斗中，同时视为猎人和术士职业"
+   }
+  ]
  }
 ]
