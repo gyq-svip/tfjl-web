@@ -12900,6 +12900,34 @@ function applyFusionSkinToSlot(slot, mainUrl, fusedUrl, fusedIsBadge) {
             // 按当前皮肤起播/重播动画（换皮肤后调用即切换模型）
             async function hdPlaySpine() {
                 try {
+                    // 🔴 2026-12-29 新皮肤（如「聂风·蜜蜂」）暂无独立 Spine 模型时，
+                    //    实时渲染皮肤静态卡图兜底，避免点皮肤后主图仍播本体动画。
+                    //    有模型或切回默认时移除兜底图，恢复骨骼动画。
+                    try {
+                        const _want = curSkin
+                        const _model = hdSkinModel(_want)
+                        const _isDefault = !_want || _want === '默认' || _want === cardName
+                        const _fb = stage.querySelector('img[data-hd-skin-fallback]')
+                        if (!_model && !_isDefault && typeof window.resolveHeroSkinUrl === 'function') {
+                            const _url = await window.resolveHeroSkinUrl(cardName, _want)
+                            if (curSkin !== _want) return // 等待期间又切了皮肤，丢弃过期结果
+                            if (_url) {
+                                try { window.spineHero && window.spineHero.stop(cv) } catch (e2) {}
+                                cv.style.display = 'none'
+                                let _img = _fb
+                                if (!_img) {
+                                    _img = document.createElement('img')
+                                    _img.setAttribute('data-hd-skin-fallback', '1')
+                                    _img.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:62%;width:auto;max-width:46%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 6px 12px rgba(0,0,0,.45));'
+                                    stage.appendChild(_img)
+                                }
+                                _img.src = _url
+                                return
+                            }
+                        }
+                        if (_fb) _fb.remove()
+                        cv.style.display = ''
+                    } catch (e2) {}
                     if (!window.spineHero || !meta || !meta.spine || !cv.isConnected) return
                     // 🟢 2026-11-11 APP 刚启动时本地资源包还没探测完，直接播会从 github.io 拉骨骼/贴图
                     //    （慢到好几秒才出动画）。这里最多等 1.2s 让本地源就绪；等不到就按原逻辑走网络。
