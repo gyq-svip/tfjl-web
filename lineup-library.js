@@ -833,6 +833,9 @@
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
+                    // 🔴 2026-12-29 大航海有幻精灵时固定装备：41换龙心、211换烟斗；手动换装备规则仍最高优先
+                    huanEquips: _isSail ? { 41: '龙心', 211: '烟斗' } : undefined,
+                    maxWave: _isSail ? 230 : 200,
                     // 天下会固定三行尾注仅活动阵容用；大航海不带这些特殊指令
                     tailLines: _isSail ? [] : [
                         '天下会49关泥菩萨',
