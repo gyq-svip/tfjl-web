@@ -334,11 +334,9 @@
             + '</div>'
             + '</div>'
             + (isSail ? (function () {
-                const favs = __llSailFavs(), t = __llSailToday(), qs = __llSailQuick();
-                const todayOk = t && t.date === __llTodayStr();
+                const favs = __llSailFavs(), qs = __llSailQuick();
                 let b = '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">';
-                b += '<button onclick="_llSailFavOnly()" title="只看本机收藏的航海阵容" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (state.sailFavOnly ? 'rgba(255,215,0,.7)' : 'rgba(255,215,0,.3)') + ';background:' + (state.sailFavOnly ? 'rgba(255,215,0,.22)' : 'rgba(255,215,0,.06)') + ';color:#ffd700;cursor:pointer;font-size:.72rem;font-weight:700;">⭐ 收藏(' + favs.length + ')</button>';
-                b += '<button onclick="_llSailGotoToday()" title="跳到今天标记的每日统一阵容" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (todayOk ? 'rgba(124,252,155,.7)' : 'rgba(255,255,255,.2)') + ';background:' + (todayOk ? 'rgba(124,252,155,.16)' : 'transparent') + ';color:' + (todayOk ? '#7cfc9b' : 'rgba(255,255,255,.65)') + ';cursor:pointer;font-size:.72rem;font-weight:700;">📅 ' + (todayOk ? '今日 #' + String(t.lid).replace(/\D/g, '') : '标记今日') + '</button>';
+                b += '<button onclick="_llSailFavOnly()" title="只看本机收藏的航海阵容（点卡片 #N 收藏/取消）" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (state.sailFavOnly ? 'rgba(255,215,0,.7)' : 'rgba(255,215,0,.3)') + ';background:' + (state.sailFavOnly ? 'rgba(255,215,0,.22)' : 'rgba(255,215,0,.06)') + ';color:#ffd700;cursor:pointer;font-size:.72rem;font-weight:700;">⭐ 收藏(' + favs.length + ')</button>';
                 qs.forEach(function (q, i) {
                     b += '<button onclick="_llSailQuickApply(' + i + ')" title="按关键词筛选：' + _esc(q.q) + '" style="padding:3px 9px;border-radius:6px;border:1px solid ' + (state.q === q.q ? 'rgba(78,205,196,.75)' : 'rgba(78,205,196,.35)') + ';background:' + (state.q === q.q ? 'rgba(78,205,196,.22)' : 'rgba(78,205,196,.08)') + ';color:#4ecdc4;cursor:pointer;font-size:.72rem;font-weight:700;">' + _esc(q.name) + '</button>';
                 });
@@ -364,12 +362,6 @@
         if (state.sailFavOnly) {
             const favs = __llSailFavs();
             list = list.filter(function (s) { return favs.indexOf(s.id) >= 0; });
-        }
-        // 今日阵容置顶（默认全服统一那套标记一次后，每次打开都排第一）
-        const t = __llSailToday();
-        if (!ts.length && !state.sailFavOnly && t && t.date === __llTodayStr()) {
-            const idx = list.findIndex(function (s) { return s.id === t.lid; });
-            if (idx > 0) { const row = list.splice(idx, 1)[0]; list.unshift(row); }
         }
         return list;
     }
@@ -737,15 +729,12 @@
         c.rules = Array.isArray(d.rules) ? d.rules : [];
         return true;
     }
-    // ===== 大航海快速定位：收藏 / 今日阵容 / 自定义快捷筛选（全存本机 localStorage，不写云端） =====
-    const SAIL_FAV_KEY = 'TFJL_SailFavs', SAIL_TODAY_KEY = 'TFJL_SailToday', SAIL_QUICK_KEY = 'TFJL_SailQuick';
+    // ===== 大航海快速定位：收藏 / 自定义快捷筛选（全存本机 localStorage，不写云端） =====
+    const SAIL_FAV_KEY = 'TFJL_SailFavs', SAIL_QUICK_KEY = 'TFJL_SailQuick';
     function __llSailFavs() { try { const a = JSON.parse(localStorage.getItem(SAIL_FAV_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    function __llSailToday() { try { return JSON.parse(localStorage.getItem(SAIL_TODAY_KEY) || 'null') || null; } catch (e) { return null; } }
     function __llSailQuick() { try { const a = JSON.parse(localStorage.getItem(SAIL_QUICK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    function __llTodayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function __llSailFavSig() {
-        const t = __llSailToday();
-        return [state.sailFavOnly ? 'F' : '', __llSailFavs().join(','), (t && t.date === __llTodayStr() ? t.lid : ''),
+        return [state.sailFavOnly ? 'F' : '', __llSailFavs().join(','),
             __llSailQuick().map(function (q) { return q.name + ':' + q.q; }).join('|')].join(';');
     }
     window._llSailFavToggle = function (lid) {
@@ -757,22 +746,6 @@
     window._llSailFavOnly = function () {
         state.sailFavOnly = !state.sailFavOnly; state.page = 1;
         _renderHead(); _renderList();
-    };
-    window._llSailSetToday = function (lid) {
-        try { localStorage.setItem(SAIL_TODAY_KEY, JSON.stringify({ date: __llTodayStr(), lid: lid, ts: Date.now() })); } catch (e) {}
-        _renderHead(); _renderList();
-    };
-    window._llSailGotoToday = function () {
-        const t = __llSailToday();
-        if (!t || t.date !== __llTodayStr()) {
-            alert('今天还没标记「今日阵容」：在航海里看到当天卡组后，点卡片上的 📅 设为今日即可，以后一键直达。');
-            return;
-        }
-        state.q = ''; state.sailFavOnly = false; state.page = 1;
-        const el = document.getElementById('llSearch'); if (el) el.value = '';
-        _renderHead(); _renderList();
-        const card = document.querySelector('#llList [data-todaylid="' + t.lid + '"]');
-        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     window._llSailQuickApply = function (i) {
         const q = __llSailQuick()[i]; if (!q) return;
@@ -1822,13 +1795,11 @@
     function _sailCard(s) {
         const L = _slot('sailing', s.id);
         const _fav = __llSailFavs().indexOf(s.id) >= 0;
-        const _td = __llSailToday(), _isToday = !!(_td && _td.date === __llTodayStr() && _td.lid === s.id);
-        let h = '<div class="ll-card" data-todaylid="' + _esc(s.id) + '" style="border:1px solid ' + (_isToday ? 'rgba(124,252,155,.75)' : 'rgba(255,255,255,0.12)') + ';border-radius:10px;padding:6px 9px;margin-bottom:10px;background:' + (_isToday ? 'rgba(124,252,155,.08)' : 'rgba(0,0,0,0.22)') + ';">';
-        // 组头：#N + 收藏/今日 + 主车 + 副车 + 减伤（小字，在卡组上方）
+        let h = '<div class="ll-card" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:6px 9px;margin-bottom:10px;background:rgba(0,0,0,0.22);">';
+        // 组头：#N（点编号收藏/取消，未收藏时不显示多余图标）+ 主车 + 副车 + 减伤（小字，在卡组上方）
         h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">';
-        h += '<b style="color:#4ecdc4;font-size:0.85rem;">#' + s.n + '</b>';
-        h += '<button onclick="_llSailFavToggle(\'' + s.id + '\')" title="收藏/取消收藏这套阵容（仅存本机）" style="padding:1px 4px;border:none;background:transparent;cursor:pointer;font-size:.8rem;line-height:1;">' + (_fav ? '⭐' : '☆') + '</button>';
-        h += '<button onclick="_llSailSetToday(\'' + s.id + '\')" title="标记为今日全服统一阵容，下次打开自动置顶（仅存本机）" style="padding:1px 5px;border-radius:5px;border:1px solid ' + (_isToday ? 'rgba(124,252,155,.6)' : 'rgba(255,255,255,.2)') + ';background:' + (_isToday ? 'rgba(124,252,155,.16)' : 'transparent') + ';color:' + (_isToday ? '#7cfc9b' : 'rgba(255,255,255,.5)') + ';cursor:pointer;font-size:.64rem;white-space:nowrap;">' + (_isToday ? '📅今日' : '📅') + '</button>';
+        h += '<span onclick="_llSailFavToggle(\'' + s.id + '\')" title="点此收藏/取消收藏这套阵容（仅存本机）" style="cursor:pointer;color:#4ecdc4;font-size:0.85rem;font-weight:700;">#' + s.n + '</span>';
+        if (_fav) h += '<button onclick="_llSailFavToggle(\'' + s.id + '\')" title="取消收藏" style="padding:0 2px;border:none;background:transparent;cursor:pointer;font-size:.72rem;line-height:1;">⭐</button>';
         h += _chariotChip('my');
         h += '<span style="color:rgba(255,255,255,0.5);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('sailing', s.id, 'my');
         h += '<span class="ll-drsum" data-tab="sailing" data-lid="' + _esc(s.id) + '" data-side="my" data-table="' + _getDrTable('sailing', s.id, 'my') + '" data-heroes="' + _esc(JSON.stringify(s.heroes)) + '" title="减伤明细" style="color:#ff8a80;font-size:0.66rem;font-weight:700;cursor:help;">🛡️…</span>';
