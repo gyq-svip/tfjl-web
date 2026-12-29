@@ -643,7 +643,9 @@
         const g = window.__llCurGroup || {};
         const day = parseInt(String(g.lid || '').replace(/\D/g, ''), 10) || 1;
         const grp = g.side === 'teammate' ? 'B组' : 'A组';
-        const fileName = '第' + day + '天' + grp + '_' + stamp + '_' + hhmm + '.txt';
+        const fileName = g.tab === 'sailing'
+            ? '航海第' + day + '套_' + stamp + '_' + hhmm + '.txt'
+            : '第' + day + '天' + grp + '_' + stamp + '_' + hhmm + '.txt';
         const btn = document.getElementById('llGenSaveMaBtn');
         const ok = await window._downloadScriptTauri(fileName, content);
         if (ok && btn) {
@@ -658,6 +660,51 @@
         try { return JSON.parse(localStorage.getItem(SAIL_SCRIPTS_KEY) || '{}') || {}; } catch (e) { return {}; }
     }
     function __llSailGetSaved(lid) { return __llSailSavedAll()[lid] || null; }
+    // 每套航海阵容的设置自动缓存（勾选/规则/打磨等，只存本机，不写云端）
+    const SAIL_SETTINGS_KEY = 'TFJL_SailSettings';
+    function __llSailSettingsAll() {
+        try { return JSON.parse(localStorage.getItem(SAIL_SETTINGS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function __llSailGetSettings(lid) { return __llSailSettingsAll()[lid] || null; }
+    function __llSailSaveSettings(lid, c) {
+        if (!lid || !c) return;
+        try {
+            const all = __llSailSettingsAll();
+            all[lid] = {
+                ts: Date.now(),
+                bossTail: c.bossTail,
+                mojiu: c.mojiu ? JSON.parse(JSON.stringify(c.mojiu)) : null,
+                guang: !!c.guang,
+                smartEquipOn: !!c.smartEquipOn,
+                smartEquips: c.smartEquips ? JSON.parse(JSON.stringify(c.smartEquips)) : [],
+                rules: c.rules ? JSON.parse(JSON.stringify(c.rules)) : []
+            };
+            localStorage.setItem(SAIL_SETTINGS_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+    function __llSailApplySettings(c, lid) {
+        const d = __llSailGetSettings(lid); if (!d || !c) return false;
+        if (d.bossTail) c.bossTail = d.bossTail;
+        if (d.mojiu) c.mojiu = Object.assign(window.ScriptStyleEngine.DEFAULTS.mojiuDefaults(), d.mojiu);
+        c.guang = !!d.guang;
+        c.smartEquipOn = !!d.smartEquipOn;
+        if (Array.isArray(d.smartEquips) && d.smartEquips.length) c.smartEquips = d.smartEquips;
+        c.rules = Array.isArray(d.rules) ? d.rules : [];
+        return true;
+    }
+    // Hook 一次 __llNewRefresh：航海每次改设置自动写本机缓存（无需手动点保存）
+    if (!window.__llSailRefreshHooked) {
+        const _origRefresh = window.__llNewRefresh;
+        window.__llNewRefresh = function () {
+            const r = _origRefresh ? _origRefresh.apply(this, arguments) : undefined;
+            try {
+                const g = window.__llCurGroup;
+                if (g && g.tab === 'sailing' && window.__llNewCtx) __llSailSaveSettings(g.lid, window.__llNewCtx);
+            } catch (e) {}
+            return r;
+        };
+        window.__llSailRefreshHooked = true;
+    }
     window.__llSailSaveLocal = function () {
         const ta = document.getElementById('llGenScriptText');
         const content = ta ? ta.value.trim() : '';
@@ -694,7 +741,7 @@
     window._llGenScript = async function (tab, lid, side) {
         try {
             // 记住用户当前点击的天/组，供「保存到老马合作」生成文件名用
-            window.__llCurGroup = { lid: lid, side: side };
+            window.__llCurGroup = { tab: tab, lid: lid, side: side };
             // 🔴 2026-12-23 秒开：打法配置已从本地缓存同步载入，点击不再 await 远程 Gist；
             //    后台节流刷新（5分钟一次）保证管理员切换后仍能同步，但不阻塞弹窗
             try { if (window.__scheduleActStyleRefresh) window.__scheduleActStyleRefresh(); } catch (e0) {}
@@ -984,21 +1031,27 @@
             const downloadLocalBtn = document.getElementById('llGenDownloadLocalBtn');
             const sailTip = document.getElementById('llGenSailTip');
             const sailSaved = _isSail ? __llSailGetSaved(lid) : null;
+            const sailCfg = _isSail ? __llSailGetSettings(lid) : null;
             if (saveLocalBtn) saveLocalBtn.style.display = _isSail ? 'block' : 'none';
             if (downloadLocalBtn) downloadLocalBtn.style.display = (sailSaved ? 'block' : 'none');
             if (sailTip) {
-                sailTip.style.display = (_isSail && sailSaved) ? 'block' : 'none';
-                if (_isSail && sailSaved) {
-                    const dt = new Date(sailSaved.ts || Date.now());
-                    sailTip.textContent = '✅ 本机已有此套脚本（' + dt.toLocaleString('zh-CN') + '），已直接载入，点「⬇ 下载使用」即可；改规则后可覆盖保存 · 仅存本机';
+                const showTip = _isSail && (sailSaved || sailCfg);
+                sailTip.style.display = showTip ? 'block' : 'none';
+                if (showTip) {
+                    const dt = new Date((sailSaved && sailSaved.ts) || (sailCfg && sailCfg.ts) || Date.now());
+                    sailTip.textContent = (sailSaved
+                        ? '✅ 本机已有此套脚本（' + dt.toLocaleString('zh-CN') + '），已直接载入，点「⬇ 下载使用」即可'
+                        : '✅ 已自动恢复上次设置（' + dt.toLocaleString('zh-CN') + '）')
+                        + ' · 改设置自动缓存本机，不上传云端';
                 }
             }
             if (_styleNow === 'new') {
                 // 新打法：恢复本地偏好（用户改过的数字/选择/规则），按当前卡组精灵校验后秒开渲染
                 if (ruleArea) ruleArea.style.display = 'block';
-                if (saveMaBtn) saveMaBtn.style.display = _isSail ? 'none' : 'block';
+                if (saveMaBtn) saveMaBtn.style.display = 'block'; // 大航海同样支持「保存到老马合作」
                 const E = window.ScriptStyleEngine;
                 const c = window.__llNewCtx;
+                if (_isSail) __llSailApplySettings(c, lid); // 大航海按套恢复上次设置（勾选/规则/打磨等）
                 // 🔴 2026-12-24 规则已在创建ctx时应用(云端优先)，此处仅同步UI与校验精灵
                 const mj = c.mojiu;
                 const hasMo = (c.ballOpts || []).some(function (n) { return String(n).indexOf('魔精灵') >= 0; });
@@ -1665,6 +1718,14 @@
             h += '<input value="' + _esc(val) + '" data-notelid="' + _esc(s.id) + '" data-notekey="' + p2[0] + '" placeholder="上什么卡…" style="flex:1;min-width:0;padding:2px 5px;border-radius:5px;border:1px solid rgba(240,147,43,0.3);background:rgba(0,0,0,0.3);color:rgba(255,255,255,0.85);font-size:0.68rem;">';
             h += '</div>';
         });
+        // 🔴 2026-12-29 卡片直接显示上次配置脚本状态（本机缓存/存档），点此打开查看或下载
+        const _sailScript = __llSailGetSaved(s.id), _sailCfg = __llSailGetSettings(s.id);
+        if (_sailScript || _sailCfg) {
+            const _ts = (_sailScript && _sailScript.ts) || (_sailCfg && _sailCfg.ts) || 0;
+            const _tm = _ts ? new Date(_ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+            h += '<div onclick="_llGenScript(\'sailing\',\'' + s.id + '\',\'my\')" title="点此打开上次配置的脚本' + (_sailScript ? '并下载使用' : '') + '" style="cursor:pointer;padding:4px 6px;border-radius:6px;border:1px solid rgba(124,252,155,.45);background:rgba(124,252,155,.1);color:#7cfc9b;font-size:.66rem;line-height:1.4;">'
+                + '📜 上次配置脚本<br><span style="color:rgba(255,255,255,.55);">' + _tm + ' · 点此' + (_sailScript ? '查看/下载' : '恢复') + '</span></div>';
+        }
         h += '<button onclick="_llReset(\'sailing\',\'' + s.id + '\')" style="align-self:flex-end;padding:1px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:transparent;color:rgba(255,255,255,0.5);font-size:0.66rem;cursor:pointer;">↺ 重置</button>';
         h += '</div>';
         h += '</div>';
