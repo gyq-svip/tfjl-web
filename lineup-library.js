@@ -827,21 +827,24 @@
         all[lid] = { content: content, ts: Date.now() };
         try { localStorage.setItem(SAIL_SCRIPTS_KEY, JSON.stringify(all)); }
         catch (e) { alert('本机保存失败（浏览器存储空间不足）'); return; }
+        // 同步保存本套设置（勾选/规则/打磨），下次打开自动恢复
+        try { if (window.__llNewCtx) __llSailSaveSettings(lid, window.__llNewCtx); } catch (e) {}
         const btn = document.getElementById('llGenSaveLocalBtn');
-        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已存本机'; setTimeout(function () { btn.textContent = old; }, 1800); }
+        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已保存配置'; setTimeout(function () { btn.textContent = old; }, 1800); }
         const tip = document.getElementById('llGenSailTip');
-        if (tip) tip.textContent = '✅ 配置已保存（含当前选卡与脚本设置，仅存本机），改选卡或规则后重新生成会实时更新';
+        if (tip) tip.textContent = '✅ 配置已保存（当前选卡与脚本设置，仅存本机），改选卡或规则后重新生成会实时更新';
         document.querySelectorAll('[data-sailsaved="' + lid + '"]').forEach(function (el) { el.style.display = 'inline'; });
     };
     window.__llSailDownloadLocal = function () {
         const lid = (window.__llCurGroup && window.__llCurGroup.lid) || '';
-        const saved = __llSailGetSaved(lid);
-        if (!saved) { alert('本机还没有保存这套航海脚本'); return; }
         const ta = document.getElementById('llGenScriptText');
-        if (ta) ta.value = saved.content; // 直接填入可复制使用
+        const saved = __llSailGetSaved(lid);
+        // 下载当前文本框里实时生成的脚本，绝不用历史快照覆盖它
+        const content = (ta && ta.value.trim()) || (saved && saved.content) || '';
+        if (!content || !lid) { alert('本机还没有可下载的航海脚本'); return; }
         const n = String(lid).replace(/\D/g, '');
         try {
-            const blob = new Blob(['\ufeff' + saved.content], { type: 'text/plain;charset=utf-8' });
+            const blob = new Blob(['\ufeff' + content], { type: 'text/plain;charset=utf-8' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = '航海第' + n + '套脚本.txt';
@@ -849,7 +852,7 @@
             setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
         } catch (e) {}
         const btn = document.getElementById('llGenDownloadLocalBtn');
-        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已下载/填入'; setTimeout(function () { btn.textContent = old; }, 1800); }
+        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已下载'; setTimeout(function () { btn.textContent = old; }, 1800); }
     };
     window._llGenScript = async function (tab, lid, side) {
         try {
@@ -1182,17 +1185,8 @@
                     : '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
                 try {
                     // 🔴 2026-12-29：航海一律按「当前绿点选卡 + 已恢复设置」实时生成，
-                    //    绝不用 TFJL_SailScripts 里的历史文本快照覆盖（否则换卡后仍上旧卡）
-                    const full = E.buildFull(c);
-                    document.getElementById('llGenScriptText').value = full;
-                    if (_isSail && sailSaved && sailSaved.content !== full) {
-                        // 同步本机存档快照，供「⬇ 下载使用」下载到最新脚本
-                        try {
-                            const all = __llSailSavedAll();
-                            all[lid] = { content: full, ts: Date.now() };
-                            localStorage.setItem(SAIL_SCRIPTS_KEY, JSON.stringify(all));
-                        } catch (e0) {}
-                    }
+                    //    绝不用 TFJL_SailScripts 里的历史文本快照覆盖，也不自动改写用户保存的快照
+                    document.getElementById('llGenScriptText').value = E.buildFull(c);
                 } catch (e) {}
             } else {
                 if (ruleArea) ruleArea.style.display = 'none';
