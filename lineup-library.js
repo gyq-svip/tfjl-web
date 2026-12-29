@@ -336,7 +336,7 @@
             + (isSail ? (function () {
                 const favs = __llSailValidFavs(), qs = __llSailQuick();
                 let b = '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">';
-                b += '<button onclick="_llSailFavOnly()" title="只看本机收藏的航海阵容（点卡片 #N 收藏/取消）" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (state.sailFavOnly ? 'rgba(255,215,0,.7)' : 'rgba(255,215,0,.3)') + ';background:' + (state.sailFavOnly ? 'rgba(255,215,0,.22)' : 'rgba(255,215,0,.06)') + ';color:#ffd700;cursor:pointer;font-size:.72rem;font-weight:700;">⭐ 收藏(' + favs.length + ')' + (state.sailFavOnly ? ' · 退出筛选' : '') + '</button>';
+                b += '<button onclick="_llSailFavOnly()" title="只看本机收藏的航海阵容（点卡片 ☆/★ 收藏/取消）" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (state.sailFavOnly ? 'rgba(255,215,0,.7)' : 'rgba(255,215,0,.3)') + ';background:' + (state.sailFavOnly ? 'rgba(255,215,0,.22)' : 'rgba(255,215,0,.06)') + ';color:#ffd700;cursor:pointer;font-size:.72rem;font-weight:700;">⭐ 收藏(' + favs.length + ')' + (state.sailFavOnly ? ' · 退出筛选' : '') + '</button>';
                 qs.forEach(function (q, i) {
                     b += '<button onclick="_llSailQuickApply(' + i + ')" title="按关键词筛选：' + _esc(q.q) + '" style="padding:3px 9px;border-radius:6px;border:1px solid ' + (state.q === q.q ? 'rgba(78,205,196,.75)' : 'rgba(78,205,196,.35)') + ';background:' + (state.q === q.q ? 'rgba(78,205,196,.22)' : 'rgba(78,205,196,.08)') + ';color:#4ecdc4;cursor:pointer;font-size:.72rem;font-weight:700;">' + _esc(q.name) + '</button>';
                 });
@@ -1816,10 +1816,10 @@
         const L = _slot('sailing', s.id);
         const _fav = __llSailValidFavs().indexOf(s.id) >= 0;
         let h = '<div class="ll-card" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:6px 9px;margin-bottom:10px;background:rgba(0,0,0,0.22);">';
-        // 组头：#N（点编号收藏/取消，未收藏时不显示多余图标）+ 主车 + 副车 + 减伤（小字，在卡组上方）
+        // 组头：#N + 收藏星（未收藏=空心☆，已收藏=黄色实心★，点星切换）+ 主车 + 副车 + 减伤
         h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">';
-        h += '<span onclick="_llSailFavToggle(\'' + s.id + '\')" title="点此收藏/取消收藏这套阵容（仅存本机）" style="cursor:pointer;color:' + (_fav ? '#ffd700' : '#4ecdc4') + ';font-size:0.85rem;font-weight:700;">#' + s.n + '</span>';
-        if (_fav) h += '<button onclick="_llSailFavToggle(\'' + s.id + '\')" title="取消收藏" style="padding:1px 6px;border-radius:5px;border:1px solid rgba(255,215,0,.55);background:rgba(255,215,0,.18);color:#ffd700;cursor:pointer;font-size:.64rem;font-weight:700;white-space:nowrap;">⭐ 已收藏</button>';
+        h += '<b style="color:#4ecdc4;font-size:0.85rem;">#' + s.n + '</b>';
+        h += '<button onclick="_llSailFavToggle(\'' + s.id + '\')" title="' + (_fav ? '取消收藏' : '收藏这套阵容') + '（仅存本机）" style="padding:0 2px;border:none;background:transparent;cursor:pointer;font-size:0.95rem;line-height:1;color:' + (_fav ? '#ffd700' : 'rgba(255,255,255,.4)') + ';" data-fav="' + (_fav ? '1' : '0') + '">' + (_fav ? '★' : '☆') + '</button>';
         h += _chariotChip('my');
         h += '<span style="color:rgba(255,255,255,0.5);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('sailing', s.id, 'my');
         h += '<span class="ll-drsum" data-tab="sailing" data-lid="' + _esc(s.id) + '" data-side="my" data-table="' + _getDrTable('sailing', s.id, 'my') + '" data-heroes="' + _esc(JSON.stringify(s.heroes)) + '" title="减伤明细" style="color:#ff8a80;font-size:0.66rem;font-weight:700;cursor:help;">🛡️…</span>';
