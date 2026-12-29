@@ -652,6 +652,45 @@
             setTimeout(function () { btn.textContent = old; }, 2000);
         }
     };
+    // ===== 大航海固定阵容脚本：只存本机 localStorage，绝不上传云端 =====
+    const SAIL_SCRIPTS_KEY = 'TFJL_SailScripts';
+    function __llSailSavedAll() {
+        try { return JSON.parse(localStorage.getItem(SAIL_SCRIPTS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function __llSailGetSaved(lid) { return __llSailSavedAll()[lid] || null; }
+    window.__llSailSaveLocal = function () {
+        const ta = document.getElementById('llGenScriptText');
+        const content = ta ? ta.value.trim() : '';
+        const lid = (window.__llCurGroup && window.__llCurGroup.lid) || '';
+        if (!content || !lid) { alert('没有可保存的脚本内容'); return; }
+        const all = __llSailSavedAll();
+        all[lid] = { content: content, ts: Date.now() };
+        try { localStorage.setItem(SAIL_SCRIPTS_KEY, JSON.stringify(all)); }
+        catch (e) { alert('本机保存失败（浏览器存储空间不足）'); return; }
+        const btn = document.getElementById('llGenSaveLocalBtn');
+        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已存本机'; setTimeout(function () { btn.textContent = old; }, 1800); }
+        const tip = document.getElementById('llGenSailTip');
+        if (tip) tip.textContent = '✅ 已保存到本机（不上传云端），下次点「📜生成脚本」可直接下载使用';
+        document.querySelectorAll('[data-sailsaved="' + lid + '"]').forEach(function (el) { el.style.display = 'inline'; });
+    };
+    window.__llSailDownloadLocal = function () {
+        const lid = (window.__llCurGroup && window.__llCurGroup.lid) || '';
+        const saved = __llSailGetSaved(lid);
+        if (!saved) { alert('本机还没有保存这套航海脚本'); return; }
+        const ta = document.getElementById('llGenScriptText');
+        if (ta) ta.value = saved.content; // 直接填入可复制使用
+        const n = String(lid).replace(/\D/g, '');
+        try {
+            const blob = new Blob(['\ufeff' + saved.content], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = '航海第' + n + '套脚本.txt';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+        } catch (e) {}
+        const btn = document.getElementById('llGenDownloadLocalBtn');
+        if (btn) { const old = btn.textContent; btn.textContent = '✅ 已下载/填入'; setTimeout(function () { btn.textContent = old; }, 1800); }
+    };
     window._llGenScript = async function (tab, lid, side) {
         try {
             // 记住用户当前点击的天/组，供「保存到老马合作」生成文件名用
@@ -659,19 +698,27 @@
             // 🔴 2026-12-23 秒开：打法配置已从本地缓存同步载入，点击不再 await 远程 Gist；
             //    后台节流刷新（5分钟一次）保证管理员切换后仍能同步，但不阻塞弹窗
             try { if (window.__scheduleActStyleRefresh) window.__scheduleActStyleRefresh(); } catch (e0) {}
-            const _styleNow = window.__ACT_SCRIPT_STYLE || 'old';
-            // 🔴 2026-12-24 新打法：点「📜生成脚本」时立刻拉本组云端规则(web↔手机共享)
-            if (_styleNow === 'new' && window.ActivityScriptCloud) {
+            const _isSail = tab === 'sailing';
+            // 大航海固定套用新打法引擎（按波数+绿点选卡），不受活动打法切换影响；航海不拉活动云端规则
+            const _styleNow = _isSail ? 'new' : (window.__ACT_SCRIPT_STYLE || 'old');
+            if (!_isSail && _styleNow === 'new' && window.ActivityScriptCloud) {
                 try { await window.ActivityScriptCloud.refresh(); } catch (e) {}
             }
             const o = _load(); const L = o[tab] && o[tab][lid] ? o[tab][lid] : {};
-            // 收集该阵容的英雄名（活动阵容数据里 A/B 都在 LINEUP_LIBRARY.activity）
+            // 收集该阵容的英雄名（大航海=单人10卡固定阵容；活动=每日A/B）
             let heroes = [];
             try {
-                const act = (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.activity) || [];
-                const day = parseInt(String(lid).replace(/\D/g, ''), 10);
-                const row = act.filter(function (x) { return parseInt(x.day, 10) === day; })[0];
-                if (row) heroes = (side === 'teammate' ? row.B : row.A) || [];
+                if (_isSail) {
+                    const sail = (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.sailing) || [];
+                    const num = parseInt(String(lid).replace(/\D/g, ''), 10);
+                    const row = sail.filter(function (x) { return x.id === lid || Number(x.n) === num; })[0];
+                    if (row) heroes = (row.heroes || []).slice();
+                } else {
+                    const act = (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.activity) || [];
+                    const day = parseInt(String(lid).replace(/\D/g, ''), 10);
+                    const row = act.filter(function (x) { return parseInt(x.day, 10) === day; })[0];
+                    if (row) heroes = (side === 'teammate' ? row.B : row.A) || [];
+                }
             } catch (e) {}
             if (!heroes.length) {
                 // 兜底：从 DOM 卡槽读
@@ -779,14 +826,15 @@
                 // 基于独立引擎创建上下文（其余默认参数 equipOpts/lvOpts/laoma/huanEquips 由引擎提供）
                 window.__llNewCtx = window.ScriptStyleEngine.createContext({
                     // 🔴 2026-12-24：本组云端规则key(如 activity_d1_A)，rules编辑时自动同步云端供手机APP共用
-                    cloudKey: (window.ActivityScriptCloud ? window.ActivityScriptCloud.groupKey(tab, lid, side) : ''),
+                    cloudKey: (!_isSail && window.ActivityScriptCloud ? window.ActivityScriptCloud.groupKey(tab, lid, side) : ''), // 大航海只存本机，不写云端
                     header: out,                       // 上阵/皮肤/魔化/战车 固定头
                     firstCards: ordered.slice(),       // 首波上的卡（按加速优先级，含工程卡），光精灵勾选时逐张加光葫芦
                     hasShe: hasShe,                    // 上阵卡里有蛇女 → 首波加「强制顺序上卡,」（蛇女加速需要，搬自旧版）
                     firstAct: ordered.map(function (n) { return '上' + n + '满'; }).join(',') + ',',  // 首波动作（无光精灵）
                     cardOpts: _dedup(allBase.filter(function (n) { return !_isJl(n); })),  // 当前组全部非精灵卡（含没上第一波的，换卡/上卡/下卡候选）
                     ballOpts: _dedup(allBase.filter(_isJl)),                              // 当前组全部精灵卡（扔球候选）
-                    tailLines: [                                                          // 固定尾行：与正文空一行
+                    // 天下会固定三行尾注仅活动阵容用；大航海不带这些特殊指令
+                    tailLines: _isSail ? [] : [
                         '天下会49关泥菩萨',
                         '天下会99自动解密',
                         '天下会149触发聂风在断浪攻击后秒数,15'
@@ -886,10 +934,13 @@
                     + '<button onclick="window.__llNewSetSmartEquip(\'add\')" style="margin-left:auto;padding:2px 8px;background:rgba(255,215,0,.14);border:1px solid rgba(255,215,0,.35);color:#ffd700;border-radius:5px;cursor:pointer;font-size:.7rem;">＋ 加一段</button>'
                     + '<span style="display:none;"><span id="llNewSmartTailRange">1~8</span>避开逢<span id="llNewSmartBossLabel">9</span> BOSS</span></div>'
                     + '<div id="llNewSmartSegs"></div></div>'
+                    + '<div id="llGenSailTip" style="display:none;color:#7cfc9b;font-size:.7rem;margin-bottom:6px;background:rgba(124,252,155,.08);border-radius:6px;padding:4px 8px;"></div>'
                     + '<textarea id="llGenScriptText" readonly style="width:100%;flex:1 1 auto;min-height:120px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);border-radius:9px;color:#e8eaf2;padding:9px;font-size:.75rem;line-height:1.42;resize:none;font-family:monospace;box-sizing:border-box;"></textarea>'
                     + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">'
                     + '<button id="llGenCopyBtn" style="flex:1;min-width:120px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
                     + '<button id="llGenSaveMaBtn" onclick="window.__llGenSaveMa()" style="display:none;flex:1;min-width:140px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#e65100,#bf360c);color:#fff;font-weight:700;cursor:pointer;" title="保存到老马合作脚本目录">💾 保存到老马合作</button>'
+                    + '<button id="llGenSaveLocalBtn" onclick="window.__llSailSaveLocal()" style="display:none;flex:1;min-width:130px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#4ecdc4,#1f8a82);color:#062722;font-weight:700;cursor:pointer;" title="把本套航海脚本保存到本机浏览器，不上传云端">💾 保存到本机</button>'
+                    + '<button id="llGenDownloadLocalBtn" onclick="window.__llSailDownloadLocal()" style="display:none;flex:1;min-width:130px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#ffd54f,#e6a817);color:#3a2500;font-weight:700;cursor:pointer;" title="读取本机已保存的这套脚本并下载/填入">⬇ 下载使用</button>'
                     + '<button onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="padding:8px 18px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">关闭</button></div>'
                     + '</div>';
                 document.body.appendChild(ov);
@@ -926,10 +977,23 @@
             const tn = document.getElementById('llGenTplName');
             const ruleArea = document.getElementById('llNewRuleArea');
             const saveMaBtn = document.getElementById('llGenSaveMaBtn');
+            const saveLocalBtn = document.getElementById('llGenSaveLocalBtn');
+            const downloadLocalBtn = document.getElementById('llGenDownloadLocalBtn');
+            const sailTip = document.getElementById('llGenSailTip');
+            const sailSaved = _isSail ? __llSailGetSaved(lid) : null;
+            if (saveLocalBtn) saveLocalBtn.style.display = _isSail ? 'block' : 'none';
+            if (downloadLocalBtn) downloadLocalBtn.style.display = (sailSaved ? 'block' : 'none');
+            if (sailTip) {
+                sailTip.style.display = (_isSail && sailSaved) ? 'block' : 'none';
+                if (_isSail && sailSaved) {
+                    const dt = new Date(sailSaved.ts || Date.now());
+                    sailTip.textContent = '✅ 本机已有此套脚本（' + dt.toLocaleString('zh-CN') + '），已直接载入，点「⬇ 下载使用」即可；改规则后可覆盖保存 · 仅存本机';
+                }
+            }
             if (_styleNow === 'new') {
                 // 新打法：恢复本地偏好（用户改过的数字/选择/规则），按当前卡组精灵校验后秒开渲染
                 if (ruleArea) ruleArea.style.display = 'block';
-                if (saveMaBtn) saveMaBtn.style.display = 'block';
+                if (saveMaBtn) saveMaBtn.style.display = _isSail ? 'none' : 'block';
                 const E = window.ScriptStyleEngine;
                 const c = window.__llNewCtx;
                 // 🔴 2026-12-24 规则已在创建ctx时应用(云端优先)，此处仅同步UI与校验精灵
@@ -945,8 +1009,13 @@
                 }
                 try { window.__llNewRenderSmartSegs(); window.__llNewSyncPrefsUI(); } catch (e) {}
                 const styles = (typeof window.__getActScriptStyles === 'function') ? window.__getActScriptStyles() : null;
-                if (tn) tn.textContent = '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
-                try { document.getElementById('llGenScriptText').value = E.buildFull(c); } catch (e) {}
+                if (tn) tn.textContent = _isSail
+                    ? '（🚢 大航海 #' + (String(lid).replace(/\D/g, '') || lid) + ' · 仅存本机）'
+                    : '（打法：' + ((styles && styles.new && styles.new.name) || '新打法·天下会）');
+                try {
+                    const full = E.buildFull(c);
+                    document.getElementById('llGenScriptText').value = sailSaved ? sailSaved.content : full;
+                } catch (e) {}
             } else {
                 if (ruleArea) ruleArea.style.display = 'none';
                 if (saveMaBtn) saveMaBtn.style.display = 'none';
@@ -1574,6 +1643,9 @@
         h += _chariotChip('my');
         h += '<span style="color:rgba(255,255,255,0.5);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('sailing', s.id, 'my');
         h += '<span class="ll-drsum" data-tab="sailing" data-lid="' + _esc(s.id) + '" data-side="my" data-table="' + _getDrTable('sailing', s.id, 'my') + '" data-heroes="' + _esc(JSON.stringify(s.heroes)) + '" title="减伤明细" style="color:#ff8a80;font-size:0.66rem;font-weight:700;cursor:help;">🛡️…</span>';
+        // 🔴 2026-12-29 大航海套用生成脚本引擎（默认点绿点上卡，脚本只存本机）
+        h += '<button onclick="_llGenScript(\'sailing\',\'' + s.id + '\',\'my\')" title="用本套已点绿点选中的卡生成脚本，可保存到本机" style="margin-left:auto;padding:3px 9px;border-radius:6px;border:1px solid #4ecdc4;background:rgba(78,205,196,0.18);color:#4ecdc4;cursor:pointer;font-size:0.72rem;font-weight:700;white-space:nowrap;">📜生成脚本</button>';
+        h += '<span data-sailsaved="' + _esc(s.id) + '" style="display:' + (__llSailGetSaved(s.id) ? 'inline' : 'none') + ';color:#7cfc9b;font-size:.66rem;" title="本机已保存此套脚本">💾</span>';
         h += '</div>';
         // 卡组（5×2）+ 右侧波次备注列（🔴 2026-09-22 用户要求：备注放卡组右边，正好填补空白）
         h += '<div style="display:flex;align-items:flex-start;gap:10px;">';

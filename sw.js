@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.042';
-const DEPLOY_TAG = 's20261229-1120';  // 聂风·蜜蜂新皮肤接入独立Spine动态模型
+const CACHE_VERSION = 's1.2.043';
+const DEPLOY_TAG = 's20261229-1145';  // 大航海套用生成脚本引擎+本机存档下载
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
