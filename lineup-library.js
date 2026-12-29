@@ -717,7 +717,7 @@
         const btn = document.getElementById('llGenSaveLocalBtn');
         if (btn) { const old = btn.textContent; btn.textContent = '✅ 已存本机'; setTimeout(function () { btn.textContent = old; }, 1800); }
         const tip = document.getElementById('llGenSailTip');
-        if (tip) tip.textContent = '✅ 已保存到本机（不上传云端），下次点「📜生成脚本」可直接下载使用';
+        if (tip) tip.textContent = '✅ 配置已保存（仅存本机，不上传云端），下次点「📜生成脚本」可直接下载使用';
         document.querySelectorAll('[data-sailsaved="' + lid + '"]').forEach(function (el) { el.style.display = 'inline'; });
     };
     window.__llSailDownloadLocal = function () {
@@ -989,7 +989,7 @@
                     + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">'
                     + '<button id="llGenCopyBtn" style="flex:1;min-width:120px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#7cfc9b,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">📋 复制脚本</button>'
                     + '<button id="llGenSaveMaBtn" onclick="window.__llGenSaveMa()" style="display:none;flex:1;min-width:140px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#e65100,#bf360c);color:#fff;font-weight:700;cursor:pointer;" title="保存到老马合作脚本目录">💾 保存到老马合作</button>'
-                    + '<button id="llGenSaveLocalBtn" onclick="window.__llSailSaveLocal()" style="display:none;flex:1;min-width:130px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#4ecdc4,#1f8a82);color:#062722;font-weight:700;cursor:pointer;" title="把本套航海脚本保存到本机浏览器，不上传云端">💾 保存到本机</button>'
+                    + '<button id="llGenSaveLocalBtn" onclick="window.__llSailSaveLocal()" style="display:none;flex:1;min-width:130px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#4ecdc4,#1f8a82);color:#062722;font-weight:700;cursor:pointer;" title="保存当前生成的脚本配置到本机浏览器，下次点开可直接下载使用，不上传云端">💾 保存配置</button>'
                     + '<button id="llGenDownloadLocalBtn" onclick="window.__llSailDownloadLocal()" style="display:none;flex:1;min-width:130px;padding:8px;border:none;border-radius:9px;background:linear-gradient(135deg,#ffd54f,#e6a817);color:#3a2500;font-weight:700;cursor:pointer;" title="读取本机已保存的这套脚本并下载/填入">⬇ 下载使用</button>'
                     + '<button onclick="document.getElementById(\'llGenScriptOverlay\').style.display=\'none\'" style="padding:8px 18px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;">关闭</button></div>'
                     + '</div>';
