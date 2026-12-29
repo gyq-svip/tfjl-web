@@ -1651,7 +1651,8 @@
         h += '<div style="display:flex;align-items:flex-start;gap:10px;">';
         h += '<div style="display:grid;grid-template-columns:repeat(5,72px);gap:6px;">';
         const _sailOn = _getOn('sailing', s.id, 'my', s.heroes);
-        s.heroes.forEach(function (n, i) { h += _slotHtml(i < 5 ? 'u' : 'd', i % 5, n, 'sailing', s.id, 72, 'my', _sailOn); });
+        // 🔴 2026-12-29 修复：idx 必须是全局下标 0..9（不能用 i%5，否则下排复用上排绿点、点下排误改上排）
+        s.heroes.forEach(function (n, i) { h += _slotHtml(i < 5 ? 'u' : 'd', i, n, 'sailing', s.id, 72, 'my', _sailOn); });
         h += '</div>';
         h += '<div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:3px;padding-top:2px;">';
         [['n219', '219波'], ['n229', '229波'], ['n230', '230波'], ['other', '其他']].forEach(function (p2) {
