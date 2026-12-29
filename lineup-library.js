@@ -7,7 +7,7 @@
 // ============================================================
 (function () {
     const LS_KEY = 'tfjl_lineup_local_v1';
-    const state = { tab: 'act', q: '', page: 1, open: {}, menuFor: null };   // 🔴 2026-12-22 用户要求：默认打开「🏆活动阵容」tab（原为精选）
+    const state = { tab: 'act', q: '', page: 1, open: {}, menuFor: null, sailFavOnly: false };   // 🔴 2026-12-22 用户要求：默认打开「🏆活动阵容」tab（原为精选）
 
     function _load() { let o; try { o = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { o = {}; } _migrateScripts(o); return o; }
     // 🔴 2026-12-02 exe(桌面)磁盘兜底：WebView localStorage 关掉软件可能丢 → 同时写一份 D 盘 JSON
@@ -294,7 +294,19 @@
     };
     window._llTab = function (t) { state.tab = t; state.page = 1; _renderHead(); _renderList(); };
     // 🔴 搜索框放在 llHead（静态），输入只刷新 llList —— 否则每次按键重建输入框，字打不进去（v1 事故）
-    window._llSearch = function (v) { state.q = String(v || '').trim(); state.page = 1; _renderList(); };
+    window._llSearch = function (v) {
+        state.q = String(v == null ? '' : v).trim(); state.page = 1;
+        const el = document.getElementById('llSearch');
+        if (el && el.value !== state.q && document.activeElement !== el) el.value = state.q;
+        _renderList();
+    };
+    // 搜索无结果时的一键恢复：清空搜索词并同步输入框（APP WebView 的清空按钮不一定触发 input）
+    window._llClearSearch = function () {
+        state.q = ''; state.page = 1; state.sailFavOnly = false;
+        const el = document.getElementById('llSearch'); if (el) el.value = '';
+        try { _renderHead(); } catch (e) {}
+        _renderList();
+    };
     window._llPage = function (d) { state.page = Math.max(1, state.page + d); _renderList(); };
     window._llToggle = function (key) { state.open[key] = !state.open[key]; _renderList(); };
     // 供外部（管理员云端下发活动阵容后）触发整页重绘
@@ -316,11 +328,24 @@
             // 右侧：当前 tab 的其他功能（精选=添加按钮；大航海/活动=搜索框）
             + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
             + (state.tab === 'featured' ? '<button onclick="_featLocalAddDlg()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(78,205,196,0.6);background:rgba(78,205,196,0.18);color:#4ecdc4;cursor:pointer;font-size:0.8rem;font-weight:700;">添加本地阵容</button>' + (_isAdmin() ? '<button onclick="_featuredAddDlg()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(240,147,43,0.6);background:rgba(240,147,43,0.18);color:#f0932b;cursor:pointer;font-size:0.8rem;font-weight:700;">添加精选</button>' : '') : '')
-            + (isSail || state.tab === 'act' ? '<input id="llSearch" value="' + _esc(state.q) + '" oninput="_llSearch(this.value)" placeholder="🔍 空格分隔多个英雄" title="多个英雄用空格/逗号分隔（同时含才显示）：如 电法 炎魔 悟空" style="flex:0 0 170px;width:170px;min-width:0;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.3);color:#fff;font-size:0.8rem;">' : '')
+            + (isSail || state.tab === 'act' ? '<input id="llSearch" value="' + _esc(state.q) + '" oninput="_llSearch(this.value)" onkeyup="_llSearch(this.value)" placeholder="🔍 空格分隔多个英雄" title="多个英雄用空格/逗号分隔（同时含才显示）：如 电法 炎魔 悟空" style="flex:0 0 170px;width:170px;min-width:0;padding:6px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.3);color:#fff;font-size:0.8rem;">' : '')
             // 🔴 2026-10-09 阵容图库新增「模拟器」入口：脚本推演（导入主副卡脚本，按波束显示卡槽变化）
             + '<button onclick="_llOpenScriptSim()" style="padding:6px 12px;border-radius:8px;border:1px solid rgba(255,107,107,0.6);background:rgba(255,107,107,0.18);color:#ff6b6b;cursor:pointer;font-size:0.8rem;font-weight:700;">🎮 模拟器</button>'
             + '</div>'
             + '</div>'
+            + (isSail ? (function () {
+                const favs = __llSailFavs(), t = __llSailToday(), qs = __llSailQuick();
+                const todayOk = t && t.date === __llTodayStr();
+                let b = '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">';
+                b += '<button onclick="_llSailFavOnly()" title="只看本机收藏的航海阵容" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (state.sailFavOnly ? 'rgba(255,215,0,.7)' : 'rgba(255,215,0,.3)') + ';background:' + (state.sailFavOnly ? 'rgba(255,215,0,.22)' : 'rgba(255,215,0,.06)') + ';color:#ffd700;cursor:pointer;font-size:.72rem;font-weight:700;">⭐ 收藏(' + favs.length + ')</button>';
+                b += '<button onclick="_llSailGotoToday()" title="跳到今天标记的每日统一阵容" style="padding:3px 10px;border-radius:6px;border:1px solid ' + (todayOk ? 'rgba(124,252,155,.7)' : 'rgba(255,255,255,.2)') + ';background:' + (todayOk ? 'rgba(124,252,155,.16)' : 'transparent') + ';color:' + (todayOk ? '#7cfc9b' : 'rgba(255,255,255,.65)') + ';cursor:pointer;font-size:.72rem;font-weight:700;">📅 ' + (todayOk ? '今日 #' + String(t.lid).replace(/\D/g, '') : '标记今日') + '</button>';
+                qs.forEach(function (q, i) {
+                    b += '<button onclick="_llSailQuickApply(' + i + ')" title="按关键词筛选：' + _esc(q.q) + '" style="padding:3px 9px;border-radius:6px;border:1px solid ' + (state.q === q.q ? 'rgba(78,205,196,.75)' : 'rgba(78,205,196,.35)') + ';background:' + (state.q === q.q ? 'rgba(78,205,196,.22)' : 'rgba(78,205,196,.08)') + ';color:#4ecdc4;cursor:pointer;font-size:.72rem;font-weight:700;">' + _esc(q.name) + '</button>';
+                });
+                b += '<button onclick="_llSailQuickDlg()" title="添加/管理自定义快捷筛选按钮" style="padding:3px 9px;border-radius:6px;border:1px dashed rgba(78,205,196,.5);background:transparent;color:#4ecdc4;cursor:pointer;font-size:.72rem;">⚡ ＋快捷' + (qs.length ? '' : '筛选') + '</button>';
+                b += '</div>';
+                return b;
+            })() : '')
             + '<div style="color:rgba(255,255,255,0.45);font-size:0.7rem;margin-top:4px;">左卡组右笔记 · <b style="color:#4caf50;">左键点卡=上阵↔不上阵</b>（右上角绿点=已上阵，<b>主战最多 6 张 + 工程卡最多 1 张</b>；精灵球不能上阵）；<b style="color:#ce93d8;">右键/点等级角标=设置</b> · 🚂点战车=设主副车/等级/融合 · <b style="color:#ff8a80;">🛡️减伤只算绿点卡+战车</b>（每组可下拉选减伤表，drsum 显示套用哪张；悬浮看明细） · 活动脚本改在底部「📦 7 天脚本包」一次性导入 ·（个人设置只存本机）· 拖标题栏移动窗口，右下角拉伸大小</div>';
         _ensureAdmin();
     }
@@ -329,11 +354,24 @@
         return String(state.q || '').split(/[,，、\s]+/).map(function (s) { return s.trim(); }).filter(Boolean);
     }
     function _filteredSailing() {
+        let list = _data().sailing;
         const ts = _qTerms();
-        if (!ts.length) return _data().sailing;
-        return _data().sailing.filter(function (s) {
-            return ts.every(function (t) { return s.heroes.some(function (h) { return h.indexOf(t) >= 0; }); });
-        });
+        if (ts.length) {
+            list = list.filter(function (s) {
+                return ts.every(function (t) { return s.heroes.some(function (h) { return h.indexOf(t) >= 0; }); });
+            });
+        }
+        if (state.sailFavOnly) {
+            const favs = __llSailFavs();
+            list = list.filter(function (s) { return favs.indexOf(s.id) >= 0; });
+        }
+        // 今日阵容置顶（默认全服统一那套标记一次后，每次打开都排第一）
+        const t = __llSailToday();
+        if (!ts.length && !state.sailFavOnly && t && t.date === __llTodayStr()) {
+            const idx = list.findIndex(function (s) { return s.id === t.lid; });
+            if (idx > 0) { const row = list.splice(idx, 1)[0]; list.unshift(row); }
+        }
+        return list;
     }
     function _filteredActivity() {
         const ts = _qTerms();
@@ -363,14 +401,16 @@
         // 注意：不含云端活动 ts——云端活动到了会显式调 _llRenderAll 重渲，届时 key 变化自然重新建缓存
         return [state.tab, state.page, state.q, isSail ? 's' : 'a',
             (window.LINEUP_LIBRARY && window.LINEUP_LIBRARY.v) || '',
-            ovh, fp.length, fp].join('|');
+            ovh, fp.length, fp, isSail ? __llSailFavSig() : ''].join('|');
     }
     // 缓存内容是否属于指定 tab（活动/大航海卡片都带 data-tab 标记；精选卡片是 data-tab="featured"）
     function _llCKSane(html, tab) {
         try {
             if (!html) return false;
             const s = String(html);
-            if (s.indexOf('data-tab="' + tab + '"') >= 0) return true;
+            // 🔴 2026-12-29：大航海 state.tab='sail' 但卡槽 data-tab='sailing'，活动 'act'→'activity'
+            const dbTab = (tab === 'sail') ? 'sailing' : (tab === 'act' ? 'activity' : tab);
+            if (s.indexOf('data-tab="' + dbTab + '"') >= 0) return true;
             // 空列表（没有匹配阵容）时不含任何卡槽，允许缓存
             if (s.indexOf('data-tab=') < 0 && s.length < 2000) return true;
             return false;
@@ -430,6 +470,11 @@
             }
             // 🔴 一排两套（每套 5×2）。minmax(0,1fr)：1fr 默认最小宽度是内容宽，
             //    备注行 150px 输入框会把列撑爆退化成一列（用户实测右边空一大块）→ 钉死两等分。
+            if (!list.length) {
+                h += '<div style="padding:24px;text-align:center;color:rgba(255,255,255,.55);font-size:.82rem;">'
+                    + '没有匹配的航海阵容'
+                    + '<button onclick="_llClearSearch()" style="margin-left:10px;padding:4px 12px;border-radius:6px;border:1px solid #4ecdc4;background:rgba(78,205,196,.18);color:#4ecdc4;cursor:pointer;font-size:.74rem;font-weight:700;">清空搜索 · 恢复全部</button></div>';
+            }
             h += '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">';
             pageList.forEach(function (s) { h += _sailCard(s); });
             h += '</div>';
@@ -692,6 +737,90 @@
         c.rules = Array.isArray(d.rules) ? d.rules : [];
         return true;
     }
+    // ===== 大航海快速定位：收藏 / 今日阵容 / 自定义快捷筛选（全存本机 localStorage，不写云端） =====
+    const SAIL_FAV_KEY = 'TFJL_SailFavs', SAIL_TODAY_KEY = 'TFJL_SailToday', SAIL_QUICK_KEY = 'TFJL_SailQuick';
+    function __llSailFavs() { try { const a = JSON.parse(localStorage.getItem(SAIL_FAV_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function __llSailToday() { try { return JSON.parse(localStorage.getItem(SAIL_TODAY_KEY) || 'null') || null; } catch (e) { return null; } }
+    function __llSailQuick() { try { const a = JSON.parse(localStorage.getItem(SAIL_QUICK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function __llTodayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function __llSailFavSig() {
+        const t = __llSailToday();
+        return [state.sailFavOnly ? 'F' : '', __llSailFavs().join(','), (t && t.date === __llTodayStr() ? t.lid : ''),
+            __llSailQuick().map(function (q) { return q.name + ':' + q.q; }).join('|')].join(';');
+    }
+    window._llSailFavToggle = function (lid) {
+        const a = __llSailFavs(); const i = a.indexOf(lid);
+        if (i >= 0) a.splice(i, 1); else a.push(lid);
+        try { localStorage.setItem(SAIL_FAV_KEY, JSON.stringify(a)); } catch (e) {}
+        _renderHead(); _renderList();
+    };
+    window._llSailFavOnly = function () {
+        state.sailFavOnly = !state.sailFavOnly; state.page = 1;
+        _renderHead(); _renderList();
+    };
+    window._llSailSetToday = function (lid) {
+        try { localStorage.setItem(SAIL_TODAY_KEY, JSON.stringify({ date: __llTodayStr(), lid: lid, ts: Date.now() })); } catch (e) {}
+        _renderHead(); _renderList();
+    };
+    window._llSailGotoToday = function () {
+        const t = __llSailToday();
+        if (!t || t.date !== __llTodayStr()) {
+            alert('今天还没标记「今日阵容」：在航海里看到当天卡组后，点卡片上的 📅 设为今日即可，以后一键直达。');
+            return;
+        }
+        state.q = ''; state.sailFavOnly = false; state.page = 1;
+        const el = document.getElementById('llSearch'); if (el) el.value = '';
+        _renderHead(); _renderList();
+        const card = document.querySelector('#llList [data-todaylid="' + t.lid + '"]');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    window._llSailQuickApply = function (i) {
+        const q = __llSailQuick()[i]; if (!q) return;
+        state.q = String(q.q || ''); state.sailFavOnly = false; state.page = 1;
+        const el = document.getElementById('llSearch'); if (el) el.value = state.q;
+        _renderHead(); _renderList();
+    };
+    window._llSailQuickDlg = function () {
+        let d = document.getElementById('llSailQuickDlg');
+        if (!d) {
+            d = document.createElement('div'); d.id = 'llSailQuickDlg';
+            document.body.appendChild(d);
+        }
+        const list = __llSailQuick();
+        d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);z-index:100060;display:block;padding:14px;border-radius:12px;background:#1a1a2e;border:2px solid rgba(78,205,196,.5);box-shadow:0 8px 32px rgba(0,0,0,.7);color:#fff;font-size:.82rem;';
+        let h = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;"><b style="color:#4ecdc4;font-size:.95rem;">⚡ 自定义快捷筛选</b><span style="flex:1;"></span><span onclick="document.getElementById(\'llSailQuickDlg\').style.display=\'none\'" style="cursor:pointer;color:#ff8a80;font-size:1.3rem;">×</span></div>';
+        h += '<div style="color:rgba(255,255,255,.55);font-size:.72rem;line-height:1.5;margin-bottom:10px;">输入几个英雄名（逗号/空格分隔，同时包含才显示），存成一键按钮，例如「战将,亡将,女王」。</div>';
+        if (list.length) {
+            h += '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;max-height:220px;overflow:auto;">';
+            list.forEach(function (q, i) {
+                h += '<div style="display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);">'
+                    + '<b style="color:#4ecdc4;flex:0 0 auto;">' + _esc(q.name) + '</b>'
+                    + '<span style="color:rgba(255,255,255,.5);font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">' + _esc(q.q) + '</span>'
+                    + '<button onclick="_llSailQuickApply(' + i + ');document.getElementById(\'llSailQuickDlg\').style.display=\'none\'" style="padding:2px 8px;border:1px solid #4ecdc4;background:rgba(78,205,196,.18);color:#4ecdc4;border-radius:5px;cursor:pointer;font-size:.7rem;">筛选</button>'
+                    + '<button onclick="_llSailQuickDel(' + i + ')" style="padding:2px 6px;border:1px solid rgba(255,107,107,.4);background:rgba(255,107,107,.12);color:#ff6b6b;border-radius:5px;cursor:pointer;font-size:.7rem;">✕</button></div>';
+            });
+            h += '</div>';
+        }
+        h += '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px dashed rgba(255,255,255,.18);padding-top:10px;">'
+            + '<input id="llSailQuickName" placeholder="按钮名（如：战将亡将女王）" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font-size:.8rem;">'
+            + '<input id="llSailQuickWords" value="' + _esc(state.q || '') + '" placeholder="英雄关键词，逗号分隔（默认带当前搜索词）" style="padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font-size:.8rem;">'
+            + '<button onclick="_llSailQuickAdd()" style="padding:7px;border:none;border-radius:7px;background:linear-gradient(135deg,#4ecdc4,#2f80ed);color:#07231f;font-weight:700;cursor:pointer;">＋ 保存快捷按钮</button></div>';
+        d.innerHTML = h;
+    };
+    window._llSailQuickAdd = function () {
+        const n = (document.getElementById('llSailQuickName') || {}).value || '';
+        const q = (document.getElementById('llSailQuickWords') || {}).value || '';
+        if (!String(q).trim()) { alert('请填写英雄关键词'); return; }
+        const a = __llSailQuick();
+        a.push({ name: String(n).trim() || String(q).trim().slice(0, 10), q: String(q).trim() });
+        try { localStorage.setItem(SAIL_QUICK_KEY, JSON.stringify(a)); } catch (e) {}
+        _renderHead(); _renderList(); _llSailQuickDlg();
+    };
+    window._llSailQuickDel = function (i) {
+        const a = __llSailQuick(); a.splice(i, 1);
+        try { localStorage.setItem(SAIL_QUICK_KEY, JSON.stringify(a)); } catch (e) {}
+        _renderHead(); _renderList(); _llSailQuickDlg();
+    };
     // Hook 一次 __llNewRefresh：航海每次改设置自动写本机缓存（无需手动点保存）
     if (!window.__llSailRefreshHooked) {
         const _origRefresh = window.__llNewRefresh;
@@ -1692,10 +1821,14 @@
     }
     function _sailCard(s) {
         const L = _slot('sailing', s.id);
-        let h = '<div class="ll-card" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:6px 9px;margin-bottom:10px;background:rgba(0,0,0,0.22);">';
-        // 组头：#N + 主车 + 副车 + 减伤（小字，在卡组上方）
+        const _fav = __llSailFavs().indexOf(s.id) >= 0;
+        const _td = __llSailToday(), _isToday = !!(_td && _td.date === __llTodayStr() && _td.lid === s.id);
+        let h = '<div class="ll-card" data-todaylid="' + _esc(s.id) + '" style="border:1px solid ' + (_isToday ? 'rgba(124,252,155,.75)' : 'rgba(255,255,255,0.12)') + ';border-radius:10px;padding:6px 9px;margin-bottom:10px;background:' + (_isToday ? 'rgba(124,252,155,.08)' : 'rgba(0,0,0,0.22)') + ';">';
+        // 组头：#N + 收藏/今日 + 主车 + 副车 + 减伤（小字，在卡组上方）
         h += '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">';
         h += '<b style="color:#4ecdc4;font-size:0.85rem;">#' + s.n + '</b>';
+        h += '<button onclick="_llSailFavToggle(\'' + s.id + '\')" title="收藏/取消收藏这套阵容（仅存本机）" style="padding:1px 4px;border:none;background:transparent;cursor:pointer;font-size:.8rem;line-height:1;">' + (_fav ? '⭐' : '☆') + '</button>';
+        h += '<button onclick="_llSailSetToday(\'' + s.id + '\')" title="标记为今日全服统一阵容，下次打开自动置顶（仅存本机）" style="padding:1px 5px;border-radius:5px;border:1px solid ' + (_isToday ? 'rgba(124,252,155,.6)' : 'rgba(255,255,255,.2)') + ';background:' + (_isToday ? 'rgba(124,252,155,.16)' : 'transparent') + ';color:' + (_isToday ? '#7cfc9b' : 'rgba(255,255,255,.5)') + ';cursor:pointer;font-size:.64rem;white-space:nowrap;">' + (_isToday ? '📅今日' : '📅') + '</button>';
         h += _chariotChip('my');
         h += '<span style="color:rgba(255,255,255,0.5);font-size:0.62rem;margin-left:2px;">减伤表</span>' + _drTableSel('sailing', s.id, 'my');
         h += '<span class="ll-drsum" data-tab="sailing" data-lid="' + _esc(s.id) + '" data-side="my" data-table="' + _getDrTable('sailing', s.id, 'my') + '" data-heroes="' + _esc(JSON.stringify(s.heroes)) + '" title="减伤明细" style="color:#ff8a80;font-size:0.66rem;font-weight:700;cursor:help;">🛡️…</span>';
