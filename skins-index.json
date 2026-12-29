@@ -1,12 +1,12 @@
 {
-    "package":  "skins-20261215-110216.zip",
-    "updated":  "2026-12-15T11:02:44Z",
-    "heroes":  107,
-    "skins":  390,
-    "size":  20424423,
-    "url":  "https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/skins-20261215-110216.zip",
-    "spinePackage":  "spine-20261215-110216.zip",
-    "spineSize":  90713703,
-    "spineUrl":  "https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/spine-20261215-110216.zip",
-    "spineFiles":  1165
+    "package": "skins-20261229-1045.zip",
+    "updated": "2026-12-29T10:45:00Z",
+    "heroes": 107,
+    "skins": 391,
+    "size": 20479286,
+    "url": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/skins-20261229-1045.zip",
+    "spinePackage": "spine-20261215-110216.zip",
+    "spineSize": 90713703,
+    "spineUrl": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-web/releases/download/v-skins/spine-20261215-110216.zip",
+    "spineFiles": 1165
 }
