@@ -37203,12 +37203,43 @@ ${maSection}
                 return '<div style="display:flex;gap:10px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.72rem;color:rgba(255,255,255,.65);"><span style="color:rgba(255,255,255,.4);">' + fmt(r.t) + '</span><span style="color:' + (r.s ? '#7cfc9b' : '#ff8a80') + ';">' + (r.s ? '✓' : '✗') + '</span><span>' + ip + '</span></div>';
             }).join('') : '<div style="color:rgba(255,255,255,.35);font-size:.72rem;">暂无</div>';
         }
+        async function _af() {
+            try {
+                const tok = getGistToken(); if (!tok) return null;
+                const r = await fetch('https://api.github.com/gists/' + AC_GID, { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok } });
+                if (!r.ok) return null;
+                const d = await r.json();
+                return JSON.parse((d.files && d.files['fails.json'] && d.files['fails.json'].content) || '{}') || {};
+            } catch (e) { return null; }
+        }
+        async function _aLocked(ip) {
+            const m = await _af(); if (!m || !Array.isArray(m[ip])) return false;
+            const now = Date.now(), recent = m[ip].filter(function (t) { return now - t < 600000; });
+            return recent.length >= 5 && (now - recent[recent.length - 1] < 1800000);
+        }
+        async function _afAdd(ip, ok) {
+            const m = await _af(); if (!m) return;
+            const now = Date.now(), arr = (Array.isArray(m[ip]) ? m[ip] : []).filter(function (t) { return now - t < 1800000; });
+            if (ok) delete m[ip]; else { arr.push(now); m[ip] = arr.slice(-50); }
+            try {
+                const tok = getGistToken(); if (!tok) return;
+                await fetch('https://api.github.com/gists/' + AC_GID, {
+                    method: 'PATCH',
+                    headers: { 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json', 'Authorization': 'token ' + tok },
+                    body: JSON.stringify({ files: { 'fails.json': { content: JSON.stringify(m) } } })
+                });
+            } catch (e) {}
+        }
         async function verifyAdmin() {
             // 🔴 2026-09-01 防御：任何异常都要弹提示，绝不能静默失败（此前 TDZ 错误导致输入密码无反应）
             try {
             const code = document.getElementById('adminVerifyCode').value.trim();
+            if (localStorage.getItem('tfjl_admin') !== '1') {
+                const ip0 = await _ac();
+                if (await _aLocked(ip0)) { showAdminStatus('操作频繁，请稍后再试', 'error'); return; }
+            }
             if (await verifyPassword(code, ADMIN_VERIFY_HASH)) {
-                _ap(1);
+                _ap(1); _afAdd(await _ac(), true);
                 sessionStorage.setItem(ADMIN_VERIFY_KEY, 'true');
                 localStorage.setItem('tfjl_admin', '1'); // 本机记住管理员身份，后续无需 ?admin=1 也能看到隐蔽入口
 
@@ -37224,7 +37255,7 @@ ${maSection}
                 adminShowMenu();
                 showAdminStatus('验证成功！', 'success');
             } else {
-                _ap(0);
+                _ap(0); _afAdd(await _ac(), false);
                 showAdminStatus('验证码错误', 'error');
             }
             } catch (e) {
