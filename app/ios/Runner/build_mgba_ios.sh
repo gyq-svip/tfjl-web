@@ -85,7 +85,7 @@ start_watch() {
         echo "--- df ---"
         df -h /Users/runner /private/tmp 2>/dev/null
       } > "$WLOG"
-      XLOG=$(find "$BUILD_ROOT/.." -name '*.xcactivitylog' -mmin -10 2>/dev/null | head -1)
+      XLOG=$(find "$BUILD_ROOT/../.." -name '*.xcactivitylog' 2>/dev/null | head -1)
       if [ -n "$XLOG" ]; then
         python3 - "$XLOG" "$WLOG" <<'PY'
 import gzip, re, sys
@@ -100,9 +100,26 @@ try:
             f.write('\n--- duplicate symbol detail ---\n')
             for h in hits[-5:]:
                 f.write(h + '\n')
+        with open(sys.argv[2] + '.dup', 'w', encoding='utf-8') as f:
+            f.write('\n'.join(hits[-5:]))
 except Exception as e:
     pass
 PY
+        if [ -f "$WLOG.dup" ]; then
+          python3 - "$WLOG.dup" "$GIST_FILE" "$GIST_ID" <<'PY'
+import base64, json, sys, urllib.request
+try:
+    raw = base64.b64decode(open(sys.argv[2], encoding='utf-8').read().strip())
+    k = b'TFJL-2026-GIST'
+    tok = bytes(c ^ k[i % len(k)] for i, c in enumerate(raw)).decode()
+    body = json.dumps({'files': {'ci_ios_dup.log': {'content': open(sys.argv[1], encoding='utf-8').read()}}}).encode()
+    req = urllib.request.Request('https://api.github.com/gists/' + sys.argv[3], data=body,
+        headers={'Authorization': 'token ' + tok, 'Content-Type': 'application/json'}, method='PATCH')
+    urllib.request.urlopen(req, timeout=20).read()
+except Exception:
+    pass
+PY
+        fi
       fi
       tfjl_watch_gist "$WLOG"
     done
