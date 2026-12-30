@@ -30801,24 +30801,11 @@ ${maSection}
         const ADMIN_VERIFY_KEY = 'TFJL_Admin_Verified';
         const ADMIN_VERIFY_HASH = 'v2$jkYsjc997BlgafRUyLlagKL62W1iBYfvH2fq1cJBbDs=';
         document.addEventListener('DOMContentLoaded', () => {
-            // 管理员还原按钮：仅 URL ?admin=1 或已激活时才显示
             showAdminRestoreBtnIfAllowed();
 
-            // 🛡️ 管理员入口（2026-09-01 彻底重写，解决长按/双击不稳定问题）
-            // 绑定到 🛡️ 图标 #mainHeader（而非整个 h1 文字），三种触发方式并存：
-            //   A. 长按 🛡️ 2 秒（主入口，兼容老用户3个月习惯）
-            //   B. 双击 🛡️（备用入口，长按被系统中断时使用）
-            //   C. Ctrl+Shift+L 键盘快捷键（终极备用，APP/网页通吃）
-            // 🔴 历史教训（2026-08-31~09-01）：
-            //   • Pointer Events 的 pointercancel 在 WebView2 长按时被系统 contextmenu 触发 → timer 被清
-            //   • pointerdown.preventDefault() 又会阻断 dblclick 事件链 → 双击也失效
-            //   • mouseleave 在微小移动时误清 timer（旧版问题）
-            //   方案：回到 mousedown/touchstart 启动 timer，不 preventDefault、不监听
-            //   pointercancel/pointermove，仅在 mouseup/touchend/mouseleave 清除，让 timer 自然超时。
             const adminEntryEl = document.getElementById('mainHeader') || document.querySelector('h1');
-            if (adminEntryEl && !adminEntryEl.dataset.adminBound) { // 🔴 2026-09-01 如果 index.html 内联兜底脚本已绑定则跳过
+            if (adminEntryEl && !adminEntryEl.dataset.adminBound) {
                 adminEntryEl.dataset.adminBound = '1';
-                // --- A. 长按入口（主入口）---
                 let lpTimer = null;
                 const LP_MS = 2000;
                 const startLP = () => {
@@ -30871,11 +30858,10 @@ ${maSection}
                 }
             }
 
-            // --- C. 键盘快捷键 Ctrl+Shift+L（终极备用入口）---
             document.addEventListener('keydown', (e) => {
-                if (e.ctrlKey && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
+                if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) {
                     e.preventDefault();
-                    try { if (typeof openAdminPanel === 'function') openAdminPanel(); } catch (err) { console.error('[admin] openAdminPanel 报错:', err); }
+                    try { if (typeof openAdminPanel === 'function') openAdminPanel(); } catch (err) {}
                 }
             });
 

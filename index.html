@@ -1762,7 +1762,7 @@
     <script defer src="spine-hero.js?v=h73866a3f"></script>
     <!-- 英雄图鉴（独立模块，与 app-core.js 解耦）：只负责「英雄图鉴」这一个功能 -->
     <script defer src="admin-hero-codex.js?v=h30cfa03f"></script>
-    <script defer src="app-core.js?v=h108d32ed"></script>
+    <script defer src="app-core.js?v=hf910cc3e"></script>
     <script defer src="app-feedback.js?v=hd272bcef"></script>
     <script defer src="admin-ctl.js?v=h258659e5"></script>
 
@@ -3576,11 +3576,6 @@
         <!-- 自定义悬浮提示（替代原生 title，避免长文字溢出窗口） -->
         <div id="customTooltip" style="display:none;position:fixed;z-index:100000;max-width:280px;padding:8px 11px;background:rgba(20,20,40,0.97);color:#eaeaf5;font-size:0.74rem;line-height:1.5;border:1px solid rgba(255,215,0,0.35);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,0.5);pointer-events:none;word-break:break-word;white-space:pre-wrap;"></div>
 
-  <!-- 🔴 2026-09-01 管理员入口兜底脚本（内联在 body 末尾，先于所有 defer 脚本绑定事件）
-       根因：如果 app-core.js 执行到 DOMContentLoaded 注册前遇运行时错误，所有管理员入口
-       （长按/双击/快捷键/五击清缓存）都绑定不上 → 死锁，用户什么都做不了。
-       方案：在 HTML 内联脚本里直接绑定事件（此时 DOM 元素已存在），不依赖 app-core.js 的
-       DOMContentLoaded 回调。触发时优先调 window.openAdminPanel，不可用时直接操作 DOM。 -->
   <script>
   (function() {
     try {
@@ -3588,7 +3583,6 @@
       if (!el || el.dataset.adminBound) return;
       el.dataset.adminBound = '1';
 
-      // 打开管理员面板（优先 app-core.js 的函数，不可用时直接操作 DOM）
       function openAdmin() {
         try {
           if (typeof window.openAdminPanel === 'function') { window.openAdminPanel(); return; }
@@ -3660,9 +3654,8 @@
         }, 250);
       });
 
-      // C. Ctrl+Shift+L 键盘快捷键（终极备用）
       document.addEventListener('keydown', function(e) {
-        if (e.ctrlKey && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
+        if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) {
           e.preventDefault();
           openAdmin();
         }
