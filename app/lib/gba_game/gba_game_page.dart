@@ -298,12 +298,30 @@ class _GbaGamePageState extends State<GbaGamePage> {
     return f;
   }
 
+  String _slotInfo(File f) {
+    if (!f.existsSync()) return '暂无存档';
+    final st = f.statSync();
+    final t = st.modified;
+    final d = '${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return '$d · ${(st.size / 1024).toStringAsFixed(1)} KB';
+  }
+
   Future<void> _saveMenu() async {
     if (_ctrl.romName.isEmpty) { _toast('请先选择游戏'); return; }
     final slots = <int, File>{for (final s in [1, 2, 3]) s: _stateFile(s)};
     final info = <int, String>{};
+    int? latestSlot;
+    DateTime? latestTime;
     for (final e in slots.entries) {
-      info[e.key] = e.value.existsSync() ? '${(e.value.lengthSync() / 1024).toStringAsFixed(1)} KB' : '暂无存档';
+      info[e.key] = _slotInfo(e.value);
+      if (e.value.existsSync()) {
+        final m = e.value.statSync().modified;
+        if (latestTime == null || m.isAfter(latestTime)) {
+          latestTime = m;
+          latestSlot = e.key;
+        }
+      }
     }
     final act = await showModalBottomSheet<String>(
       context: context,
@@ -316,6 +334,12 @@ class _GbaGamePageState extends State<GbaGamePage> {
           Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
             child: Row(children: [
               Text('卡槽 $s', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              if (latestSlot == s) ...[
+                const SizedBox(width: 6),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(color: const Color(0xAA7CFC9B), borderRadius: BorderRadius.circular(4)),
+                  child: const Text('最新', style: TextStyle(fontSize: 9, color: Color(0xFF07231F), fontWeight: FontWeight.bold))),
+              ],
               const Spacer(),
               Text(info[s]!, style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8))),
             ])),
