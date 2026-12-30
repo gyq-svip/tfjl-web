@@ -37165,7 +37165,8 @@ ${maSection}
                 const ip = await _ac();
                 let last = null;
                 try { last = JSON.parse(localStorage.getItem('tdjl_ac_l') || 'null'); } catch (e) {}
-                if (last && last.ip === ip && last.s === s && Date.now() - last.t < 60000) return;
+                const gap = s ? 600000 : 5000;
+                if (last && last.ip === ip && last.s === s && Date.now() - last.t < gap) return;
                 localStorage.setItem('tdjl_ac_l', JSON.stringify({ ip: ip, s: s, t: Date.now() }));
                 const gr = await fetch('https://api.github.com/gists/' + AC_GID, { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok } });
                 if (!gr.ok) return;
