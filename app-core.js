@@ -30918,6 +30918,7 @@ ${maSection}
             }
 
             if (isVerified) {
+                _ap(1);
                 document.getElementById('adminVerifySection').style.display = 'none';
                 adminShowMenu();
             } else {
