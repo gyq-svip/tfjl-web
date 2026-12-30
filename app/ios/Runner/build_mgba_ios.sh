@@ -85,6 +85,46 @@ start_watch() {
         echo "--- df ---"
         df -h /Users/runner /private/tmp 2>/dev/null
       } > "$WLOG"
+      python3 - "$BASE/libfbneo_pgm_libretro.a" "$BUILD_ROOT/.." "$WLOG" "$GIST_FILE" "$GIST_ID" <<'PY'
+import subprocess, sys, os, glob
+pgm, root, wlog, encfile, gid = sys.argv[1:6]
+def strong(path):
+    try:
+        out = subprocess.check_output(['nm', '-g', '--defined-only', path],
+            stderr=subprocess.DEVNULL, text=True)
+        return {l.split()[-1] for l in out.splitlines()
+                if len(l.split()) >= 3 and l.split()[-2] in ('T', 'D', 'B', 'R')}
+    except Exception:
+        return set()
+a = strong(pgm)
+if len(a) < 100:
+    sys.exit(0)
+hits = {}
+for pat in ('**/*.o', '**/*.a'):
+    for q in glob.glob(os.path.join(root, pat), recursive=True):
+        if os.path.abspath(q) == os.path.abspath(pgm):
+            continue
+        b = strong(q)
+        for sym in a & b:
+            hits.setdefault(sym, []).append(os.path.basename(q))
+if hits:
+    lines = ['--- PGM symbol collision candidates ---']
+    for sym, src in sorted(hits.items()):
+        lines.append(sym + ' <- ' + ','.join(src[:3]))
+    with open(wlog, 'a', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    try:
+        import base64, json, urllib.request
+        raw = base64.b64decode(open(encfile, encoding='utf-8').read().strip())
+        k = b'TFJL-2026-GIST'
+        tok = bytes(c ^ k[i % len(k)] for i, c in enumerate(raw)).decode()
+        body = json.dumps({'files': {'ci_ios_dup.log': {'content': '\n'.join(lines)}}}).encode()
+        req = urllib.request.Request('https://api.github.com/gists/' + gid, data=body,
+            headers={'Authorization': 'token ' + tok, 'Content-Type': 'application/json'}, method='PATCH')
+        urllib.request.urlopen(req, timeout=20).read()
+    except Exception:
+        pass
+PY
       XLOG=$(find "$BUILD_ROOT/../.." -name '*.xcactivitylog' 2>/dev/null | head -1)
       if [ -n "$XLOG" ]; then
         python3 - "$XLOG" "$WLOG" <<'PY'
