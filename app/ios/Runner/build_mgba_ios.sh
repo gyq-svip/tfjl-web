@@ -85,6 +85,25 @@ start_watch() {
         echo "--- df ---"
         df -h /Users/runner /private/tmp 2>/dev/null
       } > "$WLOG"
+      XLOG=$(find "$BUILD_ROOT/.." -name '*.xcactivitylog' -mmin -10 2>/dev/null | head -1)
+      if [ -n "$XLOG" ]; then
+        python3 - "$XLOG" "$WLOG" <<'PY'
+import gzip, re, sys
+try:
+    d = open(sys.argv[1], 'rb').read()
+    if d[:2] == b'\x1f\x8b':
+        d = gzip.decompress(d)
+    t = d.decode('utf-8', 'ignore')
+    hits = [m.group(0) for m in re.finditer(r'duplicate symbol.{0,400}', t, re.I)]
+    if hits:
+        with open(sys.argv[2], 'a', encoding='utf-8') as f:
+            f.write('\n--- duplicate symbol detail ---\n')
+            for h in hits[-5:]:
+                f.write(h + '\n')
+except Exception as e:
+    pass
+PY
+      fi
       tfjl_watch_gist "$WLOG"
     done
   ) >/dev/null 2>&1 &
