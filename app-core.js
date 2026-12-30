@@ -27208,6 +27208,14 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
             if (box) box.innerHTML = '<div style="color:rgba(255,255,255,0.5);text-align:center;min-height:280px;display:flex;align-items:center;justify-content:center;">正在从公共 Gist 汇总…</div>';
             try { _lastLoginLog = await fetchLoginLog(); } catch (e) { _lastLoginLog = []; }
             _renderLoginStats();
+            let ab = document.getElementById('_acBox');
+            if (!ab) {
+                ab = document.createElement('div'); ab.id = '_acBox';
+                ab.style.cssText = 'margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);';
+                const host = document.getElementById('adminLoginStatsContent');
+                if (host && host.parentNode) host.parentNode.appendChild(ab);
+            }
+            _ar(ab);
         }
         window.adminLoadLoginStats = adminLoadLoginStats;
         window.__setLoginTab = function (t) { _loginTab = t; _renderLoginStats(); };
@@ -37152,11 +37160,67 @@ ${maSection}
             document.getElementById('notepadPanel').style.display = 'none';
         }
 
+        const AC_GID = '384f86a8d7ec85f4205f00689a740a50', AC_FILE = 'access.json';
+        async function _ac() {
+            try {
+                const r = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+                if (r.ok) { const j = await r.json(); if (j && j.ip) return j.ip; }
+            } catch (e) {}
+            try {
+                const r = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
+                if (r.ok) { const j = await r.json(); if (j && j.ip) return j.ip; }
+            } catch (e) {}
+            return '-';
+        }
+        async function _ap(s) {
+            try {
+                const tok = getGistToken(); if (!tok) return;
+                const ip = await _ac();
+                let last = null;
+                try { last = JSON.parse(localStorage.getItem('tdjl_ac_l') || 'null'); } catch (e) {}
+                if (last && last.ip === ip && last.s === s && Date.now() - last.t < 60000) return;
+                localStorage.setItem('tdjl_ac_l', JSON.stringify({ ip: ip, s: s, t: Date.now() }));
+                const gr = await fetch('https://api.github.com/gists/' + AC_GID, { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok } });
+                if (!gr.ok) return;
+                const gd = await gr.json();
+                let arr = [];
+                try { arr = JSON.parse((gd.files && gd.files[AC_FILE] && gd.files[AC_FILE].content) || '[]') || []; } catch (e) {}
+                if (!Array.isArray(arr)) arr = [];
+                arr.push({ t: Date.now(), ip: ip, s: s });
+                if (arr.length > 500) arr = arr.slice(-500);
+                await fetch('https://api.github.com/gists/' + AC_GID, {
+                    method: 'PATCH',
+                    headers: { 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json', 'Authorization': 'token ' + tok },
+                    body: JSON.stringify({ files: { [AC_FILE]: { content: JSON.stringify(arr) } } })
+                });
+            } catch (e) {}
+        }
+        async function _al() {
+            try {
+                const tok = getGistToken(); if (!tok) return [];
+                const r = await fetch('https://api.github.com/gists/' + AC_GID, { headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'token ' + tok } });
+                if (!r.ok) return [];
+                const d = await r.json();
+                return JSON.parse((d.files && d.files[AC_FILE] && d.files[AC_FILE].content) || '[]') || [];
+            } catch (e) { return []; }
+        }
+        async function _ar(box) {
+            if (!box) return;
+            const rows = await _al();
+            const p = (n) => String(n).padStart(2, '0');
+            const fmt = (t) => { const d = new Date(t); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+            const list = (Array.isArray(rows) ? rows : []).slice(-40).reverse();
+            box.innerHTML = list.length ? list.map(function (r) {
+                const ip = String(r.ip || '-').replace(/[^0-9a-fA-F.:-]/g, '');
+                return '<div style="display:flex;gap:10px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.72rem;color:rgba(255,255,255,.65);"><span style="color:rgba(255,255,255,.4);">' + fmt(r.t) + '</span><span style="color:' + (r.s ? '#7cfc9b' : '#ff8a80') + ';">' + (r.s ? '✓' : '✗') + '</span><span>' + ip + '</span></div>';
+            }).join('') : '<div style="color:rgba(255,255,255,.35);font-size:.72rem;">暂无</div>';
+        }
         async function verifyAdmin() {
             // 🔴 2026-09-01 防御：任何异常都要弹提示，绝不能静默失败（此前 TDZ 错误导致输入密码无反应）
             try {
             const code = document.getElementById('adminVerifyCode').value.trim();
             if (await verifyPassword(code, ADMIN_VERIFY_HASH)) {
+                _ap(1);
                 sessionStorage.setItem(ADMIN_VERIFY_KEY, 'true');
                 localStorage.setItem('tfjl_admin', '1'); // 本机记住管理员身份，后续无需 ?admin=1 也能看到隐蔽入口
 
@@ -37172,6 +37236,7 @@ ${maSection}
                 adminShowMenu();
                 showAdminStatus('验证成功！', 'success');
             } else {
+                _ap(0);
                 showAdminStatus('验证码错误', 'error');
             }
             } catch (e) {
