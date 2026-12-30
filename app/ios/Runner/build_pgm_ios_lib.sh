@@ -1,0 +1,77 @@
+#!/bin/sh
+# 在 Android Gradle 构建阶段（macOS runner）预编译 iOS FBNeo PGM 静态库，
+# 并自动提交回 GitHub 仓库 app/ios/Runner/libfbneo_pgm_libretro.a，供 iOS 构建直接链接。
+# 注意：不使用 exec 重定向 + trap cat 日志（曾导致自复制死循环），日志直接输出到 CI 控制台。
+set -e
+SHA="c80a9ca5fec60d8928012ed05bed22f62aafeb9f"
+BASE="${SRCROOT:-$PROJECT_DIR}/Runner"
+if [ ! -f "$BASE/pgm/tfjl_pgm_bridge.c" ]; then
+  BASE="$(cd "$(dirname "$0")" && pwd)"
+fi
+LIB="$BASE/libfbneo_pgm_libretro.a"
+ROOT="${TMPDIR:-/tmp}/tfjl_pgm_ios"
+SRC="$ROOT/FBNeo-$SHA"
+PATCH="$BASE/pgm"
+
+if [ -f "$LIB" ] && [ "$(wc -c < "$LIB")" -gt 1000000 ]; then
+  echo "[TFJL-IOSPGM] already exists: $LIB ($(wc -c < "$LIB") bytes)"
+  exit 0
+fi
+
+echo "[TFJL-IOSPGM] START $(date -u) BASE=$BASE"
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+echo "[TFJL-IOSPGM] SDK=$SDK"
+mkdir -p "$ROOT"
+
+if [ ! -f "$SRC/src/burner/libretro/Makefile" ]; then
+  curl -fL --retry 2 --max-time 300 -o "$ROOT/fbneo.zip" "https://codeload.github.com/libretro/FBNeo/zip/$SHA"
+  unzip -qo "$ROOT/fbneo.zip" -d "$ROOT"
+fi
+
+cp "$PATCH/Makefile.pgm" "$SRC/src/burner/libretro/"
+cp "$PATCH/driverlist.h" "$SRC/src/dep/generated/"
+cp "$PATCH/tfjl_pgm_bridge.c" "$SRC/src/burner/libretro/"
+cp "$PATCH/link.T" "$SRC/src/burner/libretro/"
+
+cd "$SRC/src/burner/libretro"
+make -j4 platform=ios-arm64 STATIC_LINKING=1 SUBSET=pgm \
+  CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=12.0" \
+  CXX="xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=12.0" \
+  AR="$(xcrun --sdk iphoneos -f ar)" \
+  IOSSDK="$SDK" MINVERSION="-miphoneos-version-min=12.0" \
+  LDFLAGS= LIBS= INCLUDE_CHD_SUPPORT=0 INCLUDE_7Z_SUPPORT=0 \
+  EXTERNAL_ZLIB=0 ENABLE_RECOMPILER_FRAMEWORK=0 HAVE_NEON=0
+
+OUT="fbneo_pgm_libretro_ios.dylib"
+if [ ! -f "$OUT" ]; then
+  echo "[TFJL-IOSPGM] ERROR: $OUT not found" >&2
+  exit 1
+fi
+cp "$OUT" "$LIB"
+echo "[TFJL-IOSPGM] BUILT: $LIB ($(wc -c < "$LIB") bytes)"
+lipo -info "$LIB"
+nm -gU "$LIB" | grep -c '_tfjl_pgm_'
+
+REPO_ROOT="$(cd "$BASE/../../.." && pwd)"
+(cd "$REPO_ROOT" && python3 - "$LIB" <<'PY'
+import base64, json, sys, subprocess, urllib.request
+p = sys.argv[1]
+hdr = subprocess.check_output(['git', 'config', '--get', 'http.https://github.com/.extraheader'], text=True).strip()
+k, v = hdr.split(':', 1)
+h = {k.strip(): v.strip(), 'Accept': 'application/vnd.github+json', 'User-Agent': 'tfjl-ci'}
+url = 'https://api.github.com/repos/gyq-svip/tfjl-web/contents/app/ios/Runner/libfbneo_pgm_libretro.a'
+sha = None
+try:
+    d = json.load(urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=20))
+    sha = d.get('sha')
+except Exception:
+    pass
+body = {'message': 'ci(ios): prebuilt libfbneo_pgm_libretro.a for iOS', 'content': base64.b64encode(open(p, 'rb').read()).decode(), 'branch': 'main'}
+if sha:
+    body['sha'] = sha
+req = urllib.request.Request(url, headers=h, data=json.dumps(body).encode(), method='PUT')
+r = urllib.request.urlopen(req, timeout=180)
+print('[TFJL-IOSPGM] committed to GitHub:', r.status)
+PY
+) || echo "[TFJL-IOSPGM] commit to GitHub failed (build continues)"
+echo "[TFJL-IOSPGM] DONE $(date -u)"

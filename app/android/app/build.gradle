@@ -94,8 +94,16 @@ if (System.getenv('GITHUB_ACTIONS') == 'true') {
             }
         }
     }
+    tasks.register('tfjlPrebuildIosPgm') {
+        doLast {
+            def script = rootProject.file('../ios/Runner/build_pgm_ios_lib.sh')
+            if (script.exists()) {
+                exec { commandLine 'sh', script.absolutePath }
+            }
+        }
+    }
     afterEvaluate {
-        tasks.named('preBuild').configure { dependsOn 'tfjlPrebuildIosMgba' }
+        tasks.named('preBuild').configure { dependsOn 'tfjlPrebuildIosMgba', 'tfjlPrebuildIosPgm' }
     }
 }
 

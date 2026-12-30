@@ -4,11 +4,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// 统一的「选择本地游戏」弹层：NES / GBA 共用
+/// 统一的「选择本地游戏」弹层：NES / GBA / 街机共用
 /// 自带「↩ 返回」按钮 + 已缓存本地游戏列表，避免系统文件选择器无返回入口时卡死在选文件界面。
 /// 返回null = 用户取消；返回路径 = 选中的本地文件。
 Future<String?> pickLocalRomPath(BuildContext context, String platform) async {
-  final ext = platform == 'gba' ? '.gba' : '.nes';
+  final ext = platform == 'gba' ? '.gba' : (platform == 'arcade' ? '.zip' : '.nes');
   final String? chosen = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: const Color(0xFF1A1A34),
@@ -87,7 +87,9 @@ Future<String?> pickLocalRomPath(BuildContext context, String platform) async {
 Future<List<File>> _localFiles(String platform, String ext) async {
   try {
     final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/games/$platform');
+    final dir = Directory(platform == 'arcade'
+        ? '${docs.path}/games/arcade/roms'
+        : '${docs.path}/games/$platform');
     if (!await dir.exists()) return const <File>[];
     final entities = await dir.list().toList();
     final files = entities.whereType<File>().toList();

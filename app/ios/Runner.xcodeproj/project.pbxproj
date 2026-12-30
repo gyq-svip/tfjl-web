@@ -362,6 +362,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-force_load,$(SRCROOT)/Runner/libmgba_libretro.a",
+					"-Wl,-force_load,$(SRCROOT)/Runner/libfbneo_pgm_libretro.a",
 					"-Wl,-exported_symbols_list,$(SRCROOT)/Runner/tfjl_exports.txt",
 					"-lz",
 				);
@@ -547,6 +548,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-force_load,$(SRCROOT)/Runner/libmgba_libretro.a",
+					"-Wl,-force_load,$(SRCROOT)/Runner/libfbneo_pgm_libretro.a",
 					"-Wl,-exported_symbols_list,$(SRCROOT)/Runner/tfjl_exports.txt",
 					"-lz",
 				);
@@ -575,6 +577,7 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-force_load,$(SRCROOT)/Runner/libmgba_libretro.a",
+					"-Wl,-force_load,$(SRCROOT)/Runner/libfbneo_pgm_libretro.a",
 					"-Wl,-exported_symbols_list,$(SRCROOT)/Runner/tfjl_exports.txt",
 					"-lz",
 				);
