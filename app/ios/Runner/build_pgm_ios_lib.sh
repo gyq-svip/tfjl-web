@@ -13,8 +13,8 @@ ROOT="${TMPDIR:-/tmp}/tfjl_pgm_ios"
 SRC="$ROOT/FBNeo-$SHA"
 PATCH="$BASE/pgm"
 
-if [ -f "$LIB" ] && [ "$(wc -c < "$LIB")" -gt 1000000 ] && nm -gU "$LIB" | grep -q '_pgm_retro_init'; then
-  echo "[TFJL-IOSPGM] already exists (prefixed): $LIB ($(wc -c < "$LIB") bytes)"
+if [ -f "$LIB" ] && [ "$(wc -c < "$LIB")" -gt 1000000 ] && nm -gU "$LIB" | grep -q '_pgm_retro_init' && nm -gU "$LIB" | grep -q '_rfopen'; then
+  echo "[TFJL-IOSPGM] already exists (prefixed + libretro-common): $LIB ($(wc -c < "$LIB") bytes)"
   exit 0
 fi
 
@@ -33,6 +33,29 @@ cp "$PATCH/driverlist.h" "$SRC/src/dep/generated/"
 cp "$PATCH/tfjl_pgm_bridge.c" "$SRC/src/burner/libretro/"
 cp "$PATCH/link.T" "$SRC/src/burner/libretro/"
 
+# STATIC_LINKING=1 时 Makefile.common 会跳过 libretro-common，补回源文件
+cat >> "$SRC/src/burner/libretro/Makefile.pgm" <<'EOSC'
+SOURCES_C += $(LIBRETRO_COMM_DIR)/file/file_path.c \
+	$(LIBRETRO_COMM_DIR)/file/file_path_io.c \
+	$(LIBRETRO_COMM_DIR)/file/retro_dirent.c \
+	$(LIBRETRO_COMM_DIR)/encodings/encoding_utf.c \
+	$(LIBRETRO_COMM_DIR)/compat/compat_posix_string.c \
+	$(LIBRETRO_COMM_DIR)/compat/compat_strcasestr.c \
+	$(LIBRETRO_COMM_DIR)/compat/compat_strl.c \
+	$(LIBRETRO_COMM_DIR)/compat/compat_strldup.c \
+	$(LIBRETRO_COMM_DIR)/compat/fopen_utf8.c \
+	$(LIBRETRO_COMM_DIR)/string/stdstring.c \
+	$(LIBRETRO_COMM_DIR)/streams/file_stream.c \
+	$(LIBRETRO_COMM_DIR)/streams/file_stream_transforms.c \
+	$(LIBRETRO_COMM_DIR)/features/features_cpu.c \
+	$(LIBRETRO_COMM_DIR)/file/config_file.c \
+	$(LIBRETRO_COMM_DIR)/file/config_file_userdata.c \
+	$(LIBRETRO_COMM_DIR)/lists/string_list.c \
+	$(LIBRETRO_COMM_DIR)/memmap/memalign.c \
+	$(LIBRETRO_COMM_DIR)/time/rtime.c \
+	$(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
+EOSC
+
 # 避免与 mGBA 静态库的 libretro 标准符号重复定义：给 PGM 侧 retro_* 加独立前缀
 cat >> "$SRC/src/burner/libretro/Makefile.pgm" <<'EOF'
 PGM_RETRO_PREFIX := -Dretro_api_version=pgm_retro_api_version -Dretro_cheat_reset=pgm_retro_cheat_reset -Dretro_cheat_set=pgm_retro_cheat_set -Dretro_deinit=pgm_retro_deinit -Dretro_get_memory_data=pgm_retro_get_memory_data -Dretro_get_memory_size=pgm_retro_get_memory_size -Dretro_get_region=pgm_retro_get_region -Dretro_get_system_av_info=pgm_retro_get_system_av_info -Dretro_get_system_info=pgm_retro_get_system_info -Dretro_init=pgm_retro_init -Dretro_load_game=pgm_retro_load_game -Dretro_load_game_special=pgm_retro_load_game_special -Dretro_reset=pgm_retro_reset -Dretro_run=pgm_retro_run -Dretro_serialize=pgm_retro_serialize -Dretro_serialize_size=pgm_retro_serialize_size -Dretro_set_audio_sample=pgm_retro_set_audio_sample -Dretro_set_audio_sample_batch=pgm_retro_set_audio_sample_batch -Dretro_set_controller_port_device=pgm_retro_set_controller_port_device -Dretro_set_environment=pgm_retro_set_environment -Dretro_set_input_poll=pgm_retro_set_input_poll -Dretro_set_input_state=pgm_retro_set_input_state -Dretro_set_video_refresh=pgm_retro_set_video_refresh -Dretro_unload_game=pgm_retro_unload_game -Dretro_unserialize=pgm_retro_unserialize
@@ -41,6 +64,7 @@ CXXFLAGS += $(PGM_RETRO_PREFIX)
 EOF
 
 cd "$SRC/src/burner/libretro"
+rm -f fbneo_pgm_libretro_ios.dylib
 make -j4 platform=ios-arm64 STATIC_LINKING=1 SUBSET=pgm \
   CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=12.0" \
   CXX="xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=12.0" \
