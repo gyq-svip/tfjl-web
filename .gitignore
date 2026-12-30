@@ -77,6 +77,8 @@ scripts/*
 !scripts/export-heroes/
 # 官方数据同步/校验脚本（从微信小游戏官方缓存解析，需入库以便复现）
 !scripts/sync-hero-deck.mjs
+# 部署同步脚本（所有电脑共用，必须入库）
+!scripts/sync_pages.js
 # 例外：GitHub Actions 用的 CI 脚本必须入库（定时备份等）
 !.github/scripts/
 
