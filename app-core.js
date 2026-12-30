@@ -28111,7 +28111,7 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
             if (!invokeFn) { _downloadScriptBlob(fileName, content); return; }
 
             const fileSizeKB = (opts.sizeKB != null ? Number(opts.sizeKB) : (content.length / 1024)).toFixed(1);
-            const dirLabels = (opts.dirs === null) ? null : (opts.dirs || {
+            const _defaultDirLabels = {
                 coop:       { label: '合作脚本', icon: '🤝' },
                 activity:   { label: '活动',     icon: '🎉' },
                 battle:     { label: '对战JSON', icon: '⚔️' },
@@ -28119,7 +28119,18 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
                 screenshot: { label: '截图',     icon: '📸' },
                 logs:       { label: '日志',     icon: '📋' },
                 temp:       { label: '临时脚本', icon: '📝' }
-            });
+            };
+            // 🟢 2026-12-30 自定义目录映射：APP本地设置里新增的目录自动并入一键保存卡片
+            if (window.__customMaDirLabels) {
+                try {
+                    for (const [k, info] of Object.entries(window.__customMaDirLabels)) {
+                        if (info && info.label && window.maDirs && window.maDirs[k]) {
+                            _defaultDirLabels[k] = { label: String(info.label), icon: info.icon || '📁' };
+                        }
+                    }
+                } catch (e) {}
+            }
+            const dirLabels = (opts.dirs === null) ? null : (opts.dirs || _defaultDirLabels);
 
             return new Promise((resolve) => {
                 // —— 构建老马目录卡片 ——
@@ -28138,7 +28149,7 @@ const WALL_BACKUP_GIST_KEY = 'wall_backup_gist_id';
                      style="cursor:pointer;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:12px 16px;text-align:left;display:flex;align-items:center;gap:10px;transition:all 0.2s;">
                     <span style="font-size:1.3rem;">${info.icon}</span>
                     <div style="flex:1;min-width:0;">
-                        <div style="color:#fff;font-size:0.85rem;">${info.label}</div>
+                        <div style="color:#fff;font-size:0.85rem;">${escapeHtml(info.label)}</div>
                         <div style="color:rgba(255,255,255,0.35);font-size:0.68rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(savePath)}</div>
                     </div>
                 </div>`;

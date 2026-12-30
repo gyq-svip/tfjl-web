@@ -28,6 +28,28 @@ if (true) {
     const DEFAULT_SOFTWARE_DATA_DIR = 'D:\\withfriends\\塔防精灵助手数据';
 
     let maDirs = { ...DEFAULT_MA_DIRS };
+    // 🟢 2026-12-30 自定义目录映射：独立于固定7目录（不进文件扫描通道），
+    //   结构 { custom_<id>: { label, path } }，同步到 window.maDirs + window.__customMaDirLabels
+    //   供「保存脚本」弹窗 (_downloadScriptTauri) 自动生成一键保存卡片。
+    let customMaDirs = {};
+    function syncWindowMaDirs() {
+        if (!window.maDirs) window.maDirs = maDirs;
+        for (const k of Object.keys(window.maDirs)) {
+            if (k.indexOf('custom_') === 0) delete window.maDirs[k];
+        }
+        window.__customMaDirLabels = {};
+        for (const [k, v] of Object.entries(customMaDirs)) {
+            if (v && v.path) {
+                window.maDirs[k] = v.path;
+                window.__customMaDirLabels[k] = { label: v.label || '自定义目录', icon: '📁' };
+            }
+        }
+    }
+    function escapeCustomHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[c]);
+    }
     let softwareDataDir = DEFAULT_SOFTWARE_DATA_DIR;
     let scannedFiles = [];
 
@@ -820,6 +842,17 @@ if (true) {
                         if (v && v.trim()) maDirs[k] = v;
                     }
                 }
+                // 自定义目录映射（兼容旧格式 {key: 路径字符串}）
+                customMaDirs = {};
+                if (parsed.customMaDirs && typeof parsed.customMaDirs === 'object') {
+                    for (const [k, v] of Object.entries(parsed.customMaDirs)) {
+                        if (v && typeof v === 'object' && v.path) {
+                            customMaDirs[k] = { label: String(v.label || '自定义目录'), path: String(v.path) };
+                        } else if (typeof v === 'string' && v.trim()) {
+                            customMaDirs[k] = { label: k, path: v };
+                        }
+                    }
+                }
                 softwareDataDir = parsed.softwareDataDir || '';
                 // 恢复统计自动加载开关 + 自动备份配置
                 if (typeof parsed.autoLoadScreenshotStats === 'boolean') settingsConfig.autoLoadScreenshotStats = parsed.autoLoadScreenshotStats;
@@ -830,8 +863,8 @@ if (true) {
                 if (parsed.autoBackupIntervalMin) { const m = parseInt(parsed.autoBackupIntervalMin, 10); if (m >= 1 && m <= 1440) settingsConfig.autoBackupIntervalMin = m; }
             }
         } catch (e) {}
-        // 确保 window.maDirs 总是有值（包括默认值）
-        window.maDirs = maDirs;
+        // 确保 window.maDirs 总是有值（含自定义目录映射）
+        syncWindowMaDirs();
         // 如果软件数据目录未设置，使用默认值
         if (!softwareDataDir) {
             softwareDataDir = DEFAULT_SOFTWARE_DATA_DIR;
@@ -840,8 +873,10 @@ if (true) {
     }
 
     function saveConfig() {
+        syncWindowMaDirs();
         localStorage.setItem('maDirsConfig', JSON.stringify({
             maDirs,
+            customMaDirs,
             softwareDataDir,
             autoLoadScreenshotStats: settingsConfig.autoLoadScreenshotStats,
             autoLoadBattleStats: settingsConfig.autoLoadBattleStats,
@@ -1492,6 +1527,15 @@ if (true) {
                             </div>
                         </div>
 
+                        <!-- 🟢 2026-12-30 自定义目录映射：新增后自动出现在「保存脚本」弹窗的一键保存列表 -->
+                        <div style="margin-bottom:12px;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);">
+                            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                                <label style="color:#00bcd4;font-size:0.85rem;font-weight:600;flex:1;">✨ 自定义目录映射（新增后自动出现在「保存脚本」一键保存列表）</label>
+                                <button onclick="addCustomMaDir()" style="background:linear-gradient(135deg,#00bcd4,#00838f);color:white;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:0.8rem;white-space:nowrap;">➕ 新增一笔</button>
+                            </div>
+                            <div id="customMaDirList"></div>
+                        </div>
+
                         <div style="margin-bottom:12px;">
                             <label style="color:#4caf50;font-size:0.85rem;display:block;margin-bottom:4px;">💾 软件数据目录（项目存储位置）</label>
                             <div style="display:flex;gap:8px;">
@@ -1533,6 +1577,99 @@ if (true) {
         updateToggleUI('autoBackupTimer', settingsConfig.autoBackupTimer);
         const intervalInput = document.getElementById('autoBackupIntervalInput');
         if (intervalInput) intervalInput.value = settingsConfig.autoBackupIntervalMin || 30;
+        renderCustomMaDirList();
+    }
+
+    // ==================== 自定义目录映射（新增/编辑/删除，自动衔接「保存脚本」弹窗） ====================
+    function renderCustomMaDirList() {
+        const box = document.getElementById('customMaDirList');
+        if (!box) return;
+        const keys = Object.keys(customMaDirs);
+        if (!keys.length) {
+            box.innerHTML = '<div style="color:rgba(255,255,255,0.35);font-size:0.75rem;padding:6px 0;">暂无自定义目录，点右上角「➕ 新增一笔」添加名字与目录映射。</div>';
+            return;
+        }
+        box.innerHTML = keys.map((k) => {
+            const v = customMaDirs[k] || {};
+            return `
+                <div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(0,188,212,0.2);border-radius:8px;padding:8px 10px;margin-bottom:8px;">
+                    <span style="font-size:1.1rem;">📁</span>
+                    <div style="flex:1;min-width:0;">
+                        <div style="color:#fff;font-size:0.82rem;">${escapeCustomHtml(v.label || '自定义目录')}</div>
+                        <div style="color:rgba(255,255,255,0.35);font-size:0.68rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeCustomHtml(v.path || '')}</div>
+                    </div>
+                    <button onclick="editCustomMaDir('${k}')" style="background:rgba(0,188,212,0.15);color:#00bcd4;border:1px solid rgba(0,188,212,0.3);padding:5px 10px;border-radius:5px;cursor:pointer;font-size:0.74rem;white-space:nowrap;">编辑</button>
+                    <button onclick="deleteCustomMaDir('${k}')" style="background:rgba(244,67,54,0.12);color:#ff6b6b;border:1px solid rgba(244,67,54,0.3);padding:5px 10px;border-radius:5px;cursor:pointer;font-size:0.74rem;white-space:nowrap;">删除</button>
+                </div>`;
+        }).join('');
+    }
+
+    function openCustomMaDirModal(key) {
+        const existing = key ? customMaDirs[key] : null;
+        const modal = document.createElement('div');
+        modal.id = 'customMaDirModal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:100000;display:flex;align-items:center;justify-content:center;';
+        modal.innerHTML = `
+            <div style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:1px solid rgba(0,188,212,0.45);border-radius:12px;padding:20px;width:520px;max-width:92vw;box-shadow:0 8px 32px rgba(0,0,0,0.6);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                    <span style="color:#00bcd4;font-size:1rem;font-weight:600;">${existing ? '✏️ 编辑自定义目录' : '➕ 新增自定义目录映射'}</span>
+                    <button onclick="closeCustomMaDirModal()" style="background:rgba(255,255,255,0.1);color:#fff;border:none;width:26px;height:26px;border-radius:5px;cursor:pointer;font-size:1.1rem;">×</button>
+                </div>
+                <div style="margin-bottom:12px;">
+                    <label style="color:rgba(255,255,255,0.75);font-size:0.8rem;display:block;margin-bottom:5px;">自定义名字（将显示在「保存脚本」弹窗的卡片上）</label>
+                    <input type="text" id="_customMaDirName" value="${escapeCustomHtml(existing ? existing.label : '')}" placeholder="例如：我的脚本库" style="width:100%;box-sizing:border-box;background:rgba(0,0,0,0.35);color:#fff;border:1px solid rgba(255,255,255,0.25);padding:8px 12px;border-radius:6px;font-size:0.85rem;">
+                </div>
+                <div style="margin-bottom:16px;">
+                    <label style="color:rgba(255,255,255,0.75);font-size:0.8rem;display:block;margin-bottom:5px;">自定义目录映射</label>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="_customMaDirPath" readonly value="${escapeCustomHtml(existing ? existing.path : '')}" placeholder="请选择目录" style="flex:1;min-width:0;background:rgba(0,0,0,0.35);color:#fff;border:1px solid rgba(255,255,255,0.25);padding:8px 12px;border-radius:6px;font-size:0.85rem;">
+                        <button onclick="selectCustomMaDirPath()" style="background:linear-gradient(135deg,#00bcd4,#00838f);color:white;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:0.82rem;white-space:nowrap;">浏览...</button>
+                    </div>
+                </div>
+                <div style="display:flex;gap:10px;justify-content:flex-end;">
+                    <button onclick="closeCustomMaDirModal()" style="background:rgba(255,255,255,0.1);color:#fff;border:none;padding:8px 18px;border-radius:6px;cursor:pointer;font-size:0.85rem;">取消</button>
+                    <button onclick="saveCustomMaDirModal('${escapeCustomHtml(key || '')}')" style="background:linear-gradient(135deg,#4caf50,#2e7d32);color:white;border:none;padding:8px 18px;border-radius:6px;cursor:pointer;font-size:0.85rem;">💾 保存</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+        modal.onclick = (e) => { if (e.target === modal) closeCustomMaDirModal(); };
+    }
+    function closeCustomMaDirModal() {
+        const m = document.getElementById('customMaDirModal');
+        if (m) m.remove();
+    }
+    async function selectCustomMaDirPath() {
+        const selected = await openFileDialog();
+        const el = document.getElementById('_customMaDirPath');
+        if (selected && el) el.value = selected;
+    }
+    function saveCustomMaDirModal(key) {
+        const nameEl = document.getElementById('_customMaDirName');
+        const pathEl = document.getElementById('_customMaDirPath');
+        const label = (nameEl && nameEl.value || '').trim();
+        const path = (pathEl && pathEl.value || '').trim();
+        if (!label) { alert('请填写自定义名字'); return; }
+        if (!path) { alert('请选择自定义目录'); return; }
+        for (const [k, v] of Object.entries(customMaDirs)) {
+            if (k !== key && v && (v.label || '').trim() === label) { alert('名字「' + label + '」已存在，请换一个'); return; }
+        }
+        const k = key || ('custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+        customMaDirs[k] = { label, path };
+        if (typeof window.__recordFeatureUse === 'function') window.__recordFeatureUse('配置自定义目录:' + label);
+        closeCustomMaDirModal();
+        saveConfig();
+        renderCustomMaDirList();
+        if (typeof window.showToast === 'function') window.showToast('✅ 已添加「' + label + '」，保存脚本弹窗可直接选用');
+    }
+    function addCustomMaDir() { openCustomMaDirModal(''); }
+    function editCustomMaDir(key) { if (customMaDirs[key]) openCustomMaDirModal(key); }
+    function deleteCustomMaDir(key) {
+        const v = customMaDirs[key];
+        if (!v) return;
+        if (!confirm('确定删除自定义目录「' + (v.label || key) + '」？\n（仅删除本映射，不会删除磁盘里的文件）')) return;
+        delete customMaDirs[key];
+        saveConfig();
+        renderCustomMaDirList();
     }
 
     async function selectMaDir(key) {
@@ -5322,7 +5459,15 @@ if (true) {
     };
 
     // ==================== 导出函数到全局 ====================
-    window.maDirs = maDirs;
+    syncWindowMaDirs();
+    window.addCustomMaDir = addCustomMaDir;
+    window.editCustomMaDir = editCustomMaDir;
+    window.deleteCustomMaDir = deleteCustomMaDir;
+    window.openCustomMaDirModal = openCustomMaDirModal;
+    window.closeCustomMaDirModal = closeCustomMaDirModal;
+    window.selectCustomMaDirPath = selectCustomMaDirPath;
+    window.saveCustomMaDirModal = saveCustomMaDirModal;
+    window.renderCustomMaDirList = renderCustomMaDirList;
     window.openAppLocalSettings = openAppLocalSettings;
     window.toggleAlwaysOnTop = toggleAlwaysOnTop;
     window.importScriptFromClipboard = importScriptFromClipboard;
