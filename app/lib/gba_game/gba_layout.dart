@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// GBA 触屏控件类型（自由画布布局，可拖动/缩放/增删）
-enum GbaCtlType { screen, joystick, dpad, a, b, l, r, start, select, c_ab }
+enum GbaCtlType { screen, joystick, dpad, a, b, l, r, start, select, c_ab, macro }
 
 extension GbaCtlInfo on GbaCtlType {
   String get label {
@@ -28,16 +28,22 @@ extension GbaCtlInfo on GbaCtlType {
         return 'SELECT';
       case GbaCtlType.c_ab:
         return 'C(AB)';
+      case GbaCtlType.macro:
+        return '⚡ 自定义连招宏';
     }
   }
 }
 
 class GbaCtlItem {
-  GbaCtlItem({required this.type, required this.x, required this.y, required this.w, required this.h});
+  GbaCtlItem({required this.type, required this.x, required this.y, required this.w, required this.h, this.macroId});
   GbaCtlType type;
   double x, y, w, h;
+  String? macroId;
 
-  Map<String, dynamic> toJson() => {'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h};
+  Map<String, dynamic> toJson() => {
+        'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h,
+        if (macroId != null) 'macroId': macroId,
+      };
 
   static GbaCtlItem? fromJson(dynamic j) {
     if (j is! Map) return null;
@@ -54,10 +60,11 @@ class GbaCtlItem {
       y: num2(j['y'], 0),
       w: num2(j['w'], 100).clamp(30, 640),
       h: num2(j['h'], 100).clamp(24, 320),
+      macroId: j['macroId']?.toString(),
     );
   }
 
-  GbaCtlItem clone() => GbaCtlItem(type: type, x: x, y: y, w: w, h: h);
+  GbaCtlItem clone() => GbaCtlItem(type: type, x: x, y: y, w: w, h: h, macroId: macroId);
 }
 
 /// GBA 控件布局持久化（与 NES 统一的 360x620 竖屏画布，屏幕在上、摇杆左下、ABXY 右下）

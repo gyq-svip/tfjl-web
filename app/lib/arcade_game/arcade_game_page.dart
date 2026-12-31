@@ -13,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
 import '../game_keymap.dart';
+import '../game_macro.dart';
+import '../game_macro_sheet.dart';
 import '../local_rom_picker.dart';
 import '../telemetry.dart';
 import '../ui_alpha.dart';
@@ -68,6 +70,8 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
     GameKeymap.instance.ensureLoaded();
+    MacroStore.instance.ensureLoaded('arcade');
+    MacroStore.instance.addListener(_onMacroChanged);
     Telemetry.I.enterPage('arcade_game');
     _init();
   }
@@ -512,6 +516,8 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         return ArcadeCtlItem(type: t, x: 184, y: 352, w: 64, h: 36);
       case ArcadeCtlType.c_ab:
         return ArcadeCtlItem(type: t, x: 254, y: 516, w: 72, h: 48);
+      case ArcadeCtlType.macro:
+        return ArcadeCtlItem(type: t, x: 140, y: 516, w: 84, h: 48);
     }
   }
 
@@ -542,6 +548,9 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
           title: const Text('⌨️ 键盘按键设置（NES / GBA / 街机通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keymap')),
+        ListTile(leading: const Icon(Icons.bolt, color: Color(0xFFFFD24A)),
+          title: const Text('⚡ 一键连招宏（添加多个自定义宏键）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'macro')),
         ListTile(leading: const Icon(Icons.videogame_asset, color: Color(0xFF7CFC9B)),
           title: const Text('🎮 返回 NES / GBA 游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'back')),
@@ -577,6 +586,9 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         break;
       case 'keymap':
         await showGameKeymapSheet(context, showLR: true);
+        break;
+      case 'macro':
+        await showGameMacroSheet(context, system: 'arcade', onAddToCanvas: _addMacroCtl);
         break;
       case 'back':
         if (mounted) Navigator.pop(context);
@@ -622,10 +634,15 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           ListTile(dense: true,
             leading: const Icon(Icons.add, size: 18, color: Color(0xFF4ECDC4)),
             title: Text(t.label + (_items.any((i) => i.type == t) ? '（已存在，仍可再加）' : ''), style: const TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, t)),
+            onTap: () {
+              Navigator.pop(ctx, t);
+              if (t == ArcadeCtlType.macro) {
+                showGameMacroSheet(context, system: 'arcade', onAddToCanvas: _addMacroCtl);
+              }
+            }),
       ]))),
     );
-    if (pick == null || !mounted) return;
+    if (pick == null || !mounted || pick == ArcadeCtlType.macro) return;
     final it = _defaultItemFor(pick);
     final item = ArcadeCtlItem(
       type: pick,
@@ -642,6 +659,25 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
 
   void _persistLayout() {
     unawaited(ArcadeLayout.save(_items));
+  }
+
+  void _onMacroChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _addMacroCtl(MacroDef def) {
+    final it = _defaultItemFor(ArcadeCtlType.macro);
+    final n = _items.where((i) => i.type == ArcadeCtlType.macro).length;
+    setState(() {
+      _items.add(ArcadeCtlItem(
+        type: ArcadeCtlType.macro,
+        x: (it.x + 16 + (n % 3) * 92).clamp(0.0, ArcadeLayout.baseW - it.w),
+        y: (it.y - 8 - (n ~/ 3) * 56).clamp(0.0, ArcadeLayout.baseH - it.h),
+        w: it.w, h: it.h,
+        macroId: def.id,
+      ));
+    });
+    _persistLayout();
   }
 
   void _startDrag(PointerDownEvent e, ArcadeCtlItem item, double scale, bool resize) {
@@ -715,6 +751,8 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    MacroRunner.I.cancel();
+    MacroStore.instance.removeListener(_onMacroChanged);
     _releaseHeldKeys();
     _frameNotifier.dispose();
     SystemChrome.setPreferredOrientations(const []);
@@ -866,6 +904,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         return _ArcadeButton(label: 'SELECT', bit: ArcadeBtn.select, color: const Color(0xFFB0BEC5), ctrl: _ctrl, enabled: !_editing, small: true);
       case ArcadeCtlType.c_ab:
         return _ArcadeButton(label: 'C', bit: ArcadeBtn.a, secondBit: ArcadeBtn.b, color: const Color(0xFFFFD24A), ctrl: _ctrl, enabled: !_editing, small: true);
+      case ArcadeCtlType.macro:
+        final def = MacroStore.instance.get('arcade', item.macroId ?? '');
+        if (def == null) return const SizedBox.shrink();
+        return MacroKeyButton(def: def, sink: _ArcadeMacroSink(_ctrl), enabled: !_editing, small: true);
     }
   }
 
@@ -1180,4 +1222,25 @@ class _ArcadeJoystickState extends State<_ArcadeJoystick> {
       );
     });
   }
+}
+
+/// 街机宏执行适配（按钮名按街机习惯：a=A轻拳 b=B重拳 x=C脚 y=D）
+class _ArcadeMacroSink implements MacroSink {
+  _ArcadeMacroSink(this.ctrl);
+  final ArcadeController ctrl;
+  static const _map = <String, int>{
+    'a': ArcadeBtn.a, 'b': ArcadeBtn.b, 'x': ArcadeBtn.x, 'y': ArcadeBtn.y,
+    'l': ArcadeBtn.l, 'r': ArcadeBtn.r, 'start': ArcadeBtn.start, 'select': ArcadeBtn.select,
+    'up': ArcadeBtn.up, 'down': ArcadeBtn.down, 'left': ArcadeBtn.left, 'right': ArcadeBtn.right,
+  };
+  @override
+  bool supports(String button) => _map.containsKey(button);
+  @override
+  void down(String button) => ctrl.pressButton(_map[button]!);
+  @override
+  void up(String button) => ctrl.releaseButton(_map[button]!);
+  @override
+  void turboOn(String button, int hz) => ctrl.pressButton(_map[button]!);
+  @override
+  void turboOff(String button) => ctrl.releaseButton(_map[button]!);
 }

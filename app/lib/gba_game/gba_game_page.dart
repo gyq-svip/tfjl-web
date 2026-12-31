@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
 import '../game_keymap.dart';
+import '../game_macro.dart';
+import '../game_macro_sheet.dart';
 import '../telemetry.dart';
 import '../nes_game/game_rom_cloud.dart';
 import '../ui_alpha.dart';
@@ -68,6 +70,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
     GameKeymap.instance.ensureLoaded();
+    MacroStore.instance.ensureLoaded('gba');
+    MacroStore.instance.addListener(_onMacroChanged);
     Telemetry.I.enterPage('gba_game');
     _init();
   }
@@ -454,6 +458,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
         return GbaCtlItem(type: t, x: 184, y: 352, w: 64, h: 36);
       case GbaCtlType.c_ab:
         return GbaCtlItem(type: t, x: 254, y: 516, w: 72, h: 48);
+      case GbaCtlType.macro:
+        return GbaCtlItem(type: t, x: 140, y: 516, w: 84, h: 48);
     }
   }
 
@@ -484,6 +490,9 @@ class _GbaGamePageState extends State<GbaGamePage> {
         ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
           title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keymap')),
+        ListTile(leading: const Icon(Icons.bolt, color: Color(0xFFFFD24A)),
+          title: const Text('⚡ 一键连招宏（添加多个自定义宏键）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'macro')),
         ListTile(leading: const Icon(Icons.videogame_asset, color: Color(0xFF7CFC9B)),
           title: const Text('🎮 返回 NES 模拟器', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'nes')),
@@ -519,6 +528,9 @@ class _GbaGamePageState extends State<GbaGamePage> {
         break;
       case 'keymap':
         await showGameKeymapSheet(context, showLR: true);
+        break;
+      case 'macro':
+        await showGameMacroSheet(context, system: 'gba', onAddToCanvas: _addMacroCtl);
         break;
       case 'nes':
         if (mounted) Navigator.pop(context);
@@ -567,10 +579,15 @@ class _GbaGamePageState extends State<GbaGamePage> {
           ListTile(dense: true,
             leading: const Icon(Icons.add, size: 18, color: Color(0xFF4ECDC4)),
             title: Text(t.label + (_items.any((i) => i.type == t) ? '（已存在，仍可再加）' : ''), style: const TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, t)),
+            onTap: () {
+              Navigator.pop(ctx, t);
+              if (t == GbaCtlType.macro) {
+                showGameMacroSheet(context, system: 'gba', onAddToCanvas: _addMacroCtl);
+              }
+            }),
       ]))),
     );
-    if (pick == null || !mounted) return;
+    if (pick == null || !mounted || pick == GbaCtlType.macro) return;
     final it = _defaultItemFor(pick);
     final item = GbaCtlItem(
       type: pick,
@@ -587,6 +604,25 @@ class _GbaGamePageState extends State<GbaGamePage> {
 
   void _persistLayout() {
     unawaited(GbaLayout.save(_items));
+  }
+
+  void _onMacroChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _addMacroCtl(MacroDef def) {
+    final it = _defaultItemFor(GbaCtlType.macro);
+    final n = _items.where((i) => i.type == GbaCtlType.macro).length;
+    setState(() {
+      _items.add(GbaCtlItem(
+        type: GbaCtlType.macro,
+        x: (it.x + 16 + (n % 3) * 92).clamp(0.0, GbaLayout.baseW - it.w),
+        y: (it.y - 8 - (n ~/ 3) * 56).clamp(0.0, GbaLayout.baseH - it.h),
+        w: it.w, h: it.h,
+        macroId: def.id,
+      ));
+    });
+    _persistLayout();
   }
 
   void _startDrag(PointerDownEvent e, GbaCtlItem item, double scale, bool resize) {
@@ -661,6 +697,8 @@ class _GbaGamePageState extends State<GbaGamePage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    MacroRunner.I.cancel();
+    MacroStore.instance.removeListener(_onMacroChanged);
     _releaseHeldKeys();
     _frameNotifier.dispose();
     _sramTimer?.cancel();
@@ -812,6 +850,10 @@ class _GbaGamePageState extends State<GbaGamePage> {
         return _GbaButton(label: 'SELECT', bit: GbaBtn.select, color: const Color(0xFFB0BEC5), ctrl: _ctrl, enabled: !_editing, small: true);
       case GbaCtlType.c_ab:
         return _GbaButton(label: 'C', bit: GbaBtn.a, secondBit: GbaBtn.b, color: const Color(0xFFFFD24A), ctrl: _ctrl, enabled: !_editing, small: true);
+      case GbaCtlType.macro:
+        final def = MacroStore.instance.get('gba', item.macroId ?? '');
+        if (def == null) return const SizedBox.shrink();
+        return MacroKeyButton(def: def, sink: _GbaMacroSink(_ctrl), enabled: !_editing, small: true);
     }
   }
 
@@ -1125,4 +1167,25 @@ class _GbaJoystickState extends State<_GbaJoystick> {
       );
     });
   }
+}
+
+/// GBA 宏执行适配
+class _GbaMacroSink implements MacroSink {
+  _GbaMacroSink(this.ctrl);
+  final GbaController ctrl;
+  static const _map = <String, int>{
+    'a': GbaBtn.a, 'b': GbaBtn.b, 'x': GbaBtn.x, 'y': GbaBtn.y,
+    'l': GbaBtn.l, 'r': GbaBtn.r, 'start': GbaBtn.start, 'select': GbaBtn.select,
+    'up': GbaBtn.up, 'down': GbaBtn.down, 'left': GbaBtn.left, 'right': GbaBtn.right,
+  };
+  @override
+  bool supports(String button) => _map.containsKey(button);
+  @override
+  void down(String button) => ctrl.pressButton(_map[button]!);
+  @override
+  void up(String button) => ctrl.releaseButton(_map[button]!);
+  @override
+  void turboOn(String button, int hz) => ctrl.pressButton(_map[button]!);
+  @override
+  void turboOff(String button) => ctrl.releaseButton(_map[button]!);
 }

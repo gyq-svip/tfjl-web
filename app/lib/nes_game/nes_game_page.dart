@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
 import '../game_keymap.dart';
+import '../game_macro.dart';
+import '../game_macro_sheet.dart';
 import '../telemetry.dart';
 import '../ui_alpha.dart';
 import '../gba_game/gba_game_page.dart';
@@ -58,6 +60,8 @@ class _NesGamePageState extends State<NesGamePage> {
     HardwareKeyboard.instance.addHandler(_onKeyEvent);
     if (const bool.fromEnvironment('TFJL_AUDIO_DEBUG')) debugPrint('[KEYDBG] NES init addHandler');
     GameKeymap.instance.ensureLoaded();
+    MacroStore.instance.ensureLoaded('nes');
+    MacroStore.instance.addListener(_onMacroChanged);
     _init();
   }
 
@@ -430,6 +434,8 @@ class _NesGamePageState extends State<NesGamePage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyEvent);
+    MacroRunner.I.cancel();
+    MacroStore.instance.removeListener(_onMacroChanged);
     _releaseHeldKeys();
     _frameNotifier.dispose();
     _mini?.remove();
@@ -445,6 +451,10 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   void _persist() => NesLayout.save(_items);
+
+  void _onMacroChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// 切到 GBA 页面：先暂停 NES 引擎并释放 PCM 通道，返回后再恢复，避免双引擎同时跑导致卡顿/抢音频
   Future<void> _openGbaPage() async {
@@ -498,7 +508,7 @@ class _NesGamePageState extends State<NesGamePage> {
     }
   }
 
-  void _addWidget(NesWidgetType type, [String? btn]) {
+  void _addWidget(NesWidgetType type, [String? btn, String? macroId]) {
     final id = '${type.name}${btn ?? ''}_${DateTime.now().millisecondsSinceEpoch}';
     final size = switch (type) {
       NesWidgetType.screen => const Size(320, 300),
@@ -507,12 +517,20 @@ class _NesGamePageState extends State<NesGamePage> {
       NesWidgetType.abxy => const Size(130, 130),
       NesWidgetType.singleBtn => const Size(56, 56),
       NesWidgetType.startSelect => const Size(110, 48),
+      NesWidgetType.macro => const Size(84, 48),
     };
+    final macroCount = _items.where((e) => e.type == NesWidgetType.macro).length;
     setState(() {
       _items.add(NesWidgetItem(
-        id: id, type: type, btn: btn,
-        x: (nesCanvasBaseW - size.width) / 2,
-        y: 320, w: size.width, h: size.height,
+        id: id, type: type, btn: btn, macroId: macroId,
+        x: type == NesWidgetType.macro
+            ? ((nesCanvasBaseW - size.width) / 2 + ((macroCount % 3) - 1) * 92)
+                .clamp(0.0, nesCanvasBaseW - size.width)
+            : (nesCanvasBaseW - size.width) / 2,
+        y: type == NesWidgetType.macro
+            ? (320.0 - (macroCount ~/ 3) * 56).clamp(0.0, nesCanvasBaseH - size.height)
+            : 320,
+        w: size.width, h: size.height,
       ));
     });
     _persist();
@@ -539,6 +557,16 @@ class _NesGamePageState extends State<NesGamePage> {
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
           child: Text('＋ 添加控件（A/B/X/Y 可单独添加）', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.bolt, color: Color(0xFFFFD24A), size: 18),
+          title: const Text('⚡ 自定义连招宏（可添加多个）', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
+          onTap: () async {
+            Navigator.pop(ctx);
+            await showGameMacroSheet(context, system: 'nes',
+                onAddToCanvas: (def) => _addWidget(NesWidgetType.macro, null, def.id));
+          },
+        ),
         for (final o in opts)
           ListTile(
             dense: true,
@@ -606,6 +634,9 @@ class _NesGamePageState extends State<NesGamePage> {
         ListTile(leading: const Icon(Icons.keyboard, color: Color(0xFF4ECDC4)),
           title: const Text('⌨️ 键盘按键设置（NES / GBA 通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keymap')),
+        ListTile(leading: const Icon(Icons.bolt, color: Color(0xFFFFD24A)),
+          title: const Text('⚡ 一键连招宏（添加多个自定义宏键）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'macro')),
         ListTile(leading: const Icon(Icons.screen_rotation, color: Color(0xFF4ECDC4)),
           title: Text(_landscape ? '📱 切回竖屏' : '🔄 切换横屏（横屏游戏推荐）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'orient')),
@@ -642,6 +673,10 @@ class _NesGamePageState extends State<NesGamePage> {
         break;
       case 'keymap':
         await showGameKeymapSheet(context, showLR: true);
+        break;
+      case 'macro':
+        await showGameMacroSheet(context, system: 'nes',
+            onAddToCanvas: (def) => _addWidget(NesWidgetType.macro, null, def.id));
         break;
       case 'save':
         _saveMenu();
@@ -895,8 +930,34 @@ class _NesGamePageState extends State<NesGamePage> {
           label: (item.btn ?? 'a').toUpperCase(), btn: item.btn ?? 'a');
       case NesWidgetType.startSelect:
         return _StartSelect(ctrl: _ctrl, locked: !_editing);
+      case NesWidgetType.macro:
+        final def = MacroStore.instance.get('nes', item.macroId ?? '');
+        if (def == null) return const SizedBox.shrink();
+        return MacroKeyButton(def: def, sink: _NesMacroSink(_ctrl), enabled: !_editing, small: true);
     }
   }
+}
+
+/// NES 宏执行适配（连发与普通按键共用同一套 NesController 接口）
+class _NesMacroSink implements MacroSink {
+  _NesMacroSink(this.ctrl);
+  final NesController ctrl;
+  static const _map = <String, NesButton>{
+    'a': NesButton.a, 'b': NesButton.b,
+    'start': NesButton.start, 'select': NesButton.select,
+    'up': NesButton.up, 'down': NesButton.down,
+    'left': NesButton.left, 'right': NesButton.right,
+  };
+  @override
+  bool supports(String button) => _map.containsKey(button);
+  @override
+  void down(String button) => ctrl.press(_map[button]!);
+  @override
+  void up(String button) => ctrl.release(_map[button]!);
+  @override
+  void turboOn(String button, int hz) => ctrl.startTurbo(_map[button]!, hz: hz);
+  @override
+  void turboOff(String button) => ctrl.stopTurbo(_map[button]!);
 }
 
 /// 十字方向键

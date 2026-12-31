@@ -10,6 +10,7 @@ import 'sheets.dart';
 import 'library_page.dart';
 
 import 'arcade_game/arcade_game_page.dart';
+import 'mini_game/mini_game_page.dart';
 import 'nes_game/nes_game_page.dart';
 import 'net_prime.dart';
 import 'net_check_sheet.dart';
@@ -1884,6 +1885,14 @@ class _HomePageState extends State<HomePage>
                         FadeTransition(opacity: a, child: child),
                   ));
                 }, accent: const Color(0xFFFFB74D)),
+              tool('🎮', '内置小游戏 · 打砖块 / 俄罗斯方块', '原创无 ROM · 测试虚拟按键 / 3 存档卡槽 / 埋点', () {
+                Navigator.push(context, PageRouteBuilder(
+                  opaque: false,
+                  pageBuilder: (_, __, ___) => const MiniGamePage(),
+                  transitionsBuilder: (_, a, __, child) =>
+                      FadeTransition(opacity: a, child: child),
+                ));
+              }, accent: const Color(0xFF64B5F6)),
               tool('📖', '英雄图鉴', '英雄 · 皮肤 · 魔化 · 融合 技能与属性详情', () {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const CodexPage()));

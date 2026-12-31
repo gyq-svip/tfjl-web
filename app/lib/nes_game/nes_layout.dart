@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 🕹 NES 自由画布控件类型（仿 mqtt_ios_app 自由画布）
-enum NesWidgetType { screen, dpad, joystick, abxy, singleBtn, startSelect }
+enum NesWidgetType { screen, dpad, joystick, abxy, singleBtn, startSelect, macro }
 
 class NesWidgetItem {
   NesWidgetItem({
@@ -13,18 +13,21 @@ class NesWidgetItem {
     required this.w,
     required this.h,
     this.btn, // singleBtn 时用：a/b/x/y
+    this.macroId, // macro 时用：关联 MacroDef.id
   });
 
   final String id;
   final NesWidgetType type;
   double x, y, w, h;
   final String? btn;
+  final String? macroId;
 
-  NesWidgetItem copy() => NesWidgetItem(id: id, type: type, x: x, y: y, w: w, h: h, btn: btn);
+  NesWidgetItem copy() => NesWidgetItem(id: id, type: type, x: x, y: y, w: w, h: h, btn: btn, macroId: macroId);
 
   Map<String, dynamic> toJson() => {
         'id': id, 'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h,
         if (btn != null) 'btn': btn,
+        if (macroId != null) 'macroId': macroId,
       };
 
   factory NesWidgetItem.fromJson(Map<String, dynamic> j) => NesWidgetItem(
@@ -38,6 +41,7 @@ class NesWidgetItem {
         w: (j['w'] as num?)?.toDouble() ?? 60,
         h: (j['h'] as num?)?.toDouble() ?? 60,
         btn: j['btn']?.toString(),
+        macroId: j['macroId']?.toString(),
       );
 
   static String label(NesWidgetType t, [String? btn]) => switch (t) {
@@ -55,6 +59,7 @@ class NesWidgetItem {
             'z' => '🆉 组合键 Z（X+Y 一起连击）',
             _ => '🔘 单键',
           },
+        NesWidgetType.macro => '⚡ 自定义连招宏',
       };
 }
 

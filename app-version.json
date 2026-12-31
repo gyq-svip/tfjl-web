@@ -1,5 +1,5 @@
 {
-  "version": "2.3.3",
+  "version": "2.3.4",
   "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.2.apk",
   "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.2.ipa",
   "body": "新增：NES/GBA 3 个存档卡槽、GBA 屏幕自由缩放拖动、本地游戏多选与返回选择、后台游戏库多选批量上传；优化：模拟器界面与操作统一（默认竖屏、透明动画背景、顶部按钮一致），切换游戏与切模拟器更流畅、云端游戏列表与下载更稳定，修复键盘改键无响应",

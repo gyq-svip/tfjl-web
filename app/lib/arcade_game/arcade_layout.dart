@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 🕹 街机触屏控件类型（沿用 NES/GBA 自由画布布局模型）
-enum ArcadeCtlType { screen, joystick, dpad, a, b, x, y, l, r, start, select, c_ab }
+enum ArcadeCtlType { screen, joystick, dpad, a, b, x, y, l, r, start, select, c_ab, macro }
 
 extension ArcadeCtlInfo on ArcadeCtlType {
   String get label {
@@ -32,16 +32,22 @@ extension ArcadeCtlInfo on ArcadeCtlType {
         return 'SELECT';
       case ArcadeCtlType.c_ab:
         return 'C(AB)';
+      case ArcadeCtlType.macro:
+        return '⚡ 自定义连招宏';
     }
   }
 }
 
 class ArcadeCtlItem {
-  ArcadeCtlItem({required this.type, required this.x, required this.y, required this.w, required this.h});
+  ArcadeCtlItem({required this.type, required this.x, required this.y, required this.w, required this.h, this.macroId});
   ArcadeCtlType type;
   double x, y, w, h;
+  String? macroId;
 
-  Map<String, dynamic> toJson() => {'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h};
+  Map<String, dynamic> toJson() => {
+        'type': type.name, 'x': x, 'y': y, 'w': w, 'h': h,
+        if (macroId != null) 'macroId': macroId,
+      };
 
   static ArcadeCtlItem? fromJson(dynamic j) {
     if (j is! Map) return null;
@@ -58,10 +64,11 @@ class ArcadeCtlItem {
       y: num2(j['y'], 0),
       w: num2(j['w'], 100).clamp(30, 640),
       h: num2(j['h'], 100).clamp(24, 320),
+      macroId: j['macroId']?.toString(),
     );
   }
 
-  ArcadeCtlItem clone() => ArcadeCtlItem(type: type, x: x, y: y, w: w, h: h);
+  ArcadeCtlItem clone() => ArcadeCtlItem(type: type, x: x, y: y, w: w, h: h, macroId: macroId);
 }
 
 /// 街机控件布局持久化（与 NES/GBA 统一的 360x620 竖屏画布）
