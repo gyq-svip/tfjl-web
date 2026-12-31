@@ -9,9 +9,7 @@ import 'card_widget.dart';
 import 'sheets.dart';
 import 'library_page.dart';
 
-import 'arcade_game/arcade_game_page.dart';
-import 'mini_game/mini_game_page.dart';
-import 'nes_game/nes_game_page.dart';
+import 'emu_hub_page.dart';
 import 'net_prime.dart';
 import 'net_check_sheet.dart';
 import 'layout_config.dart';
@@ -1868,31 +1866,8 @@ class _HomePageState extends State<HomePage>
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const LibraryPage()));
               }, accent: const Color(0xFF4ECDC4)),
-              tool('🕹', 'NES / GBA 游戏', '内置经典游戏 · 云端游戏库 · 自定义按键布局', () {
-                // 🔴 opaque:false 让底层 BgLayer 动画背景保持绘制，游戏页透明透出
-                Navigator.push(context, PageRouteBuilder(
-                  opaque: false,
-                  pageBuilder: (_, __, ___) => const NesGamePage(),
-                  transitionsBuilder: (_, a, __, child) =>
-                      FadeTransition(opacity: a, child: child),
-                ));
-              }, accent: const Color(0xFF7CFC9B)),
-              tool('🕹', '街机 · 西游释厄传', 'FBNeo PGM · 本地导入 pgm.zip 核心与游戏 zip', () {
-                  Navigator.push(context, PageRouteBuilder(
-                    opaque: false,
-                    pageBuilder: (_, __, ___) => const ArcadeGamePage(),
-                    transitionsBuilder: (_, a, __, child) =>
-                        FadeTransition(opacity: a, child: child),
-                  ));
-                }, accent: const Color(0xFFFFB74D)),
-              tool('🎮', '内置小游戏 · 打砖块 / 俄罗斯方块', '原创无 ROM · 测试虚拟按键 / 3 存档卡槽 / 埋点', () {
-                Navigator.push(context, PageRouteBuilder(
-                  opaque: false,
-                  pageBuilder: (_, __, ___) => const MiniGamePage(),
-                  transitionsBuilder: (_, a, __, child) =>
-                      FadeTransition(opacity: a, child: child),
-                ));
-              }, accent: const Color(0xFF64B5F6)),
+              tool('🎮', '模拟器游戏', 'NES / GBA / 街机 · 内置原创街机游戏 · 云端游戏库 · 自定义按键与宏',
+                () => showEmuHubSheet(context), accent: const Color(0xFF7CFC9B)),
               tool('📖', '英雄图鉴', '英雄 · 皮肤 · 魔化 · 融合 技能与属性详情', () {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const CodexPage()));

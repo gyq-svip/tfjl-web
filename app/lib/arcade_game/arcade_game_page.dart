@@ -16,6 +16,7 @@ import '../game_keymap.dart';
 import '../game_macro.dart';
 import '../game_macro_sheet.dart';
 import '../local_rom_picker.dart';
+import '../mini_game/mini_game_page.dart';
 import '../telemetry.dart';
 import '../ui_alpha.dart';
 import 'arcade_controller.dart';
@@ -423,6 +424,41 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   }
 
   // ==================== 游戏库（本地核心/BIOS 导入） ====================
+  Future<void> _builtinSheet() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text('🎲 内置街机游戏（原创 · 点开即玩）',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFB74D)))),
+        ListTile(dense: true,
+          leading: const Icon(Icons.casino, color: Color(0xFFFF8A80)),
+          title: const Text('🧱 打砖块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+          subtitle: const Text('自动发球 · ← → 移动挡板 · 3 存档卡槽',
+            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          onTap: () => Navigator.pop(ctx, 'breakout')),
+        ListTile(dense: true,
+          leading: const Icon(Icons.grid_on, color: Color(0xFF64B5F6)),
+          title: const Text('🟦 俄罗斯方块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+          subtitle: const Text('← → 移动 · A 旋转 · C 速降 · 3 存档卡槽',
+            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          onTap: () => Navigator.pop(ctx, 'tetris')),
+        const SizedBox(height: 8),
+      ])),
+    );
+    if (pick != null && mounted) _openBuiltin(pick);
+  }
+
+  Future<void> _openBuiltin(String kind) async {
+    await Navigator.push(context, PageRouteBuilder(
+      opaque: true, // 内置游戏用独立深色底，避免透出 FBNeo 报错帧与工具页文字
+      pageBuilder: (_, __, ___) => MiniGamePage(initialKind: kind),
+      transitionsBuilder: (_, a, __, child) =>
+          FadeTransition(opacity: a, child: child),
+    ));
+  }
+
   Future<void> _romMenu() async {
     final pick = await showModalBottomSheet<String>(
       context: context,
@@ -437,6 +473,24 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
               icon: const Icon(Icons.refresh, size: 15, color: Color(0xFF4ECDC4)),
               label: const Text('刷新', style: TextStyle(fontSize: 11, color: Color(0xFF4ECDC4)))),
           ])),
+        const Padding(padding: EdgeInsets.fromLTRB(12, 6, 12, 2),
+          child: Text('内置街机游戏（原创 · 点开即玩）',
+            style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
+        ListTile(dense: true,
+          leading: const Icon(Icons.casino, size: 18, color: Color(0xFFFF8A80)),
+          title: const Text('🧱 打砖块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+          subtitle: const Text('自动发球 · ← → 移动 · 3 存档卡槽',
+            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          onTap: () => Navigator.pop(ctx, 'mini:breakout')),
+        ListTile(dense: true,
+          leading: const Icon(Icons.grid_on, size: 18, color: Color(0xFFFF8A80)),
+          title: const Text('🟦 俄罗斯方块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+          subtitle: const Text('← → 移动 · A 旋转 · C 速降 · 3 存档卡槽',
+            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          onTap: () => Navigator.pop(ctx, 'mini:tetris')),
+        const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
+          child: Text('本地导入 PGM 游戏（需 pgm.zip 核心）',
+            style: TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
         Container(
           margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
           padding: const EdgeInsets.all(10),
@@ -482,6 +536,16 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       ]))),
     );
     if (pick == null || !mounted) return;
+    if (pick == 'mini' || pick.startsWith('mini:')) {
+      final kind = pick.startsWith('mini:') ? pick.substring(5) : 'breakout';
+      await Navigator.push(context, PageRouteBuilder(
+        opaque: true,
+        pageBuilder: (_, __, ___) => MiniGamePage(initialKind: kind),
+        transitionsBuilder: (_, a, __, child) =>
+            FadeTransition(opacity: a, child: child),
+      ));
+      return;
+    }
     if (pick.startsWith('game:')) {
       final name = pick.substring(5);
       for (final g in _games) {
@@ -771,10 +835,12 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       appBar: AppBar(
         backgroundColor: const Color(0x9916162C),
         elevation: 0,
-        title: Text('🕹 街机 · ${_ctrl.gameName.isEmpty ? _status : _ctrl.gameName}',
+        title: Text('🕹 街机 · ${_ctrl.gameName.isEmpty ? '模拟器' : _ctrl.gameName}',
           style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
-        // 与 NES / GBA 保持一致的顶部按钮顺序
+        // 与 NES / GBA 保持一致的顶部按钮顺序；内置游戏常驻，ROM 报错时也能进
         actions: [
+          IconButton(tooltip: '内置街机游戏（打砖块 / 俄罗斯方块）', icon: const Icon(Icons.casino, size: 20, color: Color(0xFFFFB74D)),
+            onPressed: _builtinSheet),
           IconButton(tooltip: '游戏库 / 导入核心文件', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _coreReady ? _romMenu : null),
           IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
@@ -926,12 +992,43 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         Text(loadFailed
             ? _status
             : (!_biosReady
-                ? '🕹 街机 PGM 模拟器\n\n请点右上角 🎮 游戏库：\n1️⃣ 导入核心文件 pgm.zip\n2️⃣ 导入游戏 zip（如 orlegend.zip）\n\n文件仅在本地导入，App 不内置/不分发 ROM 与 BIOS'
+                ? '👾 街机模拟器\n\n下方先玩内置原创街机游戏；\n想玩 PGM 商业 ROM 请点右上角 🎮 游戏库：\n1️⃣ 导入核心文件 pgm.zip\n2️⃣ 导入游戏 zip（如 orlegend.zip）\n\nApp 不内置/不分发任何 ROM 与 BIOS'
                 : (_games.isEmpty
-                    ? '核心文件已就绪 ✅\n请点右上角 🎮 游戏库导入游戏 zip（如 orlegend.zip）'
+                    ? '核心文件已就绪 ✅\n下方先玩内置原创街机游戏，或点右上角 🎮 游戏库导入游戏 zip（如 orlegend.zip）'
                     : _status)),
           textAlign: TextAlign.center,
           style: TextStyle(color: loadFailed ? const Color(0xFFFF8A80) : const Color(0xFF9AA4B8), fontSize: 11.5, height: 1.5)),
+        if (!loadFailed) ...[
+          const SizedBox(height: 18),
+          const Text('👇 内置街机游戏（点开即玩）',
+            style: TextStyle(fontSize: 11, color: Color(0xFFFFB74D))),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            ElevatedButton.icon(
+              onPressed: () => _openBuiltin('breakout'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xDDFF8A80),
+                foregroundColor: const Color(0xFF231622),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              icon: const Icon(Icons.casino, size: 16),
+              label: const Text('打砖块', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ),
+            const SizedBox(width: 10),
+            ElevatedButton.icon(
+              onPressed: () => _openBuiltin('tetris'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xDD64B5F6),
+                foregroundColor: const Color(0xFF141B2B),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              icon: const Icon(Icons.grid_on, size: 16),
+              label: const Text('俄罗斯方块', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ),
+          ]),
+        ],
       ]);
     }
     return RawImage(image: frame, fit: BoxFit.contain);

@@ -9,11 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../telemetry.dart';
 
-/// 🎮 内置原创小游戏（打砖块 / 俄罗斯方块）
-/// 纯 Dart 原创绘制，不含任何 ROM / BIOS / 第三方素材，用于测试
+/// 👾 街机模拟器内置原创游戏（打砖块 / 俄罗斯方块）
+/// 纯 Dart 原创绘制，不含任何 ROM / BIOS / 第三方素材
 /// 竖屏透明背景、统一虚拟按键、电脑键盘、3 存档卡槽（带日期）与 emu_play 埋点。
 class MiniGamePage extends StatefulWidget {
-  const MiniGamePage({super.key});
+  const MiniGamePage({super.key, this.initialKind = 'breakout'});
+
+  final String initialKind; // breakout | tetris
 
   @override
   State<MiniGamePage> createState() => _MiniGamePageState();
@@ -25,7 +27,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
   static const String _bestPrefix = 'tfjl_mini_best_v1_';
   static const String _savePrefix = 'tfjl_mini_save_v1_';
 
-  String _kind = 'breakout'; // breakout | tetris
+  String _kind = 'breakout'; // breakout | tetris（在 initState 取 initialKind）
   final Set<String> _held = <String>{};
   Timer? _timer;
   DateTime _lastTick = DateTime.now();
@@ -75,9 +77,10 @@ class _MiniGamePageState extends State<MiniGamePage> {
   @override
   void initState() {
     super.initState();
+    _kind = widget.initialKind == 'tetris' ? 'tetris' : 'breakout';
     _resetGame();
     _loadBest();
-    Telemetry.I.action('emu_play', {'system': 'mini', 'game': _kind});
+    Telemetry.I.action('emu_play', {'system': 'arcade', 'game': 'builtin:$_kind'});
     _lastTick = DateTime.now();
     _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
   }
@@ -110,7 +113,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
     setState(() => _kind = kind);
     _resetGame();
     _loadBest();
-    Telemetry.I.action('emu_play', {'system': 'mini', 'game': _kind});
+    Telemetry.I.action('emu_play', {'system': 'arcade', 'game': 'builtin:$_kind'});
   }
 
   void _resetGame() {
@@ -123,7 +126,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
     if (_kind == 'breakout') {
       _extra = 3;
       _paddleX = 128;
-      _ballStuck = true;
+      _ballStuck = false; // 点开即自动发球，不用先找按键
       _bx = 160;
       _by = 330;
       _bvx = 150;
@@ -535,7 +538,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: const Color(0xFF101020),
       body: Focus(
         autofocus: true,
         onKeyEvent: (node, e) {
@@ -555,7 +558,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
               child: Row(children: [
                 IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white),
                     onPressed: () => Navigator.pop(context)),
-                Expanded(child: Text('🕹 内置小游戏 · ${_kind == 'breakout' ? '打砖块' : '俄罗斯方块'}',
+                Expanded(child: Text('🕹 街机 · ${_kind == 'breakout' ? '打砖块' : '俄罗斯方块'}（内置）',
                     style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold))),
                 IconButton(
                     tooltip: '切换游戏',
