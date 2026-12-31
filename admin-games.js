@@ -50,24 +50,42 @@
     }
 
     async function api(pathAndQuery, opts) {
-        const t = tok();
-        if (!t) throw new Error('请先在「🗄 Gitee空间管理」页填写 Gitee 私人令牌（只需填一次）');
         const o = Object.assign({ method: 'GET' }, opts || {});
+        const isRead = String(o.method || 'GET').toUpperCase() === 'GET';
+        // 读操作一律匿名：tfjl-app-store 是公开仓，匿名 API 返回 200 + CORS:*；
+        // 带令牌的高频 GET 会触发 Gitee WAF(ADAS) 429，且 429 页面无 CORS 头，浏览器表现为 Failed to fetch。
+        // 令牌只在写操作（POST/PUT/DELETE）时使用，避免高频读耗尽频率额度。
+        const t = isRead ? '' : tok();
+        if (!isRead && !t) throw new Error('请先在「🗄 Gitee空间管理」页填写 Gitee 私人令牌（只需填一次）');
         const sep = pathAndQuery.indexOf('?') >= 0 ? '&' : '?';
-        const url = API + pathAndQuery + sep + 'access_token=' + encodeURIComponent(t);
+        const url = API + pathAndQuery + (t ? sep + 'access_token=' + encodeURIComponent(t) : '');
         for (let attempt = 0; attempt < 4; attempt++) {
-            const r = await fetch(url, o);
+            let r;
+            try {
+                r = await fetch(url, o);
+            } catch (e) {
+                // 浏览器侧 TypeError: Failed to fetch（WAF 断连 / 无 CORS / 网络异常）
+                if (attempt < 3) { await new Promise(res => setTimeout(res, 6000 * (attempt + 1))); continue; }
+                const err = new Error('Gitee 暂时拒绝连接（多为访问频率限制），请稍等 1~2 分钟再试，不要连续点上传');
+                err.isRateLimit = true;
+                throw err;
+            }
             const txt = await r.text();
             let data = null;
             try { data = JSON.parse(txt); } catch (e) { data = txt; }
             if (r.ok) return data;
             if ((r.status === 403 || r.status === 429 || r.status === 500) && attempt < 3) {
-                await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
+                const ra = Number(r.headers && r.headers.get('Retry-After'));
+                const wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 60000) : 6000 * (attempt + 1);
+                await new Promise(res => setTimeout(res, wait));
                 continue;
             }
             const msg = (data && (data.message || (data.messages && data.messages.join('; '))))
                 ? (data.message || data.messages.join('; ')) : ('HTTP ' + r.status + ' ' + txt.slice(0, 120));
-            throw new Error(String(msg).slice(0, 220));
+            const err = new Error(String(msg).slice(0, 220));
+            err.status = r.status;
+            if (r.status === 403 || r.status === 429) err.isRateLimit = true;
+            throw err;
         }
         throw new Error('请求失败，请稍后重试');
     }
@@ -102,10 +120,15 @@
         });
     }
     async function putFile(p, b64, msg) {
-        let sha = null;
-        try { const old = await getFile(p); if (old && old.sha) sha = old.sha; } catch (e) {}
-        if (sha) return updateFile(p, b64, sha, msg);
-        return createFile(p, b64, msg);
+        // 先直接 POST 创建（省掉每次上传前的 GET，减少一半写令牌请求）；
+        // 只有文件已存在（400/409）时才取 sha 走 PUT 更新。
+        try { return await createFile(p, b64, msg); }
+        catch (e) {
+            if (e.status !== 400 && e.status !== 409) throw e;
+            const old = await getFile(p);
+            if (!old || !old.sha) throw e;
+            return updateFile(p, b64, old.sha, msg);
+        }
     }
 
     function bytesToBase64(bytes) {
@@ -226,7 +249,10 @@
         if (!queue.length) { status('❌ 没有可上传的文件：' + errs.join('；'), true); return; }
 
         const ok = [];
+        let hitRateLimit = false;
         for (let i = 0; i < queue.length; i++) {
+            if (hitRateLimit) break;
+            if (i > 0) await new Promise(res => setTimeout(res, 1200)); // 批内节流，避免打满 Gitee 频率限制
             const item = queue[i];
             const full = dirPath() + '/' + item.fileName;
             status('正在上传到 Gitee（' + (i + 1) + '/' + queue.length + '）：' + item.fileName + '（' + fmtSize(item.file.size) + '）…');
@@ -236,6 +262,7 @@
                 ok.push(item.fileName);
             } catch (e) {
                 errs.push(item.fileName + '：' + e.message);
+                if (e.isRateLimit) { hitRateLimit = true; break; } // 已被限流就停止整批，别越撞越久
             }
         }
         // 批量上传只在全部结束后重建一次索引，避免重复写 index.json

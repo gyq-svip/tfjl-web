@@ -58,8 +58,8 @@
 //      版本号采用 CI 的 `s1.0.337` + `s20260826-1804`。线上立刻能看到「前台只弹气泡，挂托盘才静默升」正确行为。
 // ============================================================
 
-const CACHE_VERSION = 's1.2.059';
-const DEPLOY_TAG = 's20261230-1403';  // 界面细节微调
+const CACHE_VERSION = 's1.2.060';
+const DEPLOY_TAG = 's20261231-1735';  // 游戏库后台读走匿名API，规避 Gitee WAF 429 导致 Failed to fetch
 const CACHE_RUNTIME = CACHE_VERSION + '-runtime';
 
 // 不缓存的路径（Gist API、计数器等需要实时数据）
