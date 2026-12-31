@@ -52,42 +52,45 @@
     async function api(pathAndQuery, opts) {
         const o = Object.assign({ method: 'GET' }, opts || {});
         const isRead = String(o.method || 'GET').toUpperCase() === 'GET';
-        // 读操作一律匿名：tfjl-app-store 是公开仓，匿名 API 返回 200 + CORS:*；
-        // 带令牌的高频 GET 会触发 Gitee WAF(ADAS) 429，且 429 页面无 CORS 头，浏览器表现为 Failed to fetch。
-        // 令牌只在写操作（POST/PUT/DELETE）时使用，避免高频读耗尽频率额度。
-        const t = isRead ? '' : tok();
+        const t = tok();
         if (!isRead && !t) throw new Error('请先在「🗄 Gitee空间管理」页填写 Gitee 私人令牌（只需填一次）');
         const sep = pathAndQuery.indexOf('?') >= 0 ? '&' : '?';
-        const url = API + pathAndQuery + (t ? sep + 'access_token=' + encodeURIComponent(t) : '');
-        for (let attempt = 0; attempt < 4; attempt++) {
-            let r;
-            try {
-                r = await fetch(url, o);
-            } catch (e) {
-                // 浏览器侧 TypeError: Failed to fetch（WAF 断连 / 无 CORS / 网络异常）
-                if (attempt < 3) { await new Promise(res => setTimeout(res, 6000 * (attempt + 1))); continue; }
-                const err = new Error('Gitee 暂时拒绝连接（多为访问频率限制），请稍等 1~2 分钟再试，不要连续点上传');
-                err.isRateLimit = true;
-                throw err;
+        const urlOf = withTok => API + pathAndQuery + (withTok && t ? sep + 'access_token=' + encodeURIComponent(t) : '');
+        // Gitee 有两种限流：匿名按 IP 403（Rate Limit Exceeded），带令牌高频请求触发 WAF 429。
+        // 读操作走双通道自动切换：先带令牌（5000 次/小时），失败再试匿名；写操作必须带令牌。
+        const channels = isRead ? [!!t, false] : [true];
+        let lastErr = null;
+        for (const withTok of channels) {
+            const url = urlOf(withTok);
+            for (let attempt = 0; attempt < 2; attempt++) {
+                let r;
+                try {
+                    r = await fetch(url, o);
+                } catch (e) {
+                    const err = new Error('Gitee 暂时拒绝连接（访问频率限制），请稍等 1~2 分钟再试，不要连续点上传');
+                    err.isRateLimit = true;
+                    lastErr = err;
+                    if (attempt < 1) { await new Promise(res => setTimeout(res, 1500)); continue; }
+                    break;
+                }
+                const txt = await r.text();
+                let data = null;
+                try { data = JSON.parse(txt); } catch (e) { data = txt; }
+                if (r.ok) return data;
+                const msg = (data && (data.message || (data.messages && data.messages.join('; '))))
+                    ? (data.message || data.messages.join('; ')) : ('HTTP ' + r.status + ' ' + txt.slice(0, 120));
+                const err = new Error(String(msg).slice(0, 220));
+                err.status = r.status;
+                if (r.status === 403 || r.status === 429) err.isRateLimit = true;
+                lastErr = err;
+                if ((r.status === 403 || r.status === 429 || r.status === 500) && attempt < 1) {
+                    await new Promise(res => setTimeout(res, r.status === 429 ? 3000 : 800));
+                    continue;
+                }
+                break;
             }
-            const txt = await r.text();
-            let data = null;
-            try { data = JSON.parse(txt); } catch (e) { data = txt; }
-            if (r.ok) return data;
-            if ((r.status === 403 || r.status === 429 || r.status === 500) && attempt < 3) {
-                const ra = Number(r.headers && r.headers.get('Retry-After'));
-                const wait = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 60000) : 6000 * (attempt + 1);
-                await new Promise(res => setTimeout(res, wait));
-                continue;
-            }
-            const msg = (data && (data.message || (data.messages && data.messages.join('; '))))
-                ? (data.message || data.messages.join('; ')) : ('HTTP ' + r.status + ' ' + txt.slice(0, 120));
-            const err = new Error(String(msg).slice(0, 220));
-            err.status = r.status;
-            if (r.status === 403 || r.status === 429) err.isRateLimit = true;
-            throw err;
         }
-        throw new Error('请求失败，请稍后重试');
+        throw lastErr || new Error('请求失败，请稍后重试');
     }
 
     function contentsUrl(p) {
@@ -161,35 +164,29 @@
         return roms;
     }
 
+    let _renderSeq = 0;
     async function render() {
         const box = document.getElementById('gamesList');
         if (!box) return;
         const p = cur();
+        const seq = ++_renderSeq;
         box.innerHTML = '<div style="color:#8a96ac;font-size:.78rem;padding:18px;text-align:center;">加载中…</div>';
         try {
             const items = await listDir();
+            if (seq !== _renderSeq) return;
             const roms = items.filter(f => f.type === 'file' && f.name.toLowerCase().endsWith(p.ext));
             if (!roms.length) {
                 box.innerHTML = '<div style="color:#8a96ac;font-size:.78rem;padding:18px;text-align:center;">云端暂无游戏，上传一个 ' + esc(p.ext) + ' 试试</div>';
                 return;
             }
-            const infos = [];
-            for (let i = 0; i < roms.length; i += 5) {
-                const batch = roms.slice(i, i + 5);
-                const got = await Promise.all(batch.map(async f => {
-                    try { const d = await getFile(dirPath() + '/' + f.name); return { name: f.name, size: d.size || 0, sha: d.sha || f.sha }; }
-                    catch (e) { return { name: f.name, size: 0, sha: f.sha }; }
-                }));
-                infos.push(...got);
-            }
-            let h = '<div style="color:#7cfc9b;font-size:.76rem;margin-bottom:8px;">Gitee 云端共 <b>' + infos.length + '</b> 款 · 手机进入游戏页后自动缓存，离线也能玩</div>';
+            let h = '<div style="color:#7cfc9b;font-size:.76rem;margin-bottom:8px;">Gitee 云端共 <b>' + roms.length + '</b> 款 · 手机进入游戏页后自动缓存，离线也能玩</div>';
             h += '<table style="width:100%;border-collapse:collapse;font-size:.75rem;">'
                 + '<tr style="color:#4ecdc4;"><th style="text-align:left;padding:6px;border-bottom:1px solid rgba(255,255,255,.15);">游戏名称</th><th>体积</th><th>操作</th></tr>';
-            infos.forEach(f => {
+            roms.forEach((f, idx) => {
                 const display = f.name.replace(/\.nes$/i, '').replace(/\.gba$/i, '');
                 h += '<tr style="border-bottom:1px solid rgba(255,255,255,.07);">'
                     + '<td style="padding:6px;color:#e8eaf2;">' + esc(display) + '</td>'
-                    + '<td style="text-align:center;color:#cfd6e6;">' + fmtSize(f.size) + '</td>'
+                    + '<td id="gamesSize_' + idx + '" style="text-align:center;color:#cfd6e6;">…</td>'
                     + '<td style="text-align:center;white-space:nowrap;">'
                     + '<button class="admin-btn admin-btn-secondary" style="padding:3px 8px;font-size:.72rem;background:#4ecdc4;color:#07231f;margin-right:4px;" onclick="adminGamesRename(' + JSON.stringify(f.name).replace(/"/g, '&quot;') + ')">✏️ 改名</button>'
                     + '<button class="admin-btn admin-btn-secondary" style="padding:3px 8px;font-size:.72rem;background:#ff6b6b;color:#fff;" onclick="adminGamesDelete(' + JSON.stringify(f.name).replace(/"/g, '&quot;') + ')">🗑 删除</button>'
@@ -198,6 +195,22 @@
             });
             h += '</table>';
             box.innerHTML = h;
+            // 体积是辅助信息：低频串行补齐（间隔 150ms，最多 25 个），失败留「—」，
+            // 绝不因为逐文件 GET 触发限流而让整个游戏列表加载失败。
+            (async () => {
+                for (let i = 0; i < Math.min(roms.length, 25); i++) {
+                    if (seq !== _renderSeq) return;
+                    await new Promise(res => setTimeout(res, 150));
+                    const cell = document.getElementById('gamesSize_' + i);
+                    if (!cell) continue;
+                    try {
+                        const d = await getFile(dirPath() + '/' + roms[i].name);
+                        if (seq === _renderSeq) cell.textContent = fmtSize(d.size || 0);
+                    } catch (e) {
+                        if (seq === _renderSeq) cell.textContent = '—';
+                    }
+                }
+            })();
         } catch (e) {
             box.innerHTML = '<div style="color:#ff8a80;font-size:.76rem;padding:14px;">加载失败：' + esc(e.message) + '</div>';
             status('加载失败：' + e.message, true);
