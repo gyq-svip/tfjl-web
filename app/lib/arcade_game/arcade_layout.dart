@@ -98,6 +98,25 @@ class ArcadeLayout {
         ArcadeCtlItem(type: ArcadeCtlType.turboY, x: 254, y: 568, w: 54, h: 48),
       ];
 
+  /// 添加单个控件时的默认坐标（与默认布局一致）
+  static ArcadeCtlItem itemFor(ArcadeCtlType t) => switch (t) {
+        ArcadeCtlType.screen => ArcadeCtlItem(type: t, x: 20, y: 8, w: 320, h: 214),
+        ArcadeCtlType.joystick => ArcadeCtlItem(type: t, x: 14, y: 430, w: 136, h: 136),
+        ArcadeCtlType.dpad => ArcadeCtlItem(type: t, x: 14, y: 430, w: 136, h: 136),
+        ArcadeCtlType.l => ArcadeCtlItem(type: t, x: 14, y: 330, w: 76, h: 42),
+        ArcadeCtlType.r => ArcadeCtlItem(type: t, x: 270, y: 330, w: 76, h: 42),
+        ArcadeCtlType.select => ArcadeCtlItem(type: t, x: 112, y: 352, w: 64, h: 36),
+        ArcadeCtlType.start => ArcadeCtlItem(type: t, x: 184, y: 352, w: 64, h: 36),
+        ArcadeCtlType.b => ArcadeCtlItem(type: t, x: 176, y: 466, w: 72, h: 72),
+        ArcadeCtlType.a => ArcadeCtlItem(type: t, x: 254, y: 434, w: 72, h: 72),
+        ArcadeCtlType.c_ab => ArcadeCtlItem(type: t, x: 254, y: 516, w: 72, h: 48),
+        ArcadeCtlType.turboX => ArcadeCtlItem(type: t, x: 176, y: 566, w: 54, h: 48),
+        ArcadeCtlType.turboY => ArcadeCtlItem(type: t, x: 254, y: 568, w: 54, h: 48),
+        ArcadeCtlType.x => ArcadeCtlItem(type: t, x: 150, y: 440, w: 60, h: 60),
+        ArcadeCtlType.y => ArcadeCtlItem(type: t, x: 150, y: 508, w: 60, h: 60),
+        ArcadeCtlType.macro => ArcadeCtlItem(type: t, x: 140, y: 516, w: 84, h: 48),
+      };
+
   static Future<List<ArcadeCtlItem>> load() async {
     try {
       final p = await SharedPreferences.getInstance();

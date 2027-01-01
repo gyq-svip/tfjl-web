@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'mini_game_sfx.dart';
+
 /// 内置原创街机引擎：零 ROM / 零第三方素材，4 款益智玩法共用同一套输入与存档接口。
 abstract class MiniEngine {
   String get kind;
@@ -127,19 +129,16 @@ class BreakoutEngine extends MiniEngine {
 
   @override
   void press(String key) {
-    if (over && (key == 'a' || key == 'up' || key == 'start')) {
-      reset();
-      return;
-    }
-    if (paused) {
-      if (key == 'start' || key == 'select') paused = false;
-      return;
-    }
-    if (stuck && (key == 'a' || key == 'up' || key == 'start')) _launch();
+    _held.add(key);
+    if (key == 'select') { reset(); return; }
+    if (over && (key == 'a' || key == 'up' || key == 'start')) { reset(); return; }
+    if (key == 'start') { paused = !paused; return; }
+    if (paused) return;
+    if (stuck && (key == 'a' || key == 'up')) _launch();
   }
 
   @override
-  void release(String key) {}
+  void release(String key) => _held.remove(key);
 
   @override
   void step(double dt) {
@@ -147,7 +146,7 @@ class BreakoutEngine extends MiniEngine {
     // 左右移动
     if (_held.contains('left')) paddleX = (paddleX - paddleSpeed * dt).clamp(0.0, cw - paddleW);
     if (_held.contains('right')) paddleX = (paddleX + paddleSpeed * dt).clamp(0.0, cw - paddleW);
-    final boost = _held.contains('b') || _held.contains('down') ? 1.45 : 1.0;
+    final boost = _held.contains('b') ? 1.45 : 1.0;
     final bw = (cw - 16) / 8;
     const bh = 18.0;
     for (final ball in List<MiniBall>.from(balls)) {
@@ -170,6 +169,7 @@ class BreakoutEngine extends MiniEngine {
         final ang = hit * 1.2;
         ball.vx = spd * math.sin(ang);
         ball.vy = -spd * math.cos(ang);
+        MiniSfx.I.play('paddle');
       }
       // 砖块
       for (final b in bricks) {
@@ -185,6 +185,9 @@ class BreakoutEngine extends MiniEngine {
             balls.add(MiniBall(ball.x, ball.y, ball.vx.abs() + 40, ball.vy));
             balls.add(MiniBall(ball.x, ball.y, -ball.vx.abs() - 40, ball.vy));
             message = '✨ 多球分裂！';
+            MiniSfx.I.play('gold');
+          } else {
+            MiniSfx.I.play('brick');
           }
           break;
         }
@@ -196,6 +199,7 @@ class BreakoutEngine extends MiniEngine {
       if (extra <= 0) {
         over = true;
         message = '游戏结束 · 按 A 重新开始';
+        MiniSfx.I.play('lose');
       } else {
         balls.add(MiniBall(paddleX + paddleW / 2, paddleY - 8, 95, -135, true));
         message = '剩余生命 $extra · 按 A 发球';
@@ -210,6 +214,7 @@ class BreakoutEngine extends MiniEngine {
         ..add(nb);
       nb.stuck = true;
       message = '🎉 过关！第 $level 关';
+      MiniSfx.I.play('clear');
     }
   }
 
@@ -384,6 +389,7 @@ class TetrisEngine extends MiniEngine {
       if (fits(curType, nextRot, curX + shift, curY)) {
         curRot = nextRot;
         curX += shift;
+        MiniSfx.I.play('rotate');
         return;
       }
     }
@@ -422,6 +428,9 @@ class TetrisEngine extends MiniEngine {
       score += [0, 100, 300, 500, 800][cleared.clamp(0, 4)] * level;
       level = 1 + extra ~/ 10;
       message = cleared == 4 ? '四连消！' : '消除 $cleared 行';
+      MiniSfx.I.play('clear');
+    } else {
+      MiniSfx.I.play('drop');
     }
     curType = nextType;
     nextType = 1 + math.Random().nextInt(7);
@@ -429,6 +438,7 @@ class TetrisEngine extends MiniEngine {
     if (!fits(curType, curRot, curX, curY)) {
       over = true;
       message = '游戏结束 · 按 A 重新开始';
+      MiniSfx.I.play('lose');
     }
   }
 
@@ -439,18 +449,15 @@ class TetrisEngine extends MiniEngine {
 
   @override
   void press(String key) {
-    if (over && (key == 'a' || key == 'up' || key == 'start')) { reset(); return; }
-    if (paused) {
-      if (key == 'start' || key == 'select') paused = false;
-      return;
-    }
     _held.add(key);
+    if (key == 'select') { reset(); return; }
+    if (over && (key == 'a' || key == 'start')) { reset(); return; }
+    if (key == 'start') { paused = !paused; return; }
+    if (paused) return;
     if (key == 'left') { _move(-1); _dasDir = -1; _dasAcc = 0; _dasRepeatAcc = 0; }
     if (key == 'right') { _move(1); _dasDir = 1; _dasAcc = 0; _dasRepeatAcc = 0; }
     if (key == 'a' || key == 'up') _rotate();
-    if (key == 'c') _hardDrop();
-    if (key == 'select') paused = true;
-    if (key == 'start') paused = !paused;
+    if (key == 'b' || key == 'c') _hardDrop();
   }
 
   @override
@@ -476,7 +483,7 @@ class TetrisEngine extends MiniEngine {
       }
     }
     final interval = math.max(0.10, 0.72 - (level - 1) * 0.05);
-    dropAcc += dt * (_held.contains('b') || _held.contains('down') ? 7.0 : 1.0);
+    dropAcc += dt * (_held.contains('x') || _held.contains('down') ? 7.0 : 1.0);
     if (dropAcc >= interval) {
       dropAcc = 0;
       if (fits(curType, curRot, curX, curY + 1)) curY++;
@@ -623,9 +630,10 @@ class SnakeEngine extends MiniEngine {
 
   @override
   void press(String key) {
+    if (key == 'select') { reset(); return; }
     if (over && (key == 'a' || key == 'start')) { reset(); return; }
-    if (paused) { if (key == 'a' || key == 'start' || key == 'select') paused = false; return; }
-    if (key == 'select' || key == 'start') { paused = true; return; }
+    if (key == 'start') { paused = !paused; return; }
+    if (paused) return;
     if (key == 'left' && dir[0] != 1) nextDir = [-1, 0];
     if (key == 'right' && dir[0] != -1) nextDir = [1, 0];
     if (key == 'up' && dir[1] != 1) nextDir = [0, -1];
@@ -648,11 +656,13 @@ class SnakeEngine extends MiniEngine {
         snake.any((s) => s[0] == head[0] && s[1] == head[1])) {
       over = true;
       message = '游戏结束 · 按 A 重新开始';
+      MiniSfx.I.play('lose');
       return;
     }
     snake.insert(0, head);
     if (head[0] == food[0] && head[1] == food[1]) {
       score += 10;
+      MiniSfx.I.play('eat');
       extra = snake.length - 3;
       level = 1 + extra ~/ 5;
       message = '🍎 +10';
@@ -808,21 +818,23 @@ class Game2048Engine extends MiniEngine {
     if (gained > 0) {
       score += gained;
       message = '+$gained';
+      MiniSfx.I.play('merge');
       _spawn();
       if (!_canMove()) {
         over = true;
         message = '无路可走 · 按 A 重新开始';
+        MiniSfx.I.play('lose');
       }
     }
   }
 
   @override
   void press(String key) {
+    if (key == 'select') { reset(); return; }
     if (over && (key == 'a' || key == 'start')) { reset(); return; }
-    if (paused) { if (key == 'a' || key == 'start' || key == 'select') paused = false; return; }
-    if (key == 'select' || key == 'start') { paused = true; return; }
+    if (key == 'start') { paused = !paused; return; }
+    if (paused) return;
     if (key == 'left' || key == 'right' || key == 'up' || key == 'down') _move(key);
-    if (key == 'a') reset();
   }
 
   @override

@@ -6,13 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../arcade_game/arcade_layout.dart';
+import '../emu_hub_page.dart';
 import '../telemetry.dart';
 import 'mini_game_engines.dart';
-import 'mini_layout.dart';
+import 'mini_game_sfx.dart';
 
 /// 👾 街机模拟器内置原创益智游戏：打砖块 / 俄罗斯方块 / 贪吃蛇 / 2048
-/// 纯 Dart 原创绘制，不含任何 ROM / BIOS / 第三方素材；
-/// 支持自定义控件布局、3 存档卡槽（带日期）、电脑键盘与 emu_play 埋点。
+/// 纯 Dart 原创绘制与合成音效，不含任何 ROM / BIOS / 第三方素材；
+/// 与 NES / GBA / 街机 PGM 共用同一套自定义控件布局（ArcadeLayout），
+/// 支持每个按键自由映射到当前游戏动作、3 存档卡槽、电脑键盘与 emu_play 埋点。
 class MiniGamePage extends StatefulWidget {
   const MiniGamePage({super.key, this.initialKind = 'breakout'});
 
@@ -26,24 +29,69 @@ class _MiniGamePageState extends State<MiniGamePage> {
   static const String _bestPrefix = 'tfjl_mini_best_v1_';
   static const String _savePrefix = 'tfjl_mini_save_v1_';
   static const String _tuneKey = 'tfjl_mini_tune_v1';
+  static const String _keyMapKey = 'tfjl_mini_keymap_v1_';
+  static const String _soundKey = 'tfjl_mini_sound_v1';
   static const List<String> _kinds = ['breakout', 'tetris', 'snake', '2048'];
+  static const List<String> _physKeys = [
+    'left', 'right', 'up', 'down', 'A', 'B', 'X', 'Y', 'L', 'R', 'START', 'SELECT'
+  ];
 
   late MiniEngine _engine;
-  List<MiniCtlItem> _items = MiniLayout.defaults();
+  List<ArcadeCtlItem> _items = ArcadeLayout.defaults();
+  Map<String, List<String>> _keyMap = {};
   bool _editing = false;
+  bool _soundOn = true;
   final ValueNotifier<int> _frameNotifier = ValueNotifier<int>(0);
   Timer? _timer;
   Timer? _turboTimer;
   OverlayEntry? _dragLayer;
+  final Set<String> _activePhysical = {};
   DateTime _lastTick = DateTime.now();
   double _ballFactor = 0.85;
   double _dasDelay = 0.18;
+
+  /// 当前游戏可配置的动作（内部动作名 → 中文说明）
+  Map<String, String> get _actions => switch (_engine.kind) {
+        'breakout' => const {
+            'left': '◀ 左移挡板', 'right': '▶ 右移挡板',
+            'a': '发球', 'b': '加速球（按住）',
+            'start': '暂停 / 继续', 'select': '重新开始',
+          },
+        'tetris' => const {
+            'left': '◀ 左移', 'right': '▶ 右移',
+            'a': '旋转方块', 'b': '快速下落（硬降）', 'x': '加速下落（按住软降）',
+            'start': '暂停 / 继续', 'select': '重新开始',
+          },
+        _ => const {
+            'up': '▲ 上', 'down': '▼ 下', 'left': '◀ 左', 'right': '▶ 右',
+            'start': '暂停 / 继续', 'select': '重新开始',
+          },
+      };
+
+  Map<String, List<String>> _defaultKeyMap(String kind) => switch (kind) {
+        'breakout' => {
+            'left': ['left'], 'right': ['right'],
+            'a': ['A', 'up'], 'b': ['B'],
+            'start': ['START'], 'select': ['SELECT'],
+          },
+        'tetris' => {
+            'left': ['left'], 'right': ['right'],
+            'a': ['A', 'up'], 'b': ['B'], 'x': ['X', 'down'],
+            'start': ['START'], 'select': ['SELECT'],
+          },
+        _ => {
+            'up': ['up'], 'down': ['down'], 'left': ['left'], 'right': ['right'],
+            'start': ['START'], 'select': ['SELECT'],
+          },
+      };
 
   @override
   void initState() {
     super.initState();
     _engine = createMiniEngine(_kinds.contains(widget.initialKind) ? widget.initialKind : 'breakout');
+    _keyMap = _defaultKeyMap(_engine.kind);
     _loadPrefs();
+    MiniSfx.I.ensure();
     Telemetry.I.action('emu_play', {'system': 'arcade', 'game': 'builtin:${_engine.kind}'});
     _lastTick = DateTime.now();
     _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
@@ -61,28 +109,42 @@ class _MiniGamePageState extends State<MiniGamePage> {
   Future<void> _loadPrefs() async {
     try {
       final p = await SharedPreferences.getInstance();
-      final items = await MiniLayout.load();
+      final items = await ArcadeLayout.load(); // 与街机 PGM 页共用同一份布局
       _ballFactor = (p.getDouble(_tuneKey + '_ball') ?? 0.85).clamp(0.55, 1.4);
       _dasDelay = (p.getDouble(_tuneKey + '_das') ?? 0.18).clamp(0.08, 0.4);
+      _soundOn = p.getBool(_soundKey) ?? true;
+      MiniSfx.I.setEnabled(_soundOn);
+      final kmRaw = p.getString('$_keyMapKey${_engine.kind}');
+      if (kmRaw != null && kmRaw.isNotEmpty) {
+        final m = jsonDecode(kmRaw) as Map<String, dynamic>;
+        _keyMap = m.map((k, v) => MapEntry(k, (v as List<dynamic>).map((e) => e.toString()).toList()));
+        for (final a in _actions.keys) {
+          _keyMap.putIfAbsent(a, () => _defaultKeyMap(_engine.kind)[a] ?? const []);
+        }
+      }
       if (_engine is BreakoutEngine) (_engine as BreakoutEngine).ballFactor = _ballFactor;
       if (_engine is TetrisEngine) (_engine as TetrisEngine).dasDelay = _dasDelay;
       _engine.best = p.getInt('$_bestPrefix${_engine.kind}') ?? 0;
-      if (mounted) setState(() => _items = items);
+      if (mounted) setState(() {});
     } catch (_) {}
   }
 
-  Future<void> _loadBestFor(String kind) async {
+  Future<void> _toggleSound() async {
+    _soundOn = !_soundOn;
+    MiniSfx.I.setEnabled(_soundOn);
+    if (_soundOn) { await MiniSfx.I.ensure(); MiniSfx.I.play('click'); }
+    setState(() {});
+    try { final p = await SharedPreferences.getInstance(); await p.setBool(_soundKey, _soundOn); } catch (_) {}
+  }
+
+  Future<void> _saveKeyMap() async {
     try {
       final p = await SharedPreferences.getInstance();
-      final v = p.getInt('$_bestPrefix$kind') ?? 0;
-      if (mounted && _engine.kind == kind) {
-        _engine.best = v;
-        _frameNotifier.value++;
-      }
+      await p.setString('$_keyMapKey${_engine.kind}', jsonEncode(_keyMap));
     } catch (_) {}
   }
 
-  Future<void> _persistLayout() async => MiniLayout.save(_items);
+  Future<void> _persistLayout() async => ArcadeLayout.save(_items);
 
   void _toast(String text) {
     if (!mounted) return;
@@ -94,22 +156,27 @@ class _MiniGamePageState extends State<MiniGamePage> {
   void _switchKind(String kind) {
     if (!_kinds.contains(kind) || kind == _engine.kind) return;
     _turboTimer?.cancel();
+    _activePhysical.clear();
     _engine = createMiniEngine(kind);
+    _keyMap = _defaultKeyMap(kind);
     if (_engine is BreakoutEngine) (_engine as BreakoutEngine).ballFactor = _ballFactor;
     if (_engine is TetrisEngine) (_engine as TetrisEngine).dasDelay = _dasDelay;
     setState(() {});
     _frameNotifier.value++;
-    _loadBestFor(kind);
+    _loadPrefs();
     Telemetry.I.action('emu_play', {'system': 'arcade', 'game': 'builtin:$kind'});
   }
 
-  void _press(String key) {
-    _engine.press(key);
-    _frameNotifier.value++;
-  }
-
-  void _release(String key) {
-    _engine.release(key);
+  /// 物理键按下/松开 → 按自定义映射分发到引擎动作
+  void _firePhysical(String physical, bool down) {
+    if (down) _activePhysical.add(physical);
+    else _activePhysical.remove(physical);
+    for (final action in _actions.keys) {
+      if ((_keyMap[action] ?? []).contains(physical)) {
+        if (down) _engine.press(action);
+        else _engine.release(action);
+      }
+    }
     _frameNotifier.value++;
   }
 
@@ -218,33 +285,6 @@ class _MiniGamePageState extends State<MiniGamePage> {
     );
   }
 
-  // ---- 顶栏标题：切换模拟器 ----
-  Future<String?> _pickEmulator() async => showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: const Color(0xFF1A1A34),
-        useSafeArea: true,
-        isScrollControlled: true,
-        builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(14, 12, 14, 4),
-            child: Text('🎮 切换模拟器', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-          ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFF7CFC9B)),
-            title: const Text('🕹 NES 模拟器', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'nes')),
-          ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFF64B5F6)),
-            title: const Text('🎮 GBA 模拟器', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'gba')),
-          ListTile(leading: const Icon(Icons.sports_esports, color: Color(0xFFFFB74D)),
-            title: const Text('👾 街机模拟器（PGM / 本地 ROM）', style: TextStyle(fontSize: 13)),
-            onTap: () => Navigator.pop(ctx, 'arcade')),
-          Padding(padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-            child: SizedBox(width: double.infinity, child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
-              child: const Text('↩ 返回当前游戏', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13)),
-            ))),
-        ])),
-      );
-
   Future<void> _pickGame() async {
     final kind = await showModalBottomSheet<String>(
       context: context,
@@ -276,7 +316,91 @@ class _MiniGamePageState extends State<MiniGamePage> {
     if (kind != null && mounted) _switchKind(kind);
   }
 
-  // ---- 更多设置：编辑布局 / 手感 / 恢复默认 ----
+  // ---- ⌨️ 按键功能映射：当前游戏的每个动作可自由绑定任意按键 ----
+  Future<void> _keyMapMenu() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A34),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: StatefulBuilder(builder: (ctx, setSheet) =>
+        SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            child: Row(children: [
+              const Text('⌨️ 按键功能设置', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+              const Spacer(),
+              TextButton(onPressed: () => Navigator.pop(ctx),
+                child: const Text('完成', style: TextStyle(fontSize: 12, color: Color(0xFF4ECDC4)))),
+            ])),
+          Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Text('${_engine.title} · 点任意动作绑定按键（可多选），例如 A=旋转、B=快速下落',
+                style: const TextStyle(fontSize: 10.5, color: Color(0xFF9AA4B8)))),
+          for (final action in _actions.keys)
+            ListTile(
+              dense: true,
+              title: Text(_actions[action]!, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+              trailing: Text((_keyMap[action] ?? []).isEmpty ? '未绑定' : (_keyMap[action] ?? []).join(' + '),
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFFFFD24A))),
+              onTap: () async {
+                final picked = await showModalBottomSheet<List<String>>(
+                  context: ctx,
+                  backgroundColor: const Color(0xFF1A1A34),
+                  useSafeArea: true,
+                  isScrollControlled: true,
+                  builder: (c2) => StatefulBuilder(builder: (c2, set2) {
+                    final sel = List<String>.from(_keyMap[action] ?? []);
+                    return SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Padding(padding: const EdgeInsets.all(12),
+                        child: Text('为「${_actions[action]}」选择按键（可多选）',
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final pk in _physKeys)
+                          ChoiceChip(
+                            label: Text(_physLabel(pk), style: const TextStyle(fontSize: 11)),
+                            selected: sel.contains(pk),
+                            selectedColor: const Color(0xFF7CFC9B),
+                            onSelected: (v) => set2(() {
+                              if (v) { if (!sel.contains(pk)) sel.add(pk); }
+                              else if (sel.length > 1) sel.remove(pk);
+                            }),
+                          ),
+                      ]),
+                      Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                        child: SizedBox(width: double.infinity, child: TextButton(
+                          onPressed: () {
+                            _keyMap[action] = sel;
+                            _saveKeyMap();
+                            Navigator.pop(c2, sel);
+                          },
+                          style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
+                          child: const Text('确定', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13))),
+                        )),
+                    ]));
+                  }),
+                );
+                if (picked != null) setSheet(() {});
+              },
+            ),
+          Padding(padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: Row(children: [
+              Expanded(child: OutlinedButton(
+                onPressed: () { setSheet(() => _keyMap = _defaultKeyMap(_engine.kind)); _saveKeyMap(); },
+                child: const Text('恢复默认键位', style: TextStyle(fontSize: 12)))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton(
+                onPressed: () { _keyMap.clear(); _saveKeyMap(); },
+                child: const Text('清空全部键位', style: TextStyle(fontSize: 12)))),
+            ])),
+        ])))),
+    );
+  }
+
+  static String _physLabel(String pk) => switch (pk) {
+        'left' => '◀', 'right' => '▶', 'up' => '▲', 'down' => '▼',
+        _ => pk,
+      };
+
+  // ---- 更多设置：手感 / 恢复默认布局 / 切换模拟器 ----
   Future<void> _moreMenu() async {
     final act = await showModalBottomSheet<String>(
       context: context,
@@ -292,33 +416,33 @@ class _MiniGamePageState extends State<MiniGamePage> {
               child: const Text('关闭', style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B8)))),
           ])),
         ListTile(dense: true, leading: const Icon(Icons.edit, color: Color(0xFF4ECDC4)),
-          title: Text(_editing ? '✅ 完成编辑（保存布局）' : '✏️ 自定义控件布局',
-            style: const TextStyle(fontSize: 13)),
-          subtitle: const Text('可自由添加/拖动/缩放/删除按键与屏幕',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+          title: const Text('✏️ 自定义控件布局（与街机通用）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'edit')),
-        ListTile(dense: true, leading: const Icon(Icons.restore, color: Color(0xFFFFD24A)),
+        ListTile(dense: true, leading: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
+          title: const Text('⌨️ 按键功能设置（A/B 自定义）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'keys')),
+        ListTile(dense: true, leading: const Icon(Icons.restore, color: Color(0xFFFF8A80)),
           title: const Text('↩ 恢复默认布局', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
-        ListTile(dense: true, leading: const Icon(Icons.tune, color: Color(0xFFFF8A80)),
+        ListTile(dense: true, leading: const Icon(Icons.tune, color: Color(0xFFCE93D8)),
           title: const Text('🎚 手感设置（球速 / 左右连移延迟）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'tune')),
-        ListTile(dense: true, leading: const Icon(Icons.swap_horiz, color: Color(0xFFCE93D8)),
-          title: const Text('🎮 切换模拟器（NES / GBA / 街机）', style: TextStyle(fontSize: 13)),
+        ListTile(dense: true, leading: const Icon(Icons.swap_horiz, color: Color(0xFF64B5F6)),
+          title: const Text('🎮 切换模拟器 / 内置游戏', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'emu')),
       ]))),
     );
     if (act == null || !mounted) return;
     if (act == 'edit') {
-      setState(() => _editing = !_editing);
-      if (!_editing) await _persistLayout();
+      setState(() => _editing = true);
+    } else if (act == 'keys') {
+      _keyMapMenu();
     } else if (act == 'reset') {
-      setState(() => _items = MiniLayout.defaults());
+      setState(() => _items = ArcadeLayout.defaults());
       await _persistLayout();
-      _toast('已恢复默认布局');
+      _toast('已恢复与街机一致的默认布局');
     } else if (act == 'emu') {
-      final target = await _pickEmulator();
-      if (target != null && mounted) Navigator.pop(context, target);
+      await switchEmulatorFromTitle(context, 'arcade');
     } else if (act == 'tune') {
       _tuneMenu();
     }
@@ -375,30 +499,32 @@ class _MiniGamePageState extends State<MiniGamePage> {
     } catch (_) {}
   }
 
-  // ---- 编辑模式：添加控件 ----
+  // ---- 编辑模式：添加控件（与街机页完全一致的控件列表） ----
   Future<void> _addCtlMenu() async {
-    final t = await showModalBottomSheet<MiniCtlType>(
+    final t = await showModalBottomSheet<ArcadeCtlType>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
       useSafeArea: true,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Padding(padding: EdgeInsets.all(12),
-          child: Text('➕ 添加控件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        for (final v in MiniCtlType.values)
-          ListTile(dense: true, title: Text(v.label, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+          child: Text('➕ 添加控件（与 NES / GBA / 街机同一套）',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
+        for (final v in ArcadeCtlType.values)
+          ListTile(dense: true,
+            title: Text(v.label, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
             onTap: () => Navigator.pop(ctx, v)),
       ]))),
     );
     if (t == null || !mounted) return;
-    final it = MiniLayout.itemFor(t);
+    final it = ArcadeLayout.itemFor(t);
     final cnt = _items.where((e) => e.type == t).length;
-    if (cnt > 0) { it.x += 28.0 * cnt; it.y += 24.0 * cnt; }
+    if (cnt > 0) { it.x += 26.0 * cnt; it.y += 22.0 * cnt; }
     setState(() => _items.add(it));
     await _persistLayout();
   }
 
-  void _startDrag(Offset pointerStart, MiniCtlItem item, double scale, bool resize) {
+  void _startDrag(Offset pointerStart, ArcadeCtlItem item, double scale, bool resize) {
     final startSize = Size(item.w, item.h);
     final start = Offset(item.x, item.y);
     late final Listener listener;
@@ -412,8 +538,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
             item.w = (startSize.width + dx).clamp(34, 340);
             item.h = (startSize.height + dy).clamp(28, 480);
           } else {
-            item.x = (start.dx + dx).clamp(0, MiniLayout.baseW - item.w);
-            item.y = (start.dy + dy).clamp(0, MiniLayout.baseH - item.h);
+            item.x = (start.dx + dx).clamp(0, ArcadeLayout.baseW - item.w);
+            item.y = (start.dy + dy).clamp(0, ArcadeLayout.baseH - item.h);
           }
         });
       },
@@ -426,6 +552,21 @@ class _MiniGamePageState extends State<MiniGamePage> {
     Overlay.of(context).insert(_dragLayer!);
   }
 
+  void _startTurbo(String phys) {
+    _turboTimer?.cancel();
+    _firePhysical(phys, true);
+    _turboTimer = Timer.periodic(const Duration(milliseconds: 110), (_) {
+      _firePhysical(phys, false);
+      _firePhysical(phys, true);
+    });
+  }
+
+  void _stopTurbo(String phys) {
+    _turboTimer?.cancel();
+    _turboTimer = null;
+    _firePhysical(phys, false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -435,14 +576,14 @@ class _MiniGamePageState extends State<MiniGamePage> {
         onKeyEvent: (node, e) {
           final k = _keyName(e.logicalKey);
           if (k == null) return KeyEventResult.ignored;
-          if (e is KeyDownEvent) _press(k);
-          if (e is KeyUpEvent) _release(k);
+          if (e is KeyDownEvent) _firePhysical(k, true);
+          if (e is KeyUpEvent) _firePhysical(k, false);
           return KeyEventResult.handled;
         },
         child: SafeArea(
           top: true, bottom: true,
           child: Column(children: [
-            // 顶栏：点标题切换模拟器
+            // 顶栏：标题可点切换模拟器，编辑布局与键位设置一键直达
             Container(
               height: 52,
               color: Colors.black.withOpacity(0.55),
@@ -451,29 +592,32 @@ class _MiniGamePageState extends State<MiniGamePage> {
                     onPressed: () => Navigator.pop(context)),
                 Expanded(
                   child: InkWell(
-                    onTap: () async {
-                      final target = await _pickEmulator();
-                      if (target != null && mounted) Navigator.pop(context, target);
-                    },
-                    child: Text('🕹 街机 · ${_engine.title}（内置）▾',
-                        style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.bold),
+                    onTap: () => switchEmulatorFromTitle(context, 'arcade'),
+                    child: Text('🕹 街机 · ${_engine.title}▾',
+                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
-                IconButton(tooltip: '切换内置游戏', icon: const Icon(Icons.swap_horiz, color: Color(0xFF7CFC9B)),
-                    onPressed: _pickGame),
+                IconButton(tooltip: '编辑布局', icon: Icon(Icons.edit,
+                    color: _editing ? const Color(0xFF7CFC9B) : Colors.white70),
+                    onPressed: () async {
+                      setState(() => _editing = !_editing);
+                      if (!_editing) await _persistLayout();
+                    }),
+                IconButton(tooltip: '按键功能设置', icon: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
+                    onPressed: _keyMapMenu),
+                IconButton(tooltip: '声音开关', icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off,
+                    color: _soundOn ? const Color(0xFF4ECDC4) : Colors.white54),
+                    onPressed: _toggleSound),
                 IconButton(tooltip: '存档卡槽', icon: const Icon(Icons.save, color: Color(0xFFFFD24A)),
                     onPressed: _showSaveMenu),
-                IconButton(tooltip: '重新开始', icon: const Icon(Icons.restart_alt, color: Colors.white70),
-                    onPressed: () { _engine.reset(); _toast('已重新开始'); _frameNotifier.value++; }),
-                IconButton(tooltip: '更多设置（自定义按键/手感/切换模拟器）',
-                    icon: const Icon(Icons.more_vert, color: Colors.white),
+                IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, color: Colors.white),
                     onPressed: _moreMenu),
                 IconButton(tooltip: '暂停', icon: Icon(_engine.paused ? Icons.play_arrow : Icons.pause, color: Colors.white70),
                     onPressed: () { _engine.paused = !_engine.paused; _frameNotifier.value++; }),
               ]),
             ),
-            // 状态条（不占画布）
+            // 状态条
             ValueListenableBuilder<int>(
               valueListenable: _frameNotifier,
               builder: (_, __, ___) => Padding(
@@ -491,16 +635,16 @@ class _MiniGamePageState extends State<MiniGamePage> {
                 ]),
               ),
             ),
-            // 编辑工具条
+            // 编辑工具条（与街机页一致）
             if (_editing)
               Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 child: Row(children: [
                   TextButton.icon(onPressed: _addCtlMenu,
                     icon: const Icon(Icons.add, size: 15, color: Color(0xFF7CFC9B)),
-                    label: const Text('添加控件', style: TextStyle(fontSize: 11, color: Color(0xFF7CFC9B)))),
+                    label: const Text('➕ 添加控件', style: TextStyle(fontSize: 11, color: Color(0xFF7CFC9B)))),
                   const Spacer(),
                   TextButton(onPressed: () async {
-                    setState(() => _items = MiniLayout.defaults());
+                    setState(() => _items = ArcadeLayout.defaults());
                     await _persistLayout();
                   }, child: const Text('恢复默认', style: TextStyle(fontSize: 11, color: Color(0xFFFFD24A)))),
                   TextButton(onPressed: () async {
@@ -508,14 +652,14 @@ class _MiniGamePageState extends State<MiniGamePage> {
                     await _persistLayout();
                   }, child: const Text('✅ 完成', style: TextStyle(fontSize: 11, color: Color(0xFF4ECDC4)))),
                 ])),
-            // 自由画布
+            // 自由画布（与街机 PGM 共用 ArcadeLayout）
             Expanded(
               child: LayoutBuilder(builder: (context, con) {
-                final scale = math.min(con.maxWidth / MiniLayout.baseW, con.maxHeight / MiniLayout.baseH);
+                final scale = math.min(con.maxWidth / ArcadeLayout.baseW, con.maxHeight / ArcadeLayout.baseH);
                 return Center(
                   child: SizedBox(
-                    width: MiniLayout.baseW * scale,
-                    height: MiniLayout.baseH * scale,
+                    width: ArcadeLayout.baseW * scale,
+                    height: ArcadeLayout.baseH * scale,
                     child: Stack(children: [
                       for (final item in _items)
                         Positioned(
@@ -536,8 +680,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
     );
   }
 
-  Widget _miniItem(MiniCtlItem item, double scale) {
-    final Widget child = item.type == MiniCtlType.screen
+  Widget _miniItem(ArcadeCtlItem item, double scale) {
+    final Widget child = item.type == ArcadeCtlType.screen
         ? ValueListenableBuilder<int>(
             valueListenable: _frameNotifier,
             builder: (_, __, ___) => Transform.scale(
@@ -561,8 +705,9 @@ class _MiniGamePageState extends State<MiniGamePage> {
             valueListenable: _frameNotifier,
             builder: (_, __, ___) => _MiniControl(
               item: item,
-              press: _press,
-              release: _release,
+              active: _activePhysical,
+              press: (p) => _firePhysical(p, true),
+              release: (p) => _firePhysical(p, false),
               startTurbo: _startTurbo,
               stopTurbo: _stopTurbo,
             ),
@@ -577,7 +722,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
           child: Container(decoration: BoxDecoration(
             border: Border.all(color: const Color(0xFF7CFC9B), width: 1.2),
           ), alignment: Alignment.topLeft,
-          child: Text(item.type.label.split(' ').first,
+          child: Text(item.type.label.split('(').first,
               style: const TextStyle(fontSize: 9, color: Color(0xFF07231F), backgroundColor: Color(0xCC7CFC9B)))),
         ),
       ),
@@ -597,113 +742,138 @@ class _MiniGamePageState extends State<MiniGamePage> {
     ]);
   }
 
-  void _startTurbo(String key) {
-    _turboTimer?.cancel();
-    _press(key);
-    _turboTimer = Timer.periodic(const Duration(milliseconds: 110), (_) {
-      _press(key);
-      _release(key);
-    });
-  }
-
-  void _stopTurbo(String key) {
-    _turboTimer?.cancel();
-    _turboTimer = null;
-    _release(key);
-  }
-
   String? _keyName(LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) return 'left';
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) return 'right';
     if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.keyW ||
         key == LogicalKeyboardKey.space) return 'up';
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) return 'down';
-    if (key == LogicalKeyboardKey.keyJ) return 'a';
-    if (key == LogicalKeyboardKey.keyK) return 'b';
-    if (key == LogicalKeyboardKey.keyL) return 'c';
-    if (key == LogicalKeyboardKey.keyP) return 'select';
-    if (key == LogicalKeyboardKey.enter) return 'start';
+    if (key == LogicalKeyboardKey.keyJ) return 'A';
+    if (key == LogicalKeyboardKey.keyK) return 'B';
+    if (key == LogicalKeyboardKey.keyL) return 'X';
+    if (key == LogicalKeyboardKey.keyU) return 'Y';
+    if (key == LogicalKeyboardKey.keyP) return 'SELECT';
+    if (key == LogicalKeyboardKey.enter) return 'START';
     return null;
   }
 }
 
-/// 单个触屏控件：十字方向键 / 摇杆 / A/B/C/START/SELECT / X/Y 连发
+/// 与街机 PGM 完全相同的控件集合，只是把物理键交给当前游戏的自定义功能映射
 class _MiniControl extends StatelessWidget {
   const _MiniControl({
-    required this.item, required this.press, required this.release,
+    required this.item, required this.active,
+    required this.press, required this.release,
     required this.startTurbo, required this.stopTurbo,
   });
-  final MiniCtlItem item;
+  final ArcadeCtlItem item;
+  final Set<String> active;
   final void Function(String) press, release, startTurbo, stopTurbo;
 
   @override
   Widget build(BuildContext context) {
     switch (item.type) {
-      case MiniCtlType.dpad:
-        return _Dpad(press: press, release: release);
-      case MiniCtlType.joystick:
+      case ArcadeCtlType.dpad:
+        return _Dpad(active: active, press: press, release: release);
+      case ArcadeCtlType.joystick:
         return _Stick(press: press, release: release);
-      case MiniCtlType.a:
-        return _Btn(label: 'A', color: const Color(0xFF7CFC9B), btnKey: 'a', press: press, release: release);
-      case MiniCtlType.b:
-        return _Btn(label: 'B', color: const Color(0xFFFF8A80), btnKey: 'b', press: press, release: release);
-      case MiniCtlType.c:
-        return _Btn(label: 'C', color: const Color(0xFFFFD24A), btnKey: 'c', press: press, release: release);
-      case MiniCtlType.start:
-        return _Btn(label: 'START', color: const Color(0xFFB0BEC5), btnKey: 'start', press: press, release: release);
-      case MiniCtlType.select:
-        return _Btn(label: 'SELECT', color: const Color(0xFFB0BEC5), btnKey: 'select', press: press, release: release);
-      case MiniCtlType.turboX:
-        return _Btn(label: 'X 连发', color: const Color(0xFFCE93D8), btnKey: 'a',
+      case ArcadeCtlType.a:
+        return _Btn(label: 'A', phys: 'A', active: active, color: const Color(0xFF7CFC9B), press: press, release: release);
+      case ArcadeCtlType.b:
+        return _Btn(label: 'B', phys: 'B', active: active, color: const Color(0xFFFF8A80), press: press, release: release);
+      case ArcadeCtlType.x:
+        return _Btn(label: 'X', phys: 'X', active: active, color: const Color(0xFF64B5F6), press: press, release: release);
+      case ArcadeCtlType.y:
+        return _Btn(label: 'Y', phys: 'Y', active: active, color: const Color(0xFFC792EA), press: press, release: release);
+      case ArcadeCtlType.l:
+        return _Btn(label: 'L', phys: 'L', active: active, color: const Color(0xFF90CAF9), press: press, release: release);
+      case ArcadeCtlType.r:
+        return _Btn(label: 'R', phys: 'R', active: active, color: const Color(0xFF90CAF9), press: press, release: release);
+      case ArcadeCtlType.start:
+        return _Btn(label: 'START', phys: 'START', active: active, color: const Color(0xFFB0BEC5), press: press, release: release);
+      case ArcadeCtlType.select:
+        return _Btn(label: 'SELECT', phys: 'SELECT', active: active, color: const Color(0xFFB0BEC5), press: press, release: release);
+      case ArcadeCtlType.c_ab:
+        return _ComboBtn(label: 'C', physA: 'A', physB: 'B', active: active,
+            color: const Color(0xFFFFD24A), press: press, release: release);
+      case ArcadeCtlType.turboX:
+        return _Btn(label: 'X 连发', phys: 'A', active: active, color: const Color(0xFFCE93D8),
             press: startTurbo, release: stopTurbo);
-      case MiniCtlType.turboY:
-        return _Btn(label: 'Y 连发', color: const Color(0xFFCE93D8), btnKey: 'b',
+      case ArcadeCtlType.turboY:
+        return _Btn(label: 'Y 连发', phys: 'B', active: active, color: const Color(0xFFCE93D8),
             press: startTurbo, release: stopTurbo);
-      case MiniCtlType.screen:
+      case ArcadeCtlType.macro:
+        return Center(child: Text('宏(街机ROM)', style: TextStyle(fontSize: 9, color: Colors.white54)));
+      case ArcadeCtlType.screen:
         return const SizedBox.shrink();
     }
   }
 }
 
-class _Btn extends StatefulWidget {
-  const _Btn({required this.label, required this.color, required this.btnKey, required this.press, required this.release});
-  final String label, btnKey;
+class _Btn extends StatelessWidget {
+  const _Btn({required this.label, required this.phys, required this.active,
+    required this.color, required this.press, required this.release});
+  final String label, phys;
+  final Set<String> active;
   final Color color;
   final void Function(String) press, release;
   @override
-  State<_Btn> createState() => _BtnState();
+  Widget build(BuildContext context) {
+    final down = active.contains(phys);
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => press(phys),
+      onPointerUp: (_) => release(phys),
+      onPointerCancel: (_) => release(phys),
+      child: Container(
+        decoration: BoxDecoration(
+          color: color.withOpacity(down ? 0.98 : 0.85),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white70, width: 1.5),
+        ),
+        alignment: Alignment.center,
+        child: FittedBox(fit: BoxFit.scaleDown,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: Text(label, style: TextStyle(
+              color: const Color(0xFF162033),
+              fontSize: label.length > 2 ? 10 : 18, fontWeight: FontWeight.bold)))),
+      ),
+    );
+  }
 }
 
-class _BtnState extends State<_Btn> {
-  bool _down = false;
-  void _press() { if (!_down) { setState(() => _down = true); widget.press(widget.btnKey); } }
-  void _release() { if (_down) { setState(() => _down = false); widget.release(widget.btnKey); } }
+class _ComboBtn extends StatelessWidget {
+  const _ComboBtn({required this.label, required this.physA, required this.physB,
+    required this.active, required this.color, required this.press, required this.release});
+  final String label, physA, physB;
+  final Set<String> active;
+  final Color color;
+  final void Function(String) press, release;
   @override
-  void dispose() { if (_down) widget.release(widget.btnKey); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => _press(),
-        onPointerUp: (_) => _release(),
-        onPointerCancel: (_) => _release(),
-        child: Container(
-          decoration: BoxDecoration(
-            color: widget.color.withOpacity(_down ? 0.98 : 0.82),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white70, width: 1.5),
-          ),
-          alignment: Alignment.center,
-          child: FittedBox(fit: BoxFit.scaleDown,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5),
-              child: Text(widget.label, style: TextStyle(
-                color: const Color(0xFF162033),
-                fontSize: widget.label.length > 2 ? 10 : 18, fontWeight: FontWeight.bold)))),
+  Widget build(BuildContext context) {
+    final down = active.contains(physA) && active.contains(physB);
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) { press(physA); press(physB); },
+      onPointerUp: (_) { release(physA); release(physB); },
+      onPointerCancel: (_) { release(physA); release(physB); },
+      child: Container(
+        decoration: BoxDecoration(
+          color: color.withOpacity(down ? 0.98 : 0.85),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white70, width: 1.5),
         ),
-      );
+        alignment: Alignment.center,
+        child: FittedBox(fit: BoxFit.scaleDown,
+          child: Text(label, style: const TextStyle(
+            color: Color(0xFF162033), fontSize: 13, fontWeight: FontWeight.bold))),
+      ),
+    );
+  }
 }
 
 class _Dpad extends StatefulWidget {
-  const _Dpad({required this.press, required this.release});
+  const _Dpad({required this.active, required this.press, required this.release});
+  final Set<String> active;
   final void Function(String) press, release;
   @override
   State<_Dpad> createState() => _DpadState();
@@ -723,8 +893,9 @@ class _DpadState extends State<_Dpad> {
         onPointerUp: (_) => _up(k),
         onPointerCancel: (_) => _up(k),
         child: Container(width: 42, height: 42,
-          decoration: BoxDecoration(color: const Color(0xCC90CAF9).withOpacity(_held.contains(k) ? 1 : 0.82),
-              shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 1.2)),
+          decoration: BoxDecoration(
+            color: const Color(0xCC90CAF9).withOpacity(widget.active.contains(k) ? 1 : 0.82),
+            shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 1.2)),
           child: Icon(icon, size: 22, color: const Color(0xFF162033))),
       ),
     );
