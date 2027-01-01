@@ -37,7 +37,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
   ];
 
   late MiniEngine _engine;
-  List<ArcadeCtlItem> _items = ArcadeLayout.defaults();
+  List<ArcadeCtlItem> _items = ArcadeLayout.miniDefaults();
   Map<String, List<String>> _keyMap = {};
   bool _editing = false;
   bool _soundOn = true;
@@ -109,7 +109,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
   Future<void> _loadPrefs() async {
     try {
       final p = await SharedPreferences.getInstance();
-      final items = await ArcadeLayout.load(); // 与街机 PGM 页共用同一份布局
+      final items = await ArcadeLayout.load(
+          key: ArcadeLayout.miniKey, orElse: ArcadeLayout.miniDefaults);
       _ballFactor = (p.getDouble(_tuneKey + '_ball') ?? 0.85).clamp(0.55, 1.4);
       _dasDelay = (p.getDouble(_tuneKey + '_das') ?? 0.18).clamp(0.08, 0.4);
       _soundOn = p.getBool(_soundKey) ?? true;
@@ -144,7 +145,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
     } catch (_) {}
   }
 
-  Future<void> _persistLayout() async => ArcadeLayout.save(_items);
+  Future<void> _persistLayout() async =>
+      ArcadeLayout.save(_items, key: ArcadeLayout.miniKey);
 
   void _toast(String text) {
     if (!mounted) return;
@@ -438,7 +440,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
     } else if (act == 'keys') {
       _keyMapMenu();
     } else if (act == 'reset') {
-      setState(() => _items = ArcadeLayout.defaults());
+      setState(() => _items = ArcadeLayout.miniDefaults());
       await _persistLayout();
       _toast('已恢复与街机一致的默认布局');
     } else if (act == 'emu') {
@@ -644,7 +646,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
                     label: const Text('➕ 添加控件', style: TextStyle(fontSize: 11, color: Color(0xFF7CFC9B)))),
                   const Spacer(),
                   TextButton(onPressed: () async {
-                    setState(() => _items = ArcadeLayout.defaults());
+                    setState(() => _items = ArcadeLayout.miniDefaults());
                     await _persistLayout();
                   }, child: const Text('恢复默认', style: TextStyle(fontSize: 11, color: Color(0xFFFFD24A)))),
                   TextButton(onPressed: () async {
@@ -684,10 +686,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
     final Widget child = item.type == ArcadeCtlType.screen
         ? ValueListenableBuilder<int>(
             valueListenable: _frameNotifier,
-            builder: (_, __, ___) => Transform.scale(
-              scaleX: item.w / 320,
-              scaleY: item.h / 400,
-              alignment: Alignment.topLeft,
+            builder: (_, __, ___) => FittedBox(
+              fit: BoxFit.contain, // 等比缩放居中，绝不把画面压扁或拉伸
               child: SizedBox(
                 width: 320, height: 400,
                 child: Container(

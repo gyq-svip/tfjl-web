@@ -117,10 +117,20 @@ class ArcadeLayout {
         ArcadeCtlType.macro => ArcadeCtlItem(type: t, x: 140, y: 516, w: 84, h: 48),
       };
 
-  static Future<List<ArcadeCtlItem>> load() async {
+  /// 内置原创益智游戏独立存档键：控件类型与按键位置和街机一致，
+  /// 仅屏幕控件高度适配 320x400 竖屏画面，不与街机 ROM 页互相覆盖。
+  static const String miniKey = 'tfjl_mini_layout_v2';
+
+  static List<ArcadeCtlItem> miniDefaults() => [
+        ArcadeCtlItem(type: ArcadeCtlType.screen, x: 20, y: 8, w: 320, h: 310),
+        ...defaults().skip(1), // 其余按键坐标与街机完全同一套
+      ];
+
+  static Future<List<ArcadeCtlItem>> load({String? key, List<ArcadeCtlItem> Function()? orElse}) async {
+    final kk = key ?? _key;
     try {
       final p = await SharedPreferences.getInstance();
-      final txt = p.getString(_key);
+      final txt = p.getString(kk);
       if (txt != null && txt.isNotEmpty) {
         final arr = jsonDecode(txt);
         if (arr is List) {
@@ -140,19 +150,19 @@ class ArcadeLayout {
               items.add(ArcadeCtlItem(type: ArcadeCtlType.turboY, x: 254, y: 568, w: 54, h: 48));
               added = true;
             }
-            if (added) await save(items);
+            if (added) await save(items, key: kk);
             return items;
           }
         }
       }
     } catch (_) {}
-    return defaults();
+    return (orElse ?? defaults)();
   }
 
-  static Future<void> save(List<ArcadeCtlItem> items) async {
+  static Future<void> save(List<ArcadeCtlItem> items, {String? key}) async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(_key, jsonEncode(items.map((e) => e.toJson()).toList()));
+      await p.setString(key ?? _key, jsonEncode(items.map((e) => e.toJson()).toList()));
     } catch (_) {}
   }
 }
