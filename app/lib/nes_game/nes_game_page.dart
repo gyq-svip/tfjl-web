@@ -345,9 +345,15 @@ class _NesGamePageState extends State<NesGamePage> {
     final pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
+      useSafeArea: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - MediaQuery.of(context).padding.top - 24),
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+        Padding(padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
           child: Row(children: [
+            TextButton.icon(onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.arrow_back, size: 15, color: Color(0xFF7CFC9B)),
+              label: const Text('返回游戏', style: TextStyle(fontSize: 11.5, color: Color(0xFF7CFC9B)))),
+            const Spacer(),
             const Text('🎮 游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
             const Spacer(),
             TextButton.icon(onPressed: () { Navigator.pop(ctx); _refreshCloud(); },
@@ -394,6 +400,14 @@ class _NesGamePageState extends State<NesGamePage> {
           ListTile(dense: true,
             title: Text(_cloudStatus.isEmpty ? '正在获取云端游戏列表…' : _cloudStatus,
               style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: SizedBox(width: double.infinity, child: TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
+            child: const Text('↩ 返回游戏（取消选游戏）', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13)),
+          )),
+        ),
       ]))),
     );
     if (pick == null || !mounted) return;

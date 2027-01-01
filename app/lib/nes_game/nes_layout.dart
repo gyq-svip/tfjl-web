@@ -53,8 +53,8 @@ class NesWidgetItem {
         NesWidgetType.singleBtn => switch (btn) {
             'a' => '🔘 A 键（单击）',
             'b' => '🔘 B 键（单击）',
-            'x' => '⚡ X 键（连击）',
-            'y' => '⚡ Y 键（连击）',
+            'x' => '⚡ X 键（按住连跳 = 连发 A）',
+            'y' => '⚡ Y 键（按住连发 = 连发 B）',
             'c' => '🅲 组合键 C（A+B 一起按）',
             'z' => '🆉 组合键 Z（X+Y 一起连击）',
             _ => '🔘 单键',
@@ -68,7 +68,7 @@ const double nesCanvasBaseW = 360;
 const double nesCanvasBaseH = 620;
 const String _layoutKey = 'tfjl_nes_layout_v1';
 const String _layoutVerKey = 'tfjl_nes_layout_ver_v1';
-const int _layoutVer = 2; // v2: 默认方向键改为摇杆
+const int _layoutVer = 3; // v3: 默认补上 X 连跳 / Y 连发键
 const String _turboKey = 'tfjl_nes_turbo_hz_v1';
 const String _alphaKey = 'tfjl_nes_alpha_v1';
 
@@ -78,6 +78,8 @@ class NesLayout {
         NesWidgetItem(id: 'screen', type: NesWidgetType.screen, x: 20, y: 8, w: 320, h: 300),
         NesWidgetItem(id: 'start', type: NesWidgetType.startSelect, x: 215, y: 325, w: 120, h: 48),
         NesWidgetItem(id: 'joystick', type: NesWidgetType.joystick, x: 16, y: 430, w: 136, h: 136),
+        NesWidgetItem(id: 'turbo_x', type: NesWidgetType.singleBtn, btn: 'x', x: 156, y: 430, w: 52, h: 54),
+        NesWidgetItem(id: 'turbo_y', type: NesWidgetType.singleBtn, btn: 'y', x: 156, y: 492, w: 52, h: 54),
         NesWidgetItem(id: 'abxy', type: NesWidgetType.abxy, x: 210, y: 430, w: 134, h: 134),
       ];
 
@@ -101,6 +103,17 @@ class NesLayout {
             await save(fresh);
             return fresh;
           }
+          // 旧布局增量补上 X 连跳 / Y 连发，不覆盖用户自定义控件
+          var added = false;
+          if (!items.any((e) => e.type == NesWidgetType.singleBtn && e.btn == 'x')) {
+            items.add(NesWidgetItem(id: 'turbo_x', type: NesWidgetType.singleBtn, btn: 'x', x: 156, y: 430, w: 52, h: 54));
+            added = true;
+          }
+          if (!items.any((e) => e.type == NesWidgetType.singleBtn && e.btn == 'y')) {
+            items.add(NesWidgetItem(id: 'turbo_y', type: NesWidgetType.singleBtn, btn: 'y', x: 156, y: 492, w: 52, h: 54));
+            added = true;
+          }
+          if (added) await save(items);
           return items;
         }
       }

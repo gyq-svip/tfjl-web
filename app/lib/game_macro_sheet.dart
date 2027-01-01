@@ -195,6 +195,11 @@ class _MacroEditorState extends State<_MacroEditor> {
     } else if (kind == 'turbo') {
       s.add(MacroStep(op: MacroOp.turboOn, button: 'a', delayMs: 0));
       s.add(MacroStep(op: MacroOp.turboOff, button: 'a', delayMs: 300));
+    } else if (kind == 'jump_fire') {
+      // 按住宏键：A 跳一下 + B 一直连发；松开宏键全部停止，再按住重新触发
+      s.add(MacroStep(op: MacroOp.tap, button: 'a', delayMs: 0));
+      s.add(MacroStep(op: MacroOp.turboOn, button: 'b', delayMs: 0));
+      widget.def.autoRelease = false;
     }
     setState(() {});
   }
@@ -248,6 +253,7 @@ class _MacroEditorState extends State<_MacroEditor> {
           _tpl('A→30ms→B', 'seq'),
           _tpl('连打 A×3', 'triple'),
           _tpl('A 连发 300ms', 'turbo'),
+          _tpl('跳一下+一直连发（按住）', 'jump_fire'),
         ]),
         const SizedBox(height: 10),
         Row(children: [

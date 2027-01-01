@@ -14,7 +14,7 @@ extension MacroOpLabel on MacroOp {
         MacroOp.down => '按下',
         MacroOp.up => '松开',
         MacroOp.tap => '点按（按下后 40ms 松开）',
-        MacroOp.turboOn => '连发开（按住连打）',
+        MacroOp.turboOn => '连发开（按住宏键期间一直连打）',
         MacroOp.turboOff => '连发关',
       };
 }
@@ -185,24 +185,24 @@ class MacroRunner {
   MacroRunner._();
   static final MacroRunner I = MacroRunner._();
 
-  int _gen = 0;
   final Map<String, int> _tokenGen = {};
   final Map<String, Set<String>> _heldByToken = {};
   final Map<String, MacroSink> _sinkByToken = {};
 
   Future<void> run(MacroDef def, MacroSink sink, {required String token}) async {
     cancel(token);
-    final gen = ++_gen;
+    // 每个宏键独立 generation：多个宏键可同时按，互不打断
+    final gen = (_tokenGen[token] ?? 0) + 1;
     _tokenGen[token] = gen;
     final held = <String>{};
     _heldByToken[token] = held;
     _sinkByToken[token] = sink;
     for (final s in def.steps) {
-      if (gen != _gen || _tokenGen[token] != gen) return;
+      if (_tokenGen[token] != gen) return;
       if (s.delayMs > 0) {
         await Future<void>.delayed(Duration(milliseconds: s.delayMs));
       }
-      if (gen != _gen || _tokenGen[token] != gen) return;
+      if (_tokenGen[token] != gen) return;
       if (!sink.supports(s.button)) continue;
       switch (s.op) {
         case MacroOp.down:
@@ -217,7 +217,7 @@ class MacroRunner {
           sink.down(s.button);
           held.add(s.button);
           await Future<void>.delayed(const Duration(milliseconds: 40));
-          if (gen != _gen || _tokenGen[token] != gen) return;
+          if (_tokenGen[token] != gen) return;
           sink.up(s.button);
           held.remove(s.button);
           break;
@@ -238,7 +238,6 @@ class MacroRunner {
 
   void cancel([String? token]) {
     if (token == null) {
-      _gen++;
       for (final t in List<String>.from(_heldByToken.keys)) {
         final held = _heldByToken[t];
         final sink = _sinkByToken[t];

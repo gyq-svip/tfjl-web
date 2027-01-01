@@ -29,6 +29,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
 
   String _kind = 'breakout'; // breakout | tetris（在 initState 取 initialKind）
   final Set<String> _held = <String>{};
+  // 每帧只通知画布重绘，不再靠整页 setState（修复画面停在初始帧的问题）
+  final ValueNotifier<int> _frameNotifier = ValueNotifier<int>(0);
   Timer? _timer;
   DateTime _lastTick = DateTime.now();
   bool _paused = false;
@@ -88,6 +90,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _frameNotifier.dispose();
     super.dispose();
   }
 
@@ -143,6 +146,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
       _curY = 0;
       _dropAcc = 0;
     }
+    _frameNotifier.value++;
   }
 
   void _makeBricks() {
@@ -176,9 +180,13 @@ class _MiniGamePageState extends State<MiniGamePage> {
       if (key == 'a') _rotate();
       if (key == 'c') _hardDrop();
     }
+    _frameNotifier.value++;
   }
 
-  void _release(String key) => _held.remove(key);
+  void _release(String key) {
+    _held.remove(key);
+    _frameNotifier.value++;
+  }
 
   void _tick() {
     final now = DateTime.now();
@@ -192,6 +200,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
     } else {
       _tickTetris(dt);
     }
+    _frameNotifier.value++;
   }
 
   void _tickBreakout(double dt) {
@@ -537,6 +546,12 @@ class _MiniGamePageState extends State<MiniGamePage> {
 
   @override
   Widget build(BuildContext context) {
+    final padTop = MediaQuery.of(context).padding.top;
+    final padBottom = MediaQuery.of(context).padding.bottom;
+    final size = MediaQuery.of(context).size;
+    final ctrlBottom = padBottom + 18;
+    // 画布按可用高度缩放，兼容小屏 iPhone 且不被顶部状态栏 / 底部控件遮挡
+    final canvasScale = math.min(1.0, (size.height - padTop - 62 - 172) / _ch).clamp(0.60, 1.0);
     return Scaffold(
       backgroundColor: const Color(0xFF101020),
       body: Focus(
@@ -549,90 +564,110 @@ class _MiniGamePageState extends State<MiniGamePage> {
           return KeyEventResult.handled;
         },
         child: Stack(children: [
-          // 顶栏
+          // 顶栏：SafeArea 避让 iOS 状态栏，返回键始终可点
           Positioned(
             top: 0, left: 0, right: 0,
-            child: Container(
-              height: 56,
-              color: Colors.black.withOpacity(0.45),
-              child: Row(children: [
-                IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.pop(context)),
-                Expanded(child: Text('🕹 街机 · ${_kind == 'breakout' ? '打砖块' : '俄罗斯方块'}（内置）',
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold))),
-                IconButton(
-                    tooltip: '切换游戏',
-                    icon: Icon(Icons.swap_horiz,
-                        color: _kind == 'breakout' ? const Color(0xFF7CFC9B) : const Color(0xFFFFB74D)),
-                    onPressed: () => _switchKind(_kind == 'breakout' ? 'tetris' : 'breakout')),
-                IconButton(tooltip: '存档卡槽', icon: const Icon(Icons.save, color: Color(0xFFFFD24A)),
-                    onPressed: _showSaveMenu),
-                IconButton(tooltip: '重新开始', icon: const Icon(Icons.restart_alt, color: Colors.white70),
-                    onPressed: () { _resetGame(); _toast('已重新开始'); }),
-                IconButton(tooltip: '暂停', icon: Icon(_paused ? Icons.play_arrow : Icons.pause, color: Colors.white70),
-                    onPressed: () => setState(() => _paused = !_paused)),
+            child: SafeArea(
+              top: true, bottom: false,
+              child: Container(
+                height: 56,
+                color: Colors.black.withOpacity(0.55),
+                child: Row(children: [
+                  IconButton(icon: const Icon(Icons.arrow_back, color: Colors.white),
+                      onPressed: () => Navigator.pop(context)),
+                  Expanded(child: Text('🕹 街机 · ${_kind == 'breakout' ? '打砖块' : '俄罗斯方块'}（内置）',
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold))),
+                  IconButton(
+                      tooltip: '切换游戏',
+                      icon: Icon(Icons.swap_horiz,
+                          color: _kind == 'breakout' ? const Color(0xFF7CFC9B) : const Color(0xFFFFB74D)),
+                      onPressed: () => _switchKind(_kind == 'breakout' ? 'tetris' : 'breakout')),
+                  IconButton(tooltip: '存档卡槽', icon: const Icon(Icons.save, color: Color(0xFFFFD24A)),
+                      onPressed: _showSaveMenu),
+                  IconButton(tooltip: '重新开始', icon: const Icon(Icons.restart_alt, color: Colors.white70),
+                      onPressed: () { _resetGame(); _toast('已重新开始'); }),
+                  IconButton(tooltip: '暂停', icon: Icon(_paused ? Icons.play_arrow : Icons.pause, color: Colors.white70),
+                      onPressed: () { setState(() => _paused = !_paused); _frameNotifier.value++; }),
+                ]),
+              ),
+            ),
+          ),
+          // 游戏画布与状态：只重绘画布，不重建整页控件
+          Positioned(
+            top: padTop + 62, left: 0, right: 0,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _frameNotifier,
+              builder: (_, __, ___) => Column(children: [
+                SizedBox(
+                  width: _cw * canvasScale,
+                  height: _ch * canvasScale,
+                  child: Transform.scale(
+                    scale: canvasScale,
+                    alignment: Alignment.topLeft,
+                    child: Container(
+                      width: _cw, height: _ch,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.55),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: CustomPaint(painter: _MiniPainter(
+                        kind: _kind, score: _score, best: _best, extra: _extra, level: _level,
+                        over: _over, paused: _paused, message: _message,
+                        paddleX: _paddleX, bx: _bx, by: _by, stuck: _ballStuck,
+                        bricks: _bricks, board: _board,
+                        curType: _curType, curRot: _curRot, curX: _curX, curY: _curY,
+                        nextType: _nextType, colors: _colors,
+                        shapes: _shapes, cell: _cell, cols: _cols, rows: _rows,
+                      )),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _kind == 'breakout'
+                      ? '分数 $_score  ·  最高 $_best  ·  生命 $_extra  ·  第 $_level 关'
+                      : '分数 $_score  ·  最高 $_best  ·  消行 $_extra  ·  等级 $_level',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                const Text('← → / A D 移动 · Space / W 发球或旋转 · S 加速 · P 暂停',
+                    style: TextStyle(color: Colors.white60, fontSize: 10)),
               ]),
             ),
           ),
-          // 游戏画布与状态
-          Positioned(
-            top: 66, left: 0, right: 0,
-            child: Column(children: [
-              Container(
-                width: _cw, height: _ch,
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.55),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: CustomPaint(painter: _MiniPainter(
-                  kind: _kind, score: _score, best: _best, extra: _extra, level: _level,
-                  over: _over, paused: _paused, message: _message,
-                  paddleX: _paddleX, bx: _bx, by: _by, stuck: _ballStuck,
-                  bricks: _bricks, board: _board,
-                  curType: _curType, curRot: _curRot, curX: _curX, curY: _curY,
-                  nextType: _nextType, colors: _colors,
-                  shapes: _shapes, cell: _cell, cols: _cols, rows: _rows,
-                )),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _kind == 'breakout'
-                    ? '分数 $_score  ·  最高 $_best  ·  生命 $_extra  ·  第 $_level 关'
-                    : '分数 $_score  ·  最高 $_best  ·  消行 $_extra  ·  等级 $_level',
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
-              const Text('← → / A D 移动 · Space / W 发球或旋转 · S 加速 · P 暂停',
-                  style: TextStyle(color: Colors.white60, fontSize: 10)),
-            ]),
-          ),
-          // 底部虚拟按键：沿用蓝色方向键 + A/B/C 配色
-          Positioned(
-            left: 16, bottom: 40,
-            child: Row(children: [
-              _padBtn('◀', 'left', 64, const Color(0xFF90CAF9)),
-              const SizedBox(width: 6),
-              _padBtn('▶', 'right', 64, const Color(0xFF90CAF9)),
+          // 虚拟按键：经典十字方向键 + 右下斜排 A/B/C/START，不再挤成一排
+          ValueListenableBuilder<int>(
+            valueListenable: _frameNotifier,
+            builder: (_, __, ___) => Stack(children: [
+              // 左下十字方向键：◀ ▶ 移动，▲ 旋转/发球，▼ 加速
+              Positioned(left: 18, bottom: ctrlBottom + 56,
+                  child: _padBtn('◀', 'left', 50, const Color(0xFF90CAF9))),
+              Positioned(left: 18 + 112, bottom: ctrlBottom + 56,
+                  child: _padBtn('▶', 'right', 50, const Color(0xFF90CAF9))),
+              Positioned(left: 18 + 56, bottom: ctrlBottom + 112,
+                  child: _padBtn('▲', 'a', 50, const Color(0xFF7CFC9B))),
+              Positioned(left: 18 + 56, bottom: ctrlBottom,
+                  child: _padBtn('▼', 'b', 50, const Color(0xFF90CAF9))),
+              // 右下动作键：斜向排布，符合街机手感
+              Positioned(right: 26, bottom: ctrlBottom + 16,
+                  child: _padBtn('B', 'b', 54, const Color(0xFFFF8A80))),
+              Positioned(right: 94, bottom: ctrlBottom + 56,
+                  child: _padBtn('A', 'a', 56, const Color(0xFF7CFC9B))),
+              Positioned(right: 24, bottom: ctrlBottom + 88,
+                  child: _padBtn('C', 'c', 48, const Color(0xFFFFD24A))),
+              Positioned(right: 102, bottom: ctrlBottom + 120,
+                  child: _padBtn('START', 'start', 44, const Color(0xFFB0BEC5))),
             ]),
           ),
           Positioned(
-            right: 16, bottom: 40,
-            child: Row(children: [
-              _padBtn('A', 'a', 58, const Color(0xFF7CFC9B)),
-              const SizedBox(width: 8),
-              _padBtn('B', 'b', 58, const Color(0xFFFF8A80)),
-              const SizedBox(width: 8),
-              _padBtn('C', 'c', 58, const Color(0xFFFFD24A)),
-              const SizedBox(width: 8),
-              _padBtn('▶', 'start', 44, const Color(0xFFB0BEC5)),
-            ]),
-          ),
-          Positioned(
-            left: 0, right: 0, bottom: 6,
-            child: Center(child: Text(
-              _over ? _message : (_paused ? '⏸ 已暂停 · 点 START 继续' : _message),
-              style: const TextStyle(color: Color(0xFFFFD24A), fontSize: 11),
-            )),
+            left: 0, right: 0, bottom: padBottom + 2,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _frameNotifier,
+              builder: (_, __, ___) => Center(child: Text(
+                _over ? _message : (_paused ? '⏸ 已暂停 · 点 START 继续' : _message),
+                style: const TextStyle(color: Color(0xFFFFD24A), fontSize: 11),
+              )),
+            ),
           ),
         ]),
       ),
@@ -654,8 +689,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
           border: Border.all(color: Colors.white70, width: 1.5),
         ),
         alignment: Alignment.center,
-        child: Text(label, style: const TextStyle(
-            color: Color(0xFF162033), fontSize: 18, fontWeight: FontWeight.bold)),
+        child: Text(label, style: TextStyle(
+            color: const Color(0xFF162033), fontSize: label.length > 2 ? 9 : 18, fontWeight: FontWeight.bold)),
       ),
     );
   }

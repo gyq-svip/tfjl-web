@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// GBA 触屏控件类型（自由画布布局，可拖动/缩放/增删）
-enum GbaCtlType { screen, joystick, dpad, a, b, l, r, start, select, c_ab, macro }
+enum GbaCtlType { screen, joystick, dpad, a, b, l, r, start, select, c_ab, macro, turboX, turboY }
 
 extension GbaCtlInfo on GbaCtlType {
   String get label {
@@ -30,6 +30,10 @@ extension GbaCtlInfo on GbaCtlType {
         return 'C(AB)';
       case GbaCtlType.macro:
         return '⚡ 自定义连招宏';
+      case GbaCtlType.turboX:
+        return '⚡ X 连跳（按住连发 A）';
+      case GbaCtlType.turboY:
+        return '⚡ Y 连发（按住连发 B）';
     }
   }
 }
@@ -86,6 +90,8 @@ class GbaLayout {
         GbaCtlItem(type: GbaCtlType.b, x: 176, y: 466, w: 72, h: 72),
         GbaCtlItem(type: GbaCtlType.a, x: 254, y: 434, w: 72, h: 72),
         GbaCtlItem(type: GbaCtlType.c_ab, x: 254, y: 516, w: 72, h: 48),
+        GbaCtlItem(type: GbaCtlType.turboX, x: 176, y: 566, w: 54, h: 48),
+        GbaCtlItem(type: GbaCtlType.turboY, x: 254, y: 568, w: 54, h: 48),
       ];
 
   static Future<List<GbaCtlItem>> load() async {
@@ -100,7 +106,20 @@ class GbaLayout {
             final it = GbaCtlItem.fromJson(e);
             if (it != null) items.add(it);
           }
-          if (items.isNotEmpty) return items;
+          if (items.isNotEmpty) {
+            // 旧布局增量补上 X 连跳 / Y 连发，不覆盖用户自定义控件
+            var added = false;
+            if (!items.any((e) => e.type == GbaCtlType.turboX)) {
+              items.add(GbaCtlItem(type: GbaCtlType.turboX, x: 176, y: 566, w: 54, h: 48));
+              added = true;
+            }
+            if (!items.any((e) => e.type == GbaCtlType.turboY)) {
+              items.add(GbaCtlItem(type: GbaCtlType.turboY, x: 254, y: 568, w: 54, h: 48));
+              added = true;
+            }
+            if (added) await save(items);
+            return items;
+          }
         }
       }
     } catch (_) {}

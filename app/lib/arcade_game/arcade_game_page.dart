@@ -451,11 +451,9 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   }
 
   Future<void> _openBuiltin(String kind) async {
-    await Navigator.push(context, PageRouteBuilder(
-      opaque: true, // 内置游戏用独立深色底，避免透出 FBNeo 报错帧与工具页文字
-      pageBuilder: (_, __, ___) => MiniGamePage(initialKind: kind),
-      transitionsBuilder: (_, a, __, child) =>
-          FadeTransition(opacity: a, child: child),
+    // MaterialPageRoute：iOS 自带交互式左滑返回，且 opaque 不透出 FBNeo 报错帧
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => MiniGamePage(initialKind: kind),
     ));
   }
 
@@ -464,9 +462,15 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - MediaQuery.of(context).padding.top - 24),
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+        Padding(padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
           child: Row(children: [
+            TextButton.icon(onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.arrow_back, size: 15, color: Color(0xFF7CFC9B)),
+              label: const Text('返回游戏', style: TextStyle(fontSize: 11.5, color: Color(0xFF7CFC9B)))),
+            const Spacer(),
             const Text('🕹 街机游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
             const Spacer(),
             TextButton.icon(onPressed: () { Navigator.pop(ctx); _refreshGames(); },
@@ -532,17 +536,21 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         if (_games.isEmpty)
           const ListTile(dense: true, title: Text('还没有导入游戏，点上方「导入游戏 ROM」',
             style: TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
-        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: SizedBox(width: double.infinity, child: TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
+            child: const Text('↩ 返回游戏（取消选游戏）', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13)),
+          )),
+        ),
       ]))),
     );
     if (pick == null || !mounted) return;
     if (pick == 'mini' || pick.startsWith('mini:')) {
       final kind = pick.startsWith('mini:') ? pick.substring(5) : 'breakout';
-      await Navigator.push(context, PageRouteBuilder(
-        opaque: true,
-        pageBuilder: (_, __, ___) => MiniGamePage(initialKind: kind),
-        transitionsBuilder: (_, a, __, child) =>
-            FadeTransition(opacity: a, child: child),
+      await Navigator.push(context, MaterialPageRoute(
+        builder: (_) => MiniGamePage(initialKind: kind),
       ));
       return;
     }
@@ -582,6 +590,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         return ArcadeCtlItem(type: t, x: 254, y: 516, w: 72, h: 48);
       case ArcadeCtlType.macro:
         return ArcadeCtlItem(type: t, x: 140, y: 516, w: 84, h: 48);
+      case ArcadeCtlType.turboX:
+        return ArcadeCtlItem(type: t, x: 176, y: 566, w: 54, h: 48);
+      case ArcadeCtlType.turboY:
+        return ArcadeCtlItem(type: t, x: 254, y: 568, w: 54, h: 48);
     }
   }
 
@@ -974,6 +986,12 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         final def = MacroStore.instance.get('arcade', item.macroId ?? '');
         if (def == null) return const SizedBox.shrink();
         return MacroKeyButton(def: def, sink: _ArcadeMacroSink(_ctrl), enabled: !_editing, small: true);
+      case ArcadeCtlType.turboX:
+        return _ArcadeButton(label: 'X 连跳', bit: ArcadeBtn.a, color: const Color(0xFFCE93D8),
+            ctrl: _ctrl, enabled: !_editing, small: true, turbo: true);
+      case ArcadeCtlType.turboY:
+        return _ArcadeButton(label: 'Y 连发', bit: ArcadeBtn.b, color: const Color(0xFFCE93D8),
+            ctrl: _ctrl, enabled: !_editing, small: true, turbo: true);
     }
   }
 
@@ -1045,6 +1063,7 @@ class _ArcadeButton extends StatefulWidget {
     required this.enabled,
     required this.small,
     this.secondBit,
+    this.turbo = false,
   });
   final String label;
   final int bit;
@@ -1053,6 +1072,7 @@ class _ArcadeButton extends StatefulWidget {
   final ArcadeController ctrl;
   final bool enabled;
   final bool small;
+  final bool turbo;
 
   @override
   State<_ArcadeButton> createState() => _ArcadeButtonState();
@@ -1064,22 +1084,33 @@ class _ArcadeButtonState extends State<_ArcadeButton> {
   void _press() {
     if (!widget.enabled || _down) return;
     setState(() => _down = true);
-    widget.ctrl.pressButton(widget.bit);
-    if (widget.secondBit != null) widget.ctrl.pressButton(widget.secondBit!);
+    if (widget.turbo) {
+      widget.ctrl.startTurbo(widget.bit);
+    } else {
+      widget.ctrl.pressButton(widget.bit);
+      if (widget.secondBit != null) widget.ctrl.pressButton(widget.secondBit!);
+    }
   }
 
   void _release() {
     if (!_down) return;
     setState(() => _down = false);
-    widget.ctrl.releaseButton(widget.bit);
-    if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+    if (widget.turbo) {
+      widget.ctrl.stopTurbo(widget.bit);
+    } else {
+      widget.ctrl.releaseButton(widget.bit);
+      if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+    }
   }
 
   @override
   void dispose() {
     if (_down && widget.enabled) {
-      widget.ctrl.releaseButton(widget.bit);
-      if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+      if (widget.turbo) widget.ctrl.stopTurbo(widget.bit);
+      else {
+        widget.ctrl.releaseButton(widget.bit);
+        if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+      }
     }
     super.dispose();
   }
@@ -1337,7 +1368,7 @@ class _ArcadeMacroSink implements MacroSink {
   @override
   void up(String button) => ctrl.releaseButton(_map[button]!);
   @override
-  void turboOn(String button, int hz) => ctrl.pressButton(_map[button]!);
+  void turboOn(String button, int hz) => ctrl.startTurbo(_map[button]!, hz: hz);
   @override
-  void turboOff(String button) => ctrl.releaseButton(_map[button]!);
+  void turboOff(String button) => ctrl.stopTurbo(_map[button]!);
 }

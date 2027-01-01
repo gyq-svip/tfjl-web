@@ -396,9 +396,15 @@ class _GbaGamePageState extends State<GbaGamePage> {
       context: context,
       backgroundColor: const Color(0xFF1A1A34),
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - MediaQuery.of(context).padding.top - 24),
       builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+        Padding(padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
           child: Row(children: [
+            TextButton.icon(onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.arrow_back, size: 15, color: Color(0xFF7CFC9B)),
+              label: const Text('返回游戏', style: TextStyle(fontSize: 11.5, color: Color(0xFF7CFC9B)))),
+            const Spacer(),
             const Text('🎮 游戏库', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
             const Spacer(),
             TextButton.icon(onPressed: () { Navigator.pop(ctx); _refreshCloud(); },
@@ -425,6 +431,14 @@ class _GbaGamePageState extends State<GbaGamePage> {
         if (_cloudRoms.isEmpty)
           ListTile(dense: true, title: Text(_cloudStatus.isEmpty ? '正在获取云端列表…' : _cloudStatus,
             style: const TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: SizedBox(width: double.infinity, child: TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
+            child: const Text('↩ 返回游戏（取消选游戏）', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13)),
+          )),
+        ),
       ]))),
     );
     if (pick == null || !mounted) return;
@@ -460,6 +474,10 @@ class _GbaGamePageState extends State<GbaGamePage> {
         return GbaCtlItem(type: t, x: 254, y: 516, w: 72, h: 48);
       case GbaCtlType.macro:
         return GbaCtlItem(type: t, x: 140, y: 516, w: 84, h: 48);
+      case GbaCtlType.turboX:
+        return GbaCtlItem(type: t, x: 176, y: 566, w: 54, h: 48);
+      case GbaCtlType.turboY:
+        return GbaCtlItem(type: t, x: 254, y: 568, w: 54, h: 48);
     }
   }
 
@@ -854,6 +872,12 @@ class _GbaGamePageState extends State<GbaGamePage> {
         final def = MacroStore.instance.get('gba', item.macroId ?? '');
         if (def == null) return const SizedBox.shrink();
         return MacroKeyButton(def: def, sink: _GbaMacroSink(_ctrl), enabled: !_editing, small: true);
+      case GbaCtlType.turboX:
+        return _GbaButton(label: 'X 连跳', bit: GbaBtn.a, color: const Color(0xFFCE93D8),
+            ctrl: _ctrl, enabled: !_editing, small: true, turbo: true);
+      case GbaCtlType.turboY:
+        return _GbaButton(label: 'Y 连发', bit: GbaBtn.b, color: const Color(0xFFCE93D8),
+            ctrl: _ctrl, enabled: !_editing, small: true, turbo: true);
     }
   }
 
@@ -891,6 +915,7 @@ class _GbaButton extends StatefulWidget {
     required this.enabled,
     required this.small,
     this.secondBit,
+    this.turbo = false,
   });
   final String label;
   final int bit;
@@ -899,6 +924,7 @@ class _GbaButton extends StatefulWidget {
   final GbaController ctrl;
   final bool enabled;
   final bool small;
+  final bool turbo;
 
   @override
   State<_GbaButton> createState() => _GbaButtonState();
@@ -910,22 +936,33 @@ class _GbaButtonState extends State<_GbaButton> {
   void _press() {
     if (!widget.enabled || _down) return;
     setState(() => _down = true);
-    widget.ctrl.pressButton(widget.bit);
-    if (widget.secondBit != null) widget.ctrl.pressButton(widget.secondBit!);
+    if (widget.turbo) {
+      widget.ctrl.startTurbo(widget.bit);
+    } else {
+      widget.ctrl.pressButton(widget.bit);
+      if (widget.secondBit != null) widget.ctrl.pressButton(widget.secondBit!);
+    }
   }
 
   void _release() {
     if (!_down) return;
     setState(() => _down = false);
-    widget.ctrl.releaseButton(widget.bit);
-    if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+    if (widget.turbo) {
+      widget.ctrl.stopTurbo(widget.bit);
+    } else {
+      widget.ctrl.releaseButton(widget.bit);
+      if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+    }
   }
 
   @override
   void dispose() {
     if (_down && widget.enabled) {
-      widget.ctrl.releaseButton(widget.bit);
-      if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+      if (widget.turbo) widget.ctrl.stopTurbo(widget.bit);
+      else {
+        widget.ctrl.releaseButton(widget.bit);
+        if (widget.secondBit != null) widget.ctrl.releaseButton(widget.secondBit!);
+      }
     }
     super.dispose();
   }
@@ -1185,7 +1222,7 @@ class _GbaMacroSink implements MacroSink {
   @override
   void up(String button) => ctrl.releaseButton(_map[button]!);
   @override
-  void turboOn(String button, int hz) => ctrl.pressButton(_map[button]!);
+  void turboOn(String button, int hz) => ctrl.startTurbo(_map[button]!, hz: hz);
   @override
-  void turboOff(String button) => ctrl.releaseButton(_map[button]!);
+  void turboOff(String button) => ctrl.stopTurbo(_map[button]!);
 }

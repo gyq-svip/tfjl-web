@@ -265,6 +265,29 @@ class GbaController {
   void pressButton(int bit) => setButtons(_buttons | (1 << bit));
   void releaseButton(int bit) => setButtons(_buttons & ~(1 << bit));
 
+  final _turboTimers = <int, Timer>{};
+
+  /// 连发（X 连跳 / Y 连发 / 宏连发）：按住期间按 hz 频率自动反复按下松开
+  void startTurbo(int bit, {int hz = 10}) {
+    stopTurbo(bit);
+    pressButton(bit);
+    var down = true;
+    _turboTimers[bit] = Timer.periodic(Duration(milliseconds: 1000 ~/ hz.clamp(1, 30)), (_) {
+      down = !down;
+      if (down) pressButton(bit); else releaseButton(bit);
+    });
+  }
+
+  void stopTurbo(int bit) {
+    _turboTimers.remove(bit)?.cancel();
+    releaseButton(bit);
+  }
+
+  void stopAllTurbo() {
+    for (final t in _turboTimers.values) t.cancel();
+    _turboTimers.clear();
+  }
+
   void togglePause() {
     paused = !paused;
     if (paused) {
@@ -296,11 +319,13 @@ class GbaController {
   }
 
   void stop() {
+    stopAllTurbo();
     _timer?.cancel();
     _timer = null;
   }
 
   void dispose() {
+    stopAllTurbo();
     stop();
     final p = _player;
     _player = null;

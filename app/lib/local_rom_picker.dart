@@ -13,6 +13,8 @@ Future<String?> pickLocalRomPath(BuildContext context, String platform) async {
     context: context,
     backgroundColor: const Color(0xFF1A1A34),
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height - MediaQuery.of(context).padding.top - 24),
     builder: (ctx) => SafeArea(
       child: FutureBuilder<List<File>>(
         future: _localFiles(platform, ext),
