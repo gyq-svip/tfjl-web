@@ -15,6 +15,7 @@ import '../bg_setting.dart';
 import '../game_keymap.dart';
 import '../game_macro.dart';
 import '../game_macro_sheet.dart';
+import '../emu_hub_page.dart';
 import '../local_rom_picker.dart';
 import '../mini_game/mini_game_page.dart';
 import '../nes_game/nes_game_page.dart';
@@ -860,8 +861,17 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       appBar: AppBar(
         backgroundColor: const Color(0x9916162C),
         elevation: 0,
-        title: Text('🕹 街机 · ${_ctrl.gameName.isEmpty ? '模拟器' : _ctrl.gameName}',
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: InkWell(
+          onTap: () => switchEmulatorFromTitle(context, 'arcade'),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text('🕹 街机 · ${_ctrl.gameName.isEmpty ? '模拟器' : _ctrl.gameName}',
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)),
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+              const Icon(Icons.keyboard_arrow_down, size: 14, color: Color(0xFF7CFC9B)),
+            ])),
+        ),
         // 与 NES / GBA 保持一致的顶部按钮顺序；内置游戏常驻，ROM 报错时也能进
         actions: [
           IconButton(tooltip: '内置街机游戏（打砖块 / 俄罗斯方块）', icon: const Icon(Icons.casino, size: 20, color: Color(0xFFFFB74D)),

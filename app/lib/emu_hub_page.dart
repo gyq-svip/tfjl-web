@@ -4,6 +4,76 @@ import 'gba_game/gba_game_page.dart';
 import 'nes_game/nes_game_page.dart';
 import 'telemetry.dart';
 
+/// 顶栏标题点按切换模拟器（NES / GBA / 街机）
+/// 返回选中的系统 id；current 为当前模拟器，用于打勾标记。
+Future<String?> showEmulatorSwitchSheet(BuildContext context, {required String current}) async {
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: const Color(0xFF141428),
+    useSafeArea: true,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    ),
+    builder: (ctx) => SafeArea(child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 4),
+          child: Row(children: [
+            const Text('🎮 切换模拟器', style: TextStyle(
+              fontSize: 15.5, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B))),
+            const Spacer(),
+            IconButton(icon: const Icon(Icons.close, size: 18, color: Color(0xFF9AA4B8)),
+              onPressed: () => Navigator.pop(ctx)),
+          ]),
+        ),
+        for (final item in const <List<Object>>[
+          ['nes', '🕹 NES 模拟器', '内置保底 · 云端游戏库 · 本地 ROM', 0xFF7CFC9B],
+          ['gba', '🎮 GBA 模拟器', '云端游戏库 · 本地 ROM · 屏幕缩放', 0xFF64B5F6],
+          ['arcade', '👾 街机模拟器', 'PGM 本地导入 · 内置 4 款益智游戏', 0xFFFFB74D],
+        ])
+          ListTile(
+            leading: Icon(Icons.sports_esports, color: Color(item[3] as int)),
+            title: Text(item[1] as String,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(item[3] as int))),
+            subtitle: Text(item[2] as String,
+              style: const TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+            trailing: current == item[0]
+                ? const Icon(Icons.check, color: Color(0xFF7CFC9B), size: 18)
+                : const Icon(Icons.chevron_right, color: Color(0xFF9AA4B8), size: 18),
+            onTap: () => Navigator.pop(ctx, item[0] as String),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+          child: SizedBox(width: double.infinity, child: TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: TextButton.styleFrom(backgroundColor: const Color(0xFF2A2A4A)),
+            child: const Text('↩ 返回当前模拟器', style: TextStyle(color: Color(0xFFE8EAF2), fontSize: 13)),
+          )),
+        ),
+      ],
+    )),
+  );
+}
+
+/// 从顶栏标题切换模拟器：关闭当前页再以透明路由打开目标页
+Future<void> switchEmulatorFromTitle(BuildContext context, String current) async {
+  final target = await showEmulatorSwitchSheet(context, current: current);
+  if (target == null || target == current || !context.mounted) return;
+  final Widget page = switch (target) {
+    'nes' => const NesGamePage(),
+    'gba' => const GbaGamePage(),
+    _ => const ArcadeGamePage(),
+  };
+  Navigator.pushReplacement(context, PageRouteBuilder(
+    opaque: false,
+    pageBuilder: (_, __, ___) => page,
+    transitionsBuilder: (_, a, __, child) =>
+        FadeTransition(opacity: a, child: child),
+  ));
+}
+
 /// 模拟器统一入口：一个选项面板选择 NES / GBA / 街机
 /// 选中后先关闭面板，再以 opaque:false 打开对应模拟器页，保证透明动画背景干净、不与工具页文字叠加。
 Future<void> showEmuHubSheet(BuildContext context) async {

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
+import '../emu_hub_page.dart';
 import '../local_rom_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -738,8 +739,17 @@ class _GbaGamePageState extends State<GbaGamePage> {
       appBar: AppBar(
         backgroundColor: const Color(0x9916162C),
         elevation: 0,
-        title: Text('🕹 GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: InkWell(
+          onTap: () => switchEmulatorFromTitle(context, 'gba'),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text('🕹 GBA · ${_ctrl.romName.isEmpty ? _status : _ctrl.romName}',
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF7CFC9B)),
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+              const Icon(Icons.keyboard_arrow_down, size: 14, color: Color(0xFF7CFC9B)),
+            ])),
+        ),
         // 与 NES 页保持一致的顶部按钮顺序：游戏库 / 本地文件 / 声音 / 更多设置
         actions: [
           IconButton(tooltip: '游戏库', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
