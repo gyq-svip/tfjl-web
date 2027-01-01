@@ -17,6 +17,8 @@ import '../game_macro.dart';
 import '../game_macro_sheet.dart';
 import '../local_rom_picker.dart';
 import '../mini_game/mini_game_page.dart';
+import '../nes_game/nes_game_page.dart';
+import '../gba_game/gba_game_page.dart';
 import '../telemetry.dart';
 import '../ui_alpha.dart';
 import 'arcade_controller.dart';
@@ -452,8 +454,22 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
 
   Future<void> _openBuiltin(String kind) async {
     // MaterialPageRoute：iOS 自带交互式左滑返回，且 opaque 不透出 FBNeo 报错帧
-    await Navigator.push(context, MaterialPageRoute(
+    // 返回 'nes'/'gba'/'arcade' 表示用户点了内置游戏顶栏标题要切换模拟器
+    final target = await Navigator.push<String>(context, MaterialPageRoute(
       builder: (_) => MiniGamePage(initialKind: kind),
+    ));
+    if (target == null || !mounted) return;
+    final Widget? page = switch (target) {
+      'nes' => const NesGamePage(),
+      'gba' => const GbaGamePage(),
+      _ => null,
+    };
+    if (page == null) return;
+    await Navigator.pushReplacement(context, PageRouteBuilder(
+      opaque: false,
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (_, a, __, child) =>
+          FadeTransition(opacity: a, child: child),
     ));
   }
 
@@ -480,18 +496,17 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         const Padding(padding: EdgeInsets.fromLTRB(12, 6, 12, 2),
           child: Text('内置街机游戏（原创 · 点开即玩）',
             style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
-        ListTile(dense: true,
-          leading: const Icon(Icons.casino, size: 18, color: Color(0xFFFF8A80)),
-          title: const Text('🧱 打砖块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-          subtitle: const Text('自动发球 · ← → 移动 · 3 存档卡槽',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
-          onTap: () => Navigator.pop(ctx, 'mini:breakout')),
-        ListTile(dense: true,
-          leading: const Icon(Icons.grid_on, size: 18, color: Color(0xFFFF8A80)),
-          title: const Text('🟦 俄罗斯方块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-          subtitle: const Text('← → 移动 · A 旋转 · C 速降 · 3 存档卡槽',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
-          onTap: () => Navigator.pop(ctx, 'mini:tetris')),
+        for (final mini in const <Map<String, String>>[
+          {'label': '🧱 打砖块', 'desc': '6 种关卡图形 · 金砖分裂多球 · 3 存档卡槽', 'kind': 'breakout'},
+          {'label': '🟦 俄罗斯方块', 'desc': '落点投影 · 左右按一下只走一格 · 按 A 重开', 'kind': 'tetris'},
+          {'label': '🐍 贪吃蛇', 'desc': '十字键转向 · 吃食物变长 · 3 存档卡槽', 'kind': 'snake'},
+          {'label': '🔢 2048', 'desc': '十字键滑动合并 · 合成 2048', 'kind': '2048'},
+        ])
+          ListTile(dense: true,
+            leading: const Icon(Icons.casino, size: 18, color: Color(0xFFFF8A80)),
+            title: Text(mini['label']!, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
+            subtitle: Text(mini['desc']!, style: const TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
+            onTap: () => Navigator.pop(ctx, 'mini:${mini['kind']}')),
         const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 2),
           child: Text('本地导入 PGM 游戏（需 pgm.zip 核心）',
             style: TextStyle(fontSize: 11, color: Color(0xFF9AA4B8)))),
@@ -549,9 +564,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
     if (pick == null || !mounted) return;
     if (pick == 'mini' || pick.startsWith('mini:')) {
       final kind = pick.startsWith('mini:') ? pick.substring(5) : 'breakout';
-      await Navigator.push(context, MaterialPageRoute(
-        builder: (_) => MiniGamePage(initialKind: kind),
-      ));
+      await _openBuiltin(kind);
       return;
     }
     if (pick.startsWith('game:')) {
@@ -1021,30 +1034,25 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           const Text('👇 内置街机游戏（点开即玩）',
             style: TextStyle(fontSize: 11, color: Color(0xFFFFB74D))),
           const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            ElevatedButton.icon(
-              onPressed: () => _openBuiltin('breakout'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xDDFF8A80),
-                foregroundColor: const Color(0xFF231622),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.center, children: [
+            for (final mini in const <Map<String, dynamic>>[
+              {'label': '🧱 打砖块', 'kind': 'breakout', 'bg': 0xDDFF8A80, 'fg': 0xFF231622},
+              {'label': '🟦 俄罗斯方块', 'kind': 'tetris', 'bg': 0xDD64B5F6, 'fg': 0xFF141B2B},
+              {'label': '🐍 贪吃蛇', 'kind': 'snake', 'bg': 0xDD7CFC9B, 'fg': 0xFF0E2418},
+              {'label': '🔢 2048', 'kind': '2048', 'bg': 0xDDFFD24A, 'fg': 0xFF2B2108},
+            ])
+              ElevatedButton.icon(
+                onPressed: () => _openBuiltin(mini['kind'] as String),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Color(mini['bg'] as int),
+                  foregroundColor: Color(mini['fg'] as int),
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                icon: const Icon(Icons.casino, size: 15),
+                label: Text(mini['label'] as String,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
               ),
-              icon: const Icon(Icons.casino, size: 16),
-              label: const Text('打砖块', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 10),
-            ElevatedButton.icon(
-              onPressed: () => _openBuiltin('tetris'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xDD64B5F6),
-                foregroundColor: const Color(0xFF141B2B),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              icon: const Icon(Icons.grid_on, size: 16),
-              label: const Text('俄罗斯方块', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            ),
           ]),
         ],
       ]);
