@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
+import '../game_control_add_sheet.dart';
 import '../game_keymap.dart';
 import '../game_macro.dart';
 import '../game_macro_sheet.dart';
@@ -630,7 +631,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           title: Text('🕹 移动控制：切换为${hasJoystick ? "方向键" : "摇杆"}', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'switchMove')),
         ListTile(leading: const Icon(Icons.add_circle_outline, color: Color(0xFF4ECDC4)),
-          title: const Text('➕ 添加控件（摇杆/方向键/A/B/X/Y/L/R/START/SELECT）', style: TextStyle(fontSize: 13)),
+          title: const Text('➕ 添加控件（摇杆/方向键/A·B·X·Y…）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'add')),
         ListTile(leading: const Icon(Icons.restore, color: Color(0xFFFFD24A)),
           title: const Text('♻️ 恢复默认布局', style: TextStyle(fontSize: 13)),
@@ -668,6 +669,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         _switchMoveType();
         break;
       case 'add':
+        setState(() => _editing = true);
         await _addCtlMenu();
         break;
       case 'restore':
@@ -713,31 +715,34 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   }
 
   Future<void> _addCtlMenu() async {
-    final pick = await showModalBottomSheet<ArcadeCtlType>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A34),
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('➕ 添加控件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        for (final t in ArcadeCtlType.values)
-          ListTile(dense: true,
-            leading: const Icon(Icons.add, size: 18, color: Color(0xFF4ECDC4)),
-            title: Text(t.label + (_items.any((i) => i.type == t) ? '（已存在，仍可再加）' : ''), style: const TextStyle(fontSize: 13)),
-            onTap: () {
-              Navigator.pop(ctx, t);
-              if (t == ArcadeCtlType.macro) {
-                showGameMacroSheet(context, system: 'arcade', onAddToCanvas: _addMacroCtl);
-              }
-            }),
-      ]))),
-    );
-    if (pick == null || !mounted || pick == ArcadeCtlType.macro) return;
+    final key = await GameControlAdd.show(context);
+    if (key == null || !mounted) return;
+    if (key == GameControlAdd.macro) {
+      await showGameMacroSheet(context, system: 'arcade', onAddToCanvas: _addMacroCtl);
+      return;
+    }
+    final pick = switch (key) {
+      GameControlAdd.joystick => ArcadeCtlType.joystick,
+      GameControlAdd.dpad => ArcadeCtlType.dpad,
+      GameControlAdd.a => ArcadeCtlType.a,
+      GameControlAdd.b => ArcadeCtlType.b,
+      GameControlAdd.x => ArcadeCtlType.x,
+      GameControlAdd.y => ArcadeCtlType.y,
+      GameControlAdd.cAb => ArcadeCtlType.c_ab,
+      GameControlAdd.turboX => ArcadeCtlType.turboX,
+      GameControlAdd.turboY => ArcadeCtlType.turboY,
+      GameControlAdd.l => ArcadeCtlType.l,
+      GameControlAdd.r => ArcadeCtlType.r,
+      GameControlAdd.start => ArcadeCtlType.start,
+      GameControlAdd.select => ArcadeCtlType.select,
+      _ => ArcadeCtlType.screen,
+    };
     final it = _defaultItemFor(pick);
+    final cnt = _items.where((e) => e.type == pick).length;
     final item = ArcadeCtlItem(
       type: pick,
-      x: (it.x + 16).clamp(0.0, ArcadeLayout.baseW - it.w),
-      y: (it.y - 8).clamp(0.0, ArcadeLayout.baseH - it.h),
+      x: (it.x + 26.0 * cnt).clamp(0.0, ArcadeLayout.baseW - it.w),
+      y: (it.y + 18.0 * cnt).clamp(0.0, ArcadeLayout.baseH - it.h),
       w: it.w, h: it.h,
     );
     setState(() {

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../arcade_game/arcade_layout.dart';
 import '../emu_hub_page.dart';
+import '../game_control_add_sheet.dart';
 import '../telemetry.dart';
 import 'mini_game_engines.dart';
 import 'mini_game_sfx.dart';
@@ -418,8 +419,11 @@ class _MiniGamePageState extends State<MiniGamePage> {
               child: const Text('关闭', style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B8)))),
           ])),
         ListTile(dense: true, leading: const Icon(Icons.edit, color: Color(0xFF4ECDC4)),
-          title: const Text('✏️ 自定义控件布局（与街机通用）', style: TextStyle(fontSize: 13)),
+          title: Text(_editing ? '🔒 锁定布局（开始游戏）' : '✏️ 编辑布局（拖动/缩放/删除控件）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'edit')),
+        ListTile(dense: true, leading: const Icon(Icons.add_circle_outline, color: Color(0xFF7CFC9B)),
+          title: const Text('➕ 添加控件（摇杆/方向键/A·B·X·Y…）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'add')),
         ListTile(dense: true, leading: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
           title: const Text('⌨️ 按键功能设置（A/B 自定义）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keys')),
@@ -439,7 +443,10 @@ class _MiniGamePageState extends State<MiniGamePage> {
     );
     if (act == null || !mounted) return;
     if (act == 'edit') {
-      setState(() => _editing = true);
+      setState(() => _editing = !_editing);
+      if (!_editing) await _persistLayout();
+    } else if (act == 'add') {
+      await _enterEdit();
     } else if (act == 'keys') {
       _keyMapMenu();
     } else if (act == 'reset') {
@@ -506,27 +513,37 @@ class _MiniGamePageState extends State<MiniGamePage> {
     } catch (_) {}
   }
 
-  // ---- 编辑模式：添加控件（与街机页完全一致的控件列表） ----
+  // ---- 编辑模式：四端统一的添加控件面板 ----
+  Future<void> _enterEdit() async {
+    setState(() => _editing = true);
+    await _addCtlMenu();
+  }
+
   Future<void> _addCtlMenu() async {
-    final t = await showModalBottomSheet<ArcadeCtlType>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A34),
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('➕ 添加控件（与 NES / GBA / 街机同一套）',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        for (final v in ArcadeCtlType.values)
-          ListTile(dense: true,
-            title: Text(v.label, style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-            onTap: () => Navigator.pop(ctx, v)),
-      ]))),
-    );
-    if (t == null || !mounted) return;
+    final key = await GameControlAdd.show(context, hide: {GameControlAdd.macro});
+    if (key == null || !mounted) return;
+    final t = switch (key) {
+      GameControlAdd.joystick => ArcadeCtlType.joystick,
+      GameControlAdd.dpad => ArcadeCtlType.dpad,
+      GameControlAdd.a => ArcadeCtlType.a,
+      GameControlAdd.b => ArcadeCtlType.b,
+      GameControlAdd.x => ArcadeCtlType.x,
+      GameControlAdd.y => ArcadeCtlType.y,
+      GameControlAdd.cAb => ArcadeCtlType.c_ab,
+      GameControlAdd.turboX => ArcadeCtlType.turboX,
+      GameControlAdd.turboY => ArcadeCtlType.turboY,
+      GameControlAdd.l => ArcadeCtlType.l,
+      GameControlAdd.r => ArcadeCtlType.r,
+      GameControlAdd.start => ArcadeCtlType.start,
+      GameControlAdd.select => ArcadeCtlType.select,
+      _ => ArcadeCtlType.screen,
+    };
     final it = ArcadeLayout.itemFor(t);
     final cnt = _items.where((e) => e.type == t).length;
-    if (cnt > 0) { it.x += 26.0 * cnt; it.y += 22.0 * cnt; }
+    if (cnt > 0) {
+      it.x = (it.x + 26.0 * cnt).clamp(0.0, ArcadeLayout.baseW - it.w);
+      it.y = (it.y + 22.0 * cnt).clamp(0.0, ArcadeLayout.baseH - it.h);
+    }
     setState(() => _items.add(it));
     await _persistLayout();
   }
@@ -608,8 +625,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
                 IconButton(tooltip: '编辑布局', icon: Icon(Icons.edit,
                     color: _editing ? const Color(0xFF7CFC9B) : Colors.white70),
                     onPressed: () async {
-                      setState(() => _editing = !_editing);
-                      if (!_editing) await _persistLayout();
+                      if (!_editing) { await _enterEdit(); }
+                      else { setState(() => _editing = false); await _persistLayout(); }
                     }),
                 IconButton(tooltip: '按键功能设置', icon: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
                     onPressed: _keyMapMenu),
@@ -641,6 +658,20 @@ class _MiniGamePageState extends State<MiniGamePage> {
                         style: const TextStyle(color: Colors.white60, fontSize: 9.5),
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ])),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: _enterEdit,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xDD7CFC9B),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text('✏️ 编辑布局',
+                          style: TextStyle(color: Color(0xFF07231F), fontSize: 10.5, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
                   const SizedBox(width: 6),
                   InkWell(
                     onTap: _pickGame,

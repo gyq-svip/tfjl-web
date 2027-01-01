@@ -97,25 +97,13 @@ class NesLayout {
       if (txt != null && txt.isNotEmpty) {
         final arr = jsonDecode(txt) as List;
         final items = arr.whereType<Map>().map((m) => NesWidgetItem.fromJson(m.cast<String, dynamic>())).toList();
-        if (items.isNotEmpty) {
           if (ver < _layoutVer && _isOldDefault(items)) {
             final fresh = defaults();
             await save(fresh);
             return fresh;
           }
-          // 旧布局增量补上 X 连跳 / Y 连发，不覆盖用户自定义控件
-          var added = false;
-          if (!items.any((e) => e.type == NesWidgetType.singleBtn && e.btn == 'x')) {
-            items.add(NesWidgetItem(id: 'turbo_x', type: NesWidgetType.singleBtn, btn: 'x', x: 156, y: 430, w: 52, h: 54));
-            added = true;
-          }
-          if (!items.any((e) => e.type == NesWidgetType.singleBtn && e.btn == 'y')) {
-            items.add(NesWidgetItem(id: 'turbo_y', type: NesWidgetType.singleBtn, btn: 'y', x: 156, y: 492, w: 52, h: 54));
-            added = true;
-          }
-          if (added) await save(items);
+          // 完全按用户保存的布局还原：删掉的键不会自己回来，空布局也允许
           return items;
-        }
       }
     } catch (_) {}
     return defaults();

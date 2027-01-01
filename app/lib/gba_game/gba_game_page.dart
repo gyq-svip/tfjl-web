@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bg_setting.dart';
+import '../game_control_add_sheet.dart';
 import '../game_keymap.dart';
 import '../game_macro.dart';
 import '../game_macro_sheet.dart';
@@ -501,7 +502,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
           title: Text('🕹 移动控制：切换为${hasJoystick ? "方向键" : "摇杆"}', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'switchMove')),
         ListTile(leading: const Icon(Icons.add_circle_outline, color: Color(0xFF4ECDC4)),
-          title: const Text('➕ 添加控件（摇杆/方向键/A/B/L/R/START/SELECT）', style: TextStyle(fontSize: 13)),
+          title: const Text('➕ 添加控件（摇杆/方向键/A·B·X·Y…）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'add')),
         ListTile(leading: const Icon(Icons.restore, color: Color(0xFFFFD24A)),
           title: const Text('♻️ 恢复默认布局', style: TextStyle(fontSize: 13)),
@@ -539,6 +540,7 @@ class _GbaGamePageState extends State<GbaGamePage> {
         _switchMoveType();
         break;
       case 'add':
+        setState(() => _editing = true);
         await _addCtlMenu();
         break;
       case 'restore':
@@ -587,31 +589,33 @@ class _GbaGamePageState extends State<GbaGamePage> {
   }
 
   Future<void> _addCtlMenu() async {
-    final pick = await showModalBottomSheet<GbaCtlType>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A34),
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('➕ 添加控件', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        for (final t in GbaCtlType.values)
-          ListTile(dense: true,
-            leading: const Icon(Icons.add, size: 18, color: Color(0xFF4ECDC4)),
-            title: Text(t.label + (_items.any((i) => i.type == t) ? '（已存在，仍可再加）' : ''), style: const TextStyle(fontSize: 13)),
-            onTap: () {
-              Navigator.pop(ctx, t);
-              if (t == GbaCtlType.macro) {
-                showGameMacroSheet(context, system: 'gba', onAddToCanvas: _addMacroCtl);
-              }
-            }),
-      ]))),
-    );
-    if (pick == null || !mounted || pick == GbaCtlType.macro) return;
+    final key = await GameControlAdd.show(context,
+        hide: {GameControlAdd.x, GameControlAdd.y});
+    if (key == null || !mounted) return;
+    if (key == GameControlAdd.macro) {
+      await showGameMacroSheet(context, system: 'gba', onAddToCanvas: _addMacroCtl);
+      return;
+    }
+    final pick = switch (key) {
+      GameControlAdd.joystick => GbaCtlType.joystick,
+      GameControlAdd.dpad => GbaCtlType.dpad,
+      GameControlAdd.a => GbaCtlType.a,
+      GameControlAdd.b => GbaCtlType.b,
+      GameControlAdd.cAb => GbaCtlType.c_ab,
+      GameControlAdd.turboX => GbaCtlType.turboX,
+      GameControlAdd.turboY => GbaCtlType.turboY,
+      GameControlAdd.l => GbaCtlType.l,
+      GameControlAdd.r => GbaCtlType.r,
+      GameControlAdd.start => GbaCtlType.start,
+      GameControlAdd.select => GbaCtlType.select,
+      _ => GbaCtlType.screen,
+    };
     final it = _defaultItemFor(pick);
+    final cnt = _items.where((e) => e.type == pick).length;
     final item = GbaCtlItem(
       type: pick,
-      x: (it.x + 16).clamp(0.0, GbaLayout.baseW - it.w),
-      y: (it.y - 8).clamp(0.0, GbaLayout.baseH - it.h),
+      x: (it.x + 26.0 * cnt).clamp(0.0, GbaLayout.baseW - it.w),
+      y: (it.y + 18.0 * cnt).clamp(0.0, GbaLayout.baseH - it.h),
       w: it.w, h: it.h,
     );
     setState(() {

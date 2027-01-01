@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tfjl_assistant/nes_core/nes/bus.dart';
 import '../bg_setting.dart';
+import '../game_control_add_sheet.dart';
 import '../game_keymap.dart';
 import '../game_macro.dart';
 import '../game_macro_sheet.dart';
@@ -552,45 +553,39 @@ class _NesGamePageState extends State<NesGamePage> {
   }
 
   void _addMenu() async {
-    // A/B/X/Y 可单独添加，位置自由摆放；同时保留整组 ABXY 快捷选项
-    const opts = <MapEntry<NesWidgetType, String?>>[
-      MapEntry(NesWidgetType.screen, null),
-      MapEntry(NesWidgetType.joystick, null),
-      MapEntry(NesWidgetType.dpad, null),
-      MapEntry(NesWidgetType.singleBtn, 'a'),
-      MapEntry(NesWidgetType.singleBtn, 'b'),
-      MapEntry(NesWidgetType.singleBtn, 'x'),
-      MapEntry(NesWidgetType.singleBtn, 'y'),
-      MapEntry(NesWidgetType.singleBtn, 'c'),
-      MapEntry(NesWidgetType.singleBtn, 'z'),
-      MapEntry(NesWidgetType.abxy, null),
-      MapEntry(NesWidgetType.startSelect, null),
-    ];
-    final pick = await showModalBottomSheet<MapEntry<NesWidgetType, String?>>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.all(12),
-          child: Text('＋ 添加控件（A/B/X/Y 可单独添加）', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.bolt, color: Color(0xFFFFD24A), size: 18),
-          title: const Text('⚡ 自定义连招宏（可添加多个）', style: TextStyle(fontSize: 13, color: Color(0xFFFFD24A))),
-          onTap: () async {
-            Navigator.pop(ctx);
-            await showGameMacroSheet(context, system: 'nes',
-                onAddToCanvas: (def) => _addWidget(NesWidgetType.macro, null, def.id));
-          },
-        ),
-        for (final o in opts)
-          ListTile(
-            dense: true,
-            leading: Text(NesWidgetItem.label(o.key, o.value), style: const TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-            onTap: () => Navigator.pop(ctx, o),
-          ),
-      ]))),
-    );
-    if (pick != null) _addWidget(pick.key, pick.value);
+    // 与 GBA / 街机 / 内置游戏使用完全同一个添加面板
+    final key = await GameControlAdd.show(context,
+        hide: {GameControlAdd.l, GameControlAdd.r, GameControlAdd.turboX, GameControlAdd.turboY});
+    if (key == null || !mounted) return;
+    if (key == GameControlAdd.macro) {
+      await showGameMacroSheet(context, system: 'nes',
+          onAddToCanvas: (def) => _addWidget(NesWidgetType.macro, null, def.id));
+      return;
+    }
+    switch (key) {
+      case GameControlAdd.joystick:
+        _addWidget(NesWidgetType.joystick);
+      case GameControlAdd.dpad:
+        _addWidget(NesWidgetType.dpad);
+      case GameControlAdd.a:
+        _addWidget(NesWidgetType.singleBtn, 'a');
+      case GameControlAdd.b:
+        _addWidget(NesWidgetType.singleBtn, 'b');
+      case GameControlAdd.x:
+        _addWidget(NesWidgetType.singleBtn, 'x');
+      case GameControlAdd.y:
+        _addWidget(NesWidgetType.singleBtn, 'y');
+      case GameControlAdd.cAb:
+        _addWidget(NesWidgetType.singleBtn, 'c');
+      case GameControlAdd.start:
+        _addWidget(NesWidgetType.startSelect);
+      case GameControlAdd.select:
+        _addWidget(NesWidgetType.startSelect);
+      case GameControlAdd.screen:
+        _addWidget(NesWidgetType.screen);
+      default:
+        _addWidget(NesWidgetType.screen);
+    }
   }
 
   void _removeWidget(NesWidgetItem item) {
@@ -630,11 +625,11 @@ class _NesGamePageState extends State<NesGamePage> {
         const Padding(padding: EdgeInsets.all(12),
           child: Text('⚙ 游戏设置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF7CFC9B)))),
         ListTile(leading: Icon(_editing ? Icons.lock : Icons.lock_open, color: const Color(0xFF7CFC9B)),
-          title: Text(_editing ? '🔒 锁定布局（开始游戏）' : '✏️ 编辑布局（拖动/缩放/加控件）', style: const TextStyle(fontSize: 13)),
+          title: Text(_editing ? '🔒 锁定布局（开始游戏）' : '✏️ 编辑布局（拖动/缩放/删除控件）', style: const TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'edit')),
         if (_editing) ...[
           ListTile(leading: const Icon(Icons.add_circle_outline, color: Color(0xFF7CFC9B)),
-            title: const Text('➕ 添加控件（含 C=AB / Z=XY 组合键）', style: TextStyle(fontSize: 13)),
+            title: const Text('➕ 添加控件（摇杆/方向键/A·B·X·Y…）', style: TextStyle(fontSize: 13)),
             onTap: () => Navigator.pop(ctx, 'add')),
           ListTile(leading: const Icon(Icons.restore),
             title: const Text('♻️ 恢复默认布局（摇杆）', style: TextStyle(fontSize: 13)),
@@ -719,6 +714,7 @@ class _NesGamePageState extends State<NesGamePage> {
         _minimize();
         break;
       case 'add':
+        _setEditing(true);
         _addMenu();
         break;
       case 'restore':

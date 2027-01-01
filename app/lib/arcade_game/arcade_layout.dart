@@ -139,20 +139,8 @@ class ArcadeLayout {
             final it = ArcadeCtlItem.fromJson(e);
             if (it != null) items.add(it);
           }
-          if (items.isNotEmpty) {
-            // 旧布局增量补上 X 连跳 / Y 连发，不覆盖用户自定义控件
-            var added = false;
-            if (!items.any((e) => e.type == ArcadeCtlType.turboX)) {
-              items.add(ArcadeCtlItem(type: ArcadeCtlType.turboX, x: 176, y: 566, w: 54, h: 48));
-              added = true;
-            }
-            if (!items.any((e) => e.type == ArcadeCtlType.turboY)) {
-              items.add(ArcadeCtlItem(type: ArcadeCtlType.turboY, x: 254, y: 568, w: 54, h: 48));
-              added = true;
-            }
-            if (added) await save(items, key: kk);
-            return items;
-          }
+          // 完全按用户保存的布局还原：删掉的键不会自己回来，空布局也允许
+          return items;
         }
       }
     } catch (_) {}
