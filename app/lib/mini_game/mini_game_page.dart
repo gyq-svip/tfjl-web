@@ -429,8 +429,11 @@ class _MiniGamePageState extends State<MiniGamePage> {
         ListTile(dense: true, leading: const Icon(Icons.tune, color: Color(0xFFCE93D8)),
           title: const Text('🎚 手感设置（球速 / 左右连移延迟）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'tune')),
+        ListTile(dense: true, leading: const Icon(Icons.casino, color: Color(0xFFFFB74D)),
+          title: const Text('🎲 切换内置游戏（打砖块 / 俄罗斯方块 / 贪吃蛇 / 2048）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'game')),
         ListTile(dense: true, leading: const Icon(Icons.swap_horiz, color: Color(0xFF64B5F6)),
-          title: const Text('🎮 切换模拟器 / 内置游戏', style: TextStyle(fontSize: 13)),
+          title: const Text('🎮 切换模拟器（NES / GBA / 街机）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'emu')),
       ]))),
     );
@@ -443,6 +446,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
       setState(() => _items = ArcadeLayout.miniDefaults());
       await _persistLayout();
       _toast('已恢复与街机一致的默认布局');
+    } else if (act == 'game') {
+      _pickGame();
     } else if (act == 'emu') {
       await switchEmulatorFromTitle(context, 'arcade');
     } else if (act == 'tune') {
@@ -619,21 +624,37 @@ class _MiniGamePageState extends State<MiniGamePage> {
                     onPressed: () { _engine.paused = !_engine.paused; _frameNotifier.value++; }),
               ]),
             ),
-            // 状态条
+            // 状态条 + 一键切换内置游戏
             ValueListenableBuilder<int>(
               valueListenable: _frameNotifier,
               builder: (_, __, ___) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
-                child: Column(children: [
-                  Text('分数 ${_engine.score} · 最高 ${_engine.best} · '
-                      '${_engine.kind == "breakout" ? "生命 ${_engine.extra} · 第 ${_engine.level} 关"
-                          : (_engine.kind == "tetris" ? "消行 ${_engine.extra} · 等级 ${_engine.level}"
-                              : (_engine.kind == "snake" ? "长度 ${_engine.extra + 3} · 等级 ${_engine.level}"
-                                  : "最大块 ${_engine.extra}"))}',
-                      style: const TextStyle(color: Colors.white, fontSize: 11.5)),
-                  Text(_engine.message.isNotEmpty ? _engine.message : _engine.hint,
-                      style: const TextStyle(color: Colors.white60, fontSize: 9.5),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('分数 ${_engine.score} · 最高 ${_engine.best} · '
+                        '${_engine.kind == "breakout" ? "生命 ${_engine.extra} · 砖 ${_engine is BreakoutEngine ? (_engine as BreakoutEngine).aliveBricks : 0}"
+                            : (_engine.kind == "tetris" ? "消行 ${_engine.extra} · 等级 ${_engine.level}"
+                                : (_engine.kind == "snake" ? "长度 ${_engine.extra + 3} · 等级 ${_engine.level}"
+                                    : "最大块 ${_engine.extra}"))}',
+                        style: const TextStyle(color: Colors.white, fontSize: 11.5)),
+                    Text(_engine.message.isNotEmpty ? _engine.message : _engine.hint,
+                        style: const TextStyle(color: Colors.white60, fontSize: 9.5),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ])),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: _pickGame,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xDDFFB74D),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text('🎲 换游戏',
+                          style: TextStyle(color: Color(0xFF2B2108), fontSize: 10.5, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
                 ]),
               ),
             ),

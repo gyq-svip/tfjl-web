@@ -46,7 +46,7 @@ class PoolCard {
 }
 
 class AppData {
-  static const appVersion = '2.3.9';
+  static const appVersion = '2.4.0';
   static final AppData I = AppData._();
   AppData._();
 
