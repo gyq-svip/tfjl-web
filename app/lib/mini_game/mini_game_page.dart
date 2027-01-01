@@ -166,12 +166,14 @@ class _MiniGamePageState extends State<MiniGamePage> {
     if (_engine is TetrisEngine) (_engine as TetrisEngine).dasDelay = _dasDelay;
     setState(() {});
     _frameNotifier.value++;
+    MiniSfx.I.ensure();
     _loadPrefs();
     Telemetry.I.action('emu_play', {'system': 'arcade', 'game': 'builtin:$kind'});
   }
 
   /// 物理键按下/松开 → 按自定义映射分发到引擎动作
   void _firePhysical(String physical, bool down) {
+    if (down && !MiniSfx.I.isReady) MiniSfx.I.ensure();
     if (down) _activePhysical.add(physical);
     else _activePhysical.remove(physical);
     for (final action in _actions.keys) {
@@ -427,6 +429,9 @@ class _MiniGamePageState extends State<MiniGamePage> {
         ListTile(dense: true, leading: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
           title: const Text('⌨️ 按键功能设置（A/B 自定义）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keys')),
+        ListTile(dense: true, leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
+          title: const Text('💾 存档卡槽（3 个）', style: TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'save')),
         ListTile(dense: true, leading: const Icon(Icons.restore, color: Color(0xFFFF8A80)),
           title: const Text('↩ 恢复默认布局', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
@@ -449,6 +454,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
       await _enterEdit();
     } else if (act == 'keys') {
       _keyMapMenu();
+    } else if (act == 'save') {
+      _showSaveMenu();
     } else if (act == 'reset') {
       setState(() => _items = ArcadeLayout.miniDefaults());
       await _persistLayout();
@@ -622,19 +629,17 @@ class _MiniGamePageState extends State<MiniGamePage> {
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
+                IconButton(tooltip: '游戏库 / 切换内置游戏', icon: const Icon(Icons.sports_esports, color: Color(0xFF4ECDC4)),
+                    onPressed: _pickGame),
                 IconButton(tooltip: '编辑布局', icon: Icon(Icons.edit,
                     color: _editing ? const Color(0xFF7CFC9B) : Colors.white70),
                     onPressed: () async {
                       if (!_editing) { await _enterEdit(); }
                       else { setState(() => _editing = false); await _persistLayout(); }
                     }),
-                IconButton(tooltip: '按键功能设置', icon: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
-                    onPressed: _keyMapMenu),
                 IconButton(tooltip: '声音开关', icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off,
                     color: _soundOn ? const Color(0xFF4ECDC4) : Colors.white54),
                     onPressed: _toggleSound),
-                IconButton(tooltip: '存档卡槽', icon: const Icon(Icons.save, color: Color(0xFFFFD24A)),
-                    onPressed: _showSaveMenu),
                 IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, color: Colors.white),
                     onPressed: _moreMenu),
                 IconButton(tooltip: '暂停', icon: Icon(_engine.paused ? Icons.play_arrow : Icons.pause, color: Colors.white70),
@@ -649,7 +654,8 @@ class _MiniGamePageState extends State<MiniGamePage> {
                 child: Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('分数 ${_engine.score} · 最高 ${_engine.best} · '
-                        '${_engine.kind == "breakout" ? "生命 ${_engine.extra} · 砖 ${_engine is BreakoutEngine ? (_engine as BreakoutEngine).aliveBricks : 0}"
+                        '${_engine.kind == "breakout"
+                            ? "∞ 命 · 第 ${_engine.level} 关 · 第 ${(_engine as BreakoutEngine).wave} 波 · ${(_engine as BreakoutEngine).shapeName}"
                             : (_engine.kind == "tetris" ? "消行 ${_engine.extra} · 等级 ${_engine.level}"
                                 : (_engine.kind == "snake" ? "长度 ${_engine.extra + 3} · 等级 ${_engine.level}"
                                     : "最大块 ${_engine.extra}"))}',

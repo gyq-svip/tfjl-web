@@ -56,10 +56,6 @@ class _GbaGamePageState extends State<GbaGamePage> {
   bool _editing = false;
   bool _landscape = false; // 横竖屏自由切换（与 NES 一致，默认竖屏）
   static const _orientKey = 'tfjl_gba_orient_v1';
-  Offset? _dragStart;
-  double? _dragX, _dragY, _dragW, _dragH;
-  bool _dragResize = false;
-  GbaCtlItem? _dragItem;
 
   final ValueNotifier<ui.Image?> _frameNotifier = ValueNotifier<ui.Image?>(null);
   // 每帧只刷新游戏画面这一小块，不再整页 setState
@@ -649,25 +645,21 @@ class _GbaGamePageState extends State<GbaGamePage> {
   }
 
   void _startDrag(PointerDownEvent e, GbaCtlItem item, double scale, bool resize) {
-    _dragStart = e.position;
-    _dragItem = item;
-    _dragResize = resize;
-    _dragX = item.x; _dragY = item.y; _dragW = item.w; _dragH = item.h;
-  }
-
-  void _moveDrag(PointerMoveEvent e, GbaCtlItem item, double scale, bool resize) {
-    if (_dragStart == null || _dragItem != item || _dragResize != resize) return;
-    final dx = (e.position.dx - _dragStart!.dx) / scale;
-    final dy = (e.position.dy - _dragStart!.dy) / scale;
-    setState(() {
-      if (resize) {
-        item.w = (_dragW! + dx).clamp(36.0, GbaLayout.baseW - item.x);
-        item.h = (_dragH! + dy).clamp(26.0, GbaLayout.baseH - item.y);
-      } else {
-        item.x = (_dragX! + dx).clamp(0.0, GbaLayout.baseW - item.w);
-        item.y = (_dragY! + dy).clamp(0.0, GbaLayout.baseH - item.h);
-      }
-    });
+    final sx = item.x, sy = item.y, sw = item.w, sh = item.h;
+    GameControlAdd.startDrag(context, startGlobal: e.position, scale: scale,
+      onUpdate: (dx, dy, finished) {
+        if (!mounted) return;
+        if (finished) { _persistLayout(); return; }
+        setState(() {
+          if (resize) {
+            item.w = (sw + dx).clamp(36.0, GbaLayout.baseW - item.x);
+            item.h = (sh + dy).clamp(26.0, GbaLayout.baseH - item.y);
+          } else {
+            item.x = (sx + dx).clamp(0.0, GbaLayout.baseW - item.w);
+            item.y = (sy + dy).clamp(0.0, GbaLayout.baseH - item.h);
+          }
+        });
+      });
   }
 
   Future<void> _toggleSound() async {
@@ -814,8 +806,6 @@ class _GbaGamePageState extends State<GbaGamePage> {
       Positioned.fill(
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, false),
-          onPointerMove: (e) => _moveDrag(e, item, scale, false),
-          onPointerUp: (_) => _persistLayout(),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
@@ -844,8 +834,6 @@ class _GbaGamePageState extends State<GbaGamePage> {
         right: 0, bottom: 0,
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, true),
-          onPointerMove: (e) => _moveDrag(e, item, scale, true),
-          onPointerUp: (_) => _persistLayout(),
           child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),

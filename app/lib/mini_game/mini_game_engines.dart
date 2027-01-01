@@ -52,7 +52,7 @@ class BreakoutEngine extends MiniEngine {
   @override
   String get title => '打砖块';
   @override
-  String get hint => '← → 长挡板 · A 发球 · B 加速 · 打穿顶部爆发多球连锁';
+  String get hint => '∞ 命 · ← → 长挡板 · 打穿顶部爆发多球 · 图形逐关变难';
 
   static const double cw = 320;
   static const double ch = 400;
@@ -73,15 +73,18 @@ class BreakoutEngine extends MiniEngine {
   List<int> alive = List<int>.filled(bcols * brows, 0);
   final List<int> _chain = [];
   bool _burstDone = false;
+  double _burstCooldown = 0;
   double _autoLaunchAcc = 0;
   double _sfxAcc = 0;
   int _aliveCount = 0;
+  int wave = 0; // 本关冲顶爆发的波次
   final Set<String> _held = {};
 
   int get totalBricks => bcols * brows;
   int get aliveBricks => _aliveCount;
   bool get burstDone => _burstDone;
   bool get stuck => balls.isNotEmpty && balls.every((b) => b.stuck);
+  double get speedFactor => 1.0 + (level - 1).clamp(0, 30) * 0.012; // 每关只加 1.2% 球速
 
   static int idx(int c, int r) => r * bcols + c;
   static bool isBomb(int i) => (i % 37 == 0) || (i % 101 == 0);
@@ -95,8 +98,9 @@ class BreakoutEngine extends MiniEngine {
   @override
   void reset() {
     score = 0;
-    extra = 3;
+    extra = 0; // 无限命：不扣命、不 game over
     level = 1;
+    wave = 0;
     over = false;
     paused = false;
     message = '';
@@ -107,31 +111,77 @@ class BreakoutEngine extends MiniEngine {
     _makeBricks();
   }
 
+  /// 12 种不同图形，难度由形状密度决定；每 12 关才升一档，缓慢加难，
+  /// 且每种图形都留有通往顶部的缝隙/通道，保证能冲顶爆发。
+  static const List<String> shapeNames = [
+    '宽通道', '双塔', '菱形', 'V 字', '棋盘', '阶梯',
+    '拱门', '十字', '蜂窝', '波浪', '漏斗', '密阵带缝',
+  ];
+
+  String get shapeName => shapeNames[(level - 1) % shapeNames.length];
+
+  /// 直接切到指定关卡并生成对应图形（无限关，也便于测试各形状）
+  void startLevel(int n) {
+    level = n.clamp(1, 9999);
+    _makeBricks();
+    balls.clear();
+    balls.add(MiniBall(paddleX + paddleW / 2, paddleY - 8, 105, -145, true));
+    _autoLaunchAcc = 0;
+    message = '第 $level 关 · 图形：$shapeName';
+  }
+
+  bool _brickAt(int r, int c, int pattern, int tier) {
+    final x = (c - (bcols - 1) / 2) / (bcols / 2);
+    final y = (r - (brows - 1) / 2) / (brows / 2);
+    // 随关卡轮次极缓慢收窄通道（最多收窄 2 格），始终保持可冲顶
+    final gap = (tier > 4 ? 2 : tier);
+    switch (pattern) {
+      case 0: // 宽通道（最易）
+        return (c - 11 - gap).abs() > 2 && (r % 7) != 6;
+      case 1: // 双塔
+        return c <= 5 + gap || c >= bcols - 6 - gap;
+      case 2: // 菱形
+        return x.abs() + y.abs() <= 1.12 - tier * 0.02;
+      case 3: // V 字 + 横缝
+        return ((c - r * 0.7).abs() < 3 || (c - (bcols - 1 - r * 0.7)).abs() < 3) && (r % 6) != 5;
+      case 4: // 棋盘
+        return (r + c) % 2 == 0;
+      case 5: // 阶梯（左右交错，留斜通道）
+        return ((c + r) % 9) >= gap && ((c + r) % 9) < 8;
+      case 6: // 拱门
+        return !(c >= 9 - gap && c <= 14 + gap && r > 6);
+      case 7: // 十字
+        return (c - 11.5).abs() <= 3 + gap || (r - 16).abs() <= 3 + gap;
+      case 8: // 蜂窝（错行 + 小孔）
+        return ((c + (r.isOdd ? 1 : 0)) % 5) != 0 && (r % 8) != 7;
+      case 9: // 波浪
+        return ((r - 10 - 5 * math.sin(c * 0.6)).abs() > 3 - gap * 0.4);
+      case 10: // 漏斗（顶部开口大，越往下越密）
+        return c <= 3 + (r * 0.35) || c >= bcols - 4 - (r * 0.35) || (r % 5) == 3;
+      default: // 密阵带缝（最难，但每 4 行留 1 行空）
+        return (r % 4) != 3 && ((c + r) % 7) != 0;
+    }
+  }
+
   void _makeBricks() {
-    alive = List<int>.filled(totalBricks, 1);
-    final pattern = (level - 1) % 4;
+    alive = List<int>.filled(totalBricks, 0);
+    final pattern = (level - 1) % shapeNames.length;
+    final tier = (level - 1) ~/ shapeNames.length;
     int count = 0;
     for (int r = 0; r < brows; r++) {
       for (int c = 0; c < bcols; c++) {
-        bool on = true;
-        switch (pattern) {
-          case 1: // 钻石
-            on = ((r - brows / 2).abs() / (brows / 2) + (c - bcols / 2).abs() / (bcols / 2)) <= 1.15;
-            break;
-          case 2: // 中央拱门通道（方便打穿顶部）
-            on = !(c >= 10 && c <= 13 && r > 8);
-            break;
-          case 3: // 斜纹通道
-            on = ((c + r) % 11) != 0;
-            break;
+        // 最顶两行始终留通道，让球一定能打穿到顶部触发爆发
+        if (r < 2 && (pattern == 0 || pattern == 6 || pattern == 10)) continue;
+        if (_brickAt(r, c, pattern, tier)) {
+          alive[idx(c, r)] = 1;
+          count++;
         }
-        if (!on) alive[idx(c, r)] = 0;
-        else count++;
       }
     }
     _aliveCount = count;
     _chain.clear();
     _burstDone = false;
+    wave = 0;
   }
 
   void _launch() {
@@ -164,19 +214,21 @@ class BreakoutEngine extends MiniEngine {
   void _burst() {
     if (_burstDone) return;
     _burstDone = true;
-    final n = (36 + level * 4).clamp(36, 70);
+    _burstCooldown = 2.2; // 冷却后可触发下一波，波次持续递增
+    wave += 1;
+    final n = (30 + level * 2).clamp(30, 56);
     for (int k = 0; k < n && balls.length < maxBalls; k++) {
       final x = bx0 + ((k % bcols) + 0.5) * cellW;
       final y = by0 + cellH * 1.2 + (k % 3) * 3;
       final angle = -1.25 + (k / n) * 2.5;
-      final spd = (125 + (k % 7) * 12) * ballFactor;
+      final spd = (125 + (k % 7) * 12) * ballFactor * speedFactor;
       balls.add(MiniBall(x, y, spd * math.sin(angle), spd * math.cos(angle) + 25));
     }
     for (int c = 0; c < bcols; c++) {
       _chain.add(c);
       _chain.add(bcols + c);
     }
-    message = '💥 冲顶爆发！${balls.length} 个小球连锁碰撞';
+    message = '💥 第 $wave 波冲顶爆发！${balls.length} 球连锁';
     MiniSfx.I.play('gold');
   }
 
@@ -207,6 +259,11 @@ class BreakoutEngine extends MiniEngine {
     if (_held.contains('right')) paddleX = (paddleX + paddleSpeed * dt).clamp(0.0, cw - paddleW);
     final boost = _held.contains('b') ? 1.45 : 1.0;
     _sfxAcc += dt;
+    if (_burstCooldown > 0) {
+      _burstCooldown -= dt;
+      if (_burstCooldown <= 0) _burstDone = false;
+    }
+    final vel = ballFactor * speedFactor;
 
     // 连锁坍塌：每帧最多处理 16 块，形成可见的连锁蔓延而不是一次性清空
     for (int k = 0; k < 16 && _chain.isNotEmpty; k++) {
@@ -223,8 +280,8 @@ class BreakoutEngine extends MiniEngine {
         ball.y = paddleY - 8;
         continue;
       }
-      ball.x += ball.vx * dt * boost * ballFactor;
-      ball.y += ball.vy * dt * boost * ballFactor;
+      ball.x += ball.vx * dt * boost * vel;
+      ball.y += ball.vy * dt * boost * vel;
       if (ball.x < 3.5) { ball.x = 3.5; ball.vx = ball.vx.abs(); }
       if (ball.x > cw - 3.5) { ball.x = cw - 3.5; ball.vx = -ball.vx.abs(); }
       if (ball.y < 3.5) { ball.y = 3.5; ball.vy = ball.vy.abs(); }
@@ -279,16 +336,10 @@ class BreakoutEngine extends MiniEngine {
     }
 
     if (balls.isEmpty) {
-      extra -= 1;
-      if (extra <= 0) {
-        over = true;
-        message = '游戏结束 · 按 A 重新开始';
-        MiniSfx.I.play('lose');
-      } else {
-        balls.add(MiniBall(paddleX + paddleW / 2, paddleY - 8, 105, -145, true));
-        _autoLaunchAcc = 0;
-        message = '剩余生命 $extra · 自动发球';
-      }
+      // 无限命：球掉光立刻补发，不扣命、不结束
+      balls.add(MiniBall(paddleX + paddleW / 2, paddleY - 8, 105, -145, true));
+      _autoLaunchAcc = 0;
+      message = '∞ 命 · 自动补球继续';
     }
     if (_aliveCount <= 0) {
       level += 1;
@@ -299,7 +350,7 @@ class BreakoutEngine extends MiniEngine {
         ..add(nb);
       nb.stuck = true;
       _autoLaunchAcc = 0;
-      message = '🎉 过关！第 $level 关';
+      message = '🎉 第 $level 关 · 图形：${shapeNames[(level - 1) % shapeNames.length]}';
       MiniSfx.I.play('clear');
     }
   }
@@ -309,6 +360,7 @@ class BreakoutEngine extends MiniEngine {
         'score': score,
         'extra': extra,
         'level': level,
+        'wave': wave,
         'paddleX': paddleX,
         'burst': _burstDone ? 1 : 0,
         'balls': balls.map((b) => [b.x, b.y, b.vx, b.vy, b.stuck ? 1 : 0]).toList(),
@@ -320,6 +372,7 @@ class BreakoutEngine extends MiniEngine {
     score = (d['score'] as num?)?.toInt() ?? 0;
     extra = (d['extra'] as num?)?.toInt() ?? 3;
     level = (d['level'] as num?)?.toInt() ?? 1;
+    wave = (d['wave'] as num?)?.toInt() ?? 0;
     paddleX = (d['paddleX'] as num?)?.toDouble() ?? (cw - paddleW) / 2;
     _burstDone = (d['burst'] as num?)?.toInt() == 1;
     balls.clear();
@@ -442,6 +495,25 @@ class _BreakoutPainter extends CustomPainter {
     for (final ball in e.balls) {
       canvas.drawCircle(Offset(ball.x, ball.y), 3.2, ballPaint);
     }
+    // 右侧关卡 / 波次 / 球数面板
+    final hud = Rect.fromLTWH(236, 318, 78, 42);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(hud, const Radius.circular(6)),
+      Paint()..color = const Color(0xAA0E1628),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(hud, const Radius.circular(6)),
+      Paint()..style = PaintingStyle.stroke..color = const Color(0x66FFD24A)..strokeWidth = 0.8,
+    );
+    TextPainter(
+      text: TextSpan(
+        text: '第 ${e.level} 关\n第 ${e.wave} 波 · ${e.balls.length} 球',
+        style: const TextStyle(color: Color(0xFFFFD24A), fontSize: 9.5, fontWeight: FontWeight.bold, height: 1.35),
+      ),
+      textAlign: TextAlign.right,
+      textDirection: ui.TextDirection.ltr,
+    )..layout(maxWidth: 74)
+      ..paint(canvas, Offset(240, 322));
     if (e.stuck) {
       final tp = TextPainter(
         text: const TextSpan(text: '按 A / Space 发球', style: TextStyle(color: Colors.white70, fontSize: 13)),
@@ -547,7 +619,10 @@ class TetrisEngine extends MiniEngine {
   }
 
   void _move(int dx) {
-    if (fits(curType, curRot, curX + dx, curY)) curX += dx;
+    if (fits(curType, curRot, curX + dx, curY)) {
+      curX += dx;
+      MiniSfx.I.play('move');
+    }
   }
 
   void _merge() {
@@ -637,8 +712,10 @@ class TetrisEngine extends MiniEngine {
     dropAcc += dt * (_held.contains('x') || _held.contains('down') ? 7.0 : 1.0);
     if (dropAcc >= interval) {
       dropAcc = 0;
-      if (fits(curType, curRot, curX, curY + 1)) curY++;
-      else _merge();
+      if (fits(curType, curRot, curX, curY + 1)) {
+        curY++;
+        if (_held.contains('x') || _held.contains('down')) MiniSfx.I.play('move');
+      } else _merge();
     }
   }
 

@@ -100,4 +100,35 @@ class GameControlAdd {
       ),
     );
   }
+
+  /// 四端共用：全屏 Overlay 捕获拖动/缩放，避免拖出控件范围后丢失 pointer move 导致位置错乱。
+  /// [onUpdate] 回调 (dx, dy, finished)，dx/dy 为换算到 360x620 画布逻辑坐标的增量。
+  static void startDrag(
+    BuildContext context, {
+    required Offset startGlobal,
+    required double scale,
+    required void Function(double dx, double dy, bool finished) onUpdate,
+  }) {
+    OverlayEntry? entry;
+    entry = OverlayEntry(
+      builder: (_) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerMove: (e) => onUpdate(
+          (e.position.dx - startGlobal.dx) / scale,
+          (e.position.dy - startGlobal.dy) / scale,
+          false,
+        ),
+        onPointerUp: (_) {
+          onUpdate(0, 0, true);
+          entry?.remove();
+        },
+        onPointerCancel: (_) {
+          onUpdate(0, 0, true);
+          entry?.remove();
+        },
+        child: const SizedBox.expand(),
+      ),
+    );
+    Overlay.of(context).insert(entry);
+  }
 }

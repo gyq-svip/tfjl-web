@@ -60,10 +60,6 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   bool _editing = false;
   bool _landscape = false;
   static const _orientKey = 'tfjl_arcade_orient_v1';
-  Offset? _dragStart;
-  double? _dragX, _dragY, _dragW, _dragH;
-  bool _dragResize = false;
-  ArcadeCtlItem? _dragItem;
 
   final ValueNotifier<ui.Image?> _frameNotifier = ValueNotifier<ui.Image?>(null);
   late final VoidCallback _frameCb = () {
@@ -428,32 +424,6 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   }
 
   // ==================== 游戏库（本地核心/BIOS 导入） ====================
-  Future<void> _builtinSheet() async {
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A34),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text('🎲 内置街机游戏（原创 · 点开即玩）',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFFFB74D)))),
-        ListTile(dense: true,
-          leading: const Icon(Icons.casino, color: Color(0xFFFF8A80)),
-          title: const Text('🧱 打砖块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-          subtitle: const Text('自动发球 · ← → 移动挡板 · 3 存档卡槽',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
-          onTap: () => Navigator.pop(ctx, 'breakout')),
-        ListTile(dense: true,
-          leading: const Icon(Icons.grid_on, color: Color(0xFF64B5F6)),
-          title: const Text('🟦 俄罗斯方块', style: TextStyle(fontSize: 13, color: Color(0xFFE8EAF2))),
-          subtitle: const Text('← → 移动 · A 旋转 · C 速降 · 3 存档卡槽',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9AA4B8))),
-          onTap: () => Navigator.pop(ctx, 'tetris')),
-        const SizedBox(height: 8),
-      ])),
-    );
-    if (pick != null && mounted) _openBuiltin(pick);
-  }
-
   Future<void> _openBuiltin(String kind) async {
     // MaterialPageRoute：iOS 自带交互式左滑返回，且 opaque 不透出 FBNeo 报错帧
     // 返回 'nes'/'gba'/'arcade' 表示用户点了内置游戏顶栏标题要切换模拟器
@@ -499,7 +469,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           child: Text('内置街机游戏（原创 · 点开即玩）',
             style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
         for (final mini in const <Map<String, String>>[
-          {'label': '🧱 打砖块', 'desc': '6 种关卡图形 · 金砖分裂多球 · 3 存档卡槽', 'kind': 'breakout'},
+          {'label': '🧱 打砖块', 'desc': '∞ 命 · 12 种图形渐进 · 冲顶爆发多球 · 3 存档卡槽', 'kind': 'breakout'},
           {'label': '🟦 俄罗斯方块', 'desc': '落点投影 · 左右按一下只走一格 · 按 A 重开', 'kind': 'tetris'},
           {'label': '🐍 贪吃蛇', 'desc': '十字键转向 · 吃食物变长 · 3 存档卡槽', 'kind': 'snake'},
           {'label': '🔢 2048', 'desc': '十字键滑动合并 · 合成 2048', 'kind': '2048'},
@@ -776,25 +746,21 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
   }
 
   void _startDrag(PointerDownEvent e, ArcadeCtlItem item, double scale, bool resize) {
-    _dragStart = e.position;
-    _dragItem = item;
-    _dragResize = resize;
-    _dragX = item.x; _dragY = item.y; _dragW = item.w; _dragH = item.h;
-  }
-
-  void _moveDrag(PointerMoveEvent e, ArcadeCtlItem item, double scale, bool resize) {
-    if (_dragStart == null || _dragItem != item || _dragResize != resize) return;
-    final dx = (e.position.dx - _dragStart!.dx) / scale;
-    final dy = (e.position.dy - _dragStart!.dy) / scale;
-    setState(() {
-      if (resize) {
-        item.w = (_dragW! + dx).clamp(36.0, ArcadeLayout.baseW - item.x);
-        item.h = (_dragH! + dy).clamp(26.0, ArcadeLayout.baseH - item.y);
-      } else {
-        item.x = (_dragX! + dx).clamp(0.0, ArcadeLayout.baseW - item.w);
-        item.y = (_dragY! + dy).clamp(0.0, ArcadeLayout.baseH - item.h);
-      }
-    });
+    final sx = item.x, sy = item.y, sw = item.w, sh = item.h;
+    GameControlAdd.startDrag(context, startGlobal: e.position, scale: scale,
+      onUpdate: (dx, dy, finished) {
+        if (!mounted) return;
+        if (finished) { _persistLayout(); return; }
+        setState(() {
+          if (resize) {
+            item.w = (sw + dx).clamp(36.0, ArcadeLayout.baseW - item.x);
+            item.h = (sh + dy).clamp(26.0, ArcadeLayout.baseH - item.y);
+          } else {
+            item.x = (sx + dx).clamp(0.0, ArcadeLayout.baseW - item.w);
+            item.y = (sy + dy).clamp(0.0, ArcadeLayout.baseH - item.h);
+          }
+        });
+      });
   }
 
   Future<void> _toggleSound() async {
@@ -877,12 +843,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
               const Icon(Icons.keyboard_arrow_down, size: 14, color: Color(0xFF7CFC9B)),
             ])),
         ),
-        // 与 NES / GBA 保持一致的顶部按钮顺序；内置游戏常驻，ROM 报错时也能进
+        // 与 NES / GBA / 内置游戏保持一致的顶部按钮顺序；游戏库任何时候都可打开
         actions: [
-          IconButton(tooltip: '内置街机游戏（打砖块 / 俄罗斯方块）', icon: const Icon(Icons.casino, size: 20, color: Color(0xFFFFB74D)),
-            onPressed: _builtinSheet),
-          IconButton(tooltip: '游戏库 / 导入核心文件', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
-            onPressed: _coreReady ? _romMenu : null),
+          IconButton(tooltip: '游戏库 / 导入核心文件 / 内置街机游戏', icon: const Icon(Icons.sports_esports, size: 20, color: Color(0xFF4ECDC4)),
+            onPressed: _romMenu),
           IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _coreReady ? _pickLocalRom : null),
           IconButton(tooltip: '存档（3 个卡槽）', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
@@ -938,8 +902,6 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       Positioned.fill(
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, false),
-          onPointerMove: (e) => _moveDrag(e, item, scale, false),
-          onPointerUp: (_) => _persistLayout(),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
@@ -968,8 +930,6 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         right: 0, bottom: 0,
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, true),
-          onPointerMove: (e) => _moveDrag(e, item, scale, true),
-          onPointerUp: (_) => _persistLayout(),
           child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),

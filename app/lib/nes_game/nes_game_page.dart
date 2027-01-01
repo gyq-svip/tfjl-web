@@ -834,22 +834,6 @@ class _NesGamePageState extends State<NesGamePage> {
                   height: (landscape ? item.w : item.h) * scale,
                   child: _itemFrame(item, scale),
                 ),
-              // 单独保存进度按钮（编辑布局时隐藏，不挡控件）
-              if (!_editing)
-                Positioned(
-                  right: 8 * scale, top: 8 * scale,
-                  child: GestureDetector(
-                    onTap: _saveMenu,
-                    child: Container(
-                      width: 34 * scale, height: 34 * scale,
-                      decoration: BoxDecoration(
-                        color: const Color(0xCC1A1A34), shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xAAFFD24A), width: 1.2),
-                      ),
-                      child: Icon(Icons.save, size: 18 * scale, color: const Color(0xFFFFD24A)),
-                    ),
-                  ),
-                ),
             ]),
           ),
         );
@@ -866,8 +850,6 @@ class _NesGamePageState extends State<NesGamePage> {
       Positioned.fill(
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, false),
-          onPointerMove: (e) => _moveDrag(e, item, scale, false),
-          onPointerUp: (_) => _persist(),
           child: Container(decoration: BoxDecoration(
             border: Border.all(color: const Color(0xFF7CFC9B), width: 1.2),
           ), alignment: Alignment.topLeft,
@@ -890,8 +872,6 @@ class _NesGamePageState extends State<NesGamePage> {
         right: 0, bottom: 0,
         child: Listener(
           onPointerDown: (e) => _startDrag(e, item, scale, true),
-          onPointerMove: (e) => _moveDrag(e, item, scale, true),
-          onPointerUp: (_) => _persist(),
           child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),
@@ -899,31 +879,23 @@ class _NesGamePageState extends State<NesGamePage> {
     ]);
   }
 
-  Offset? _dragStart;
-  double? _dragX, _dragY, _dragW, _dragH;
-  bool _dragResize = false;
-  NesWidgetItem? _dragItem;
 
   void _startDrag(PointerDownEvent e, NesWidgetItem item, double scale, bool resize) {
-    _dragStart = e.localPosition;
-    _dragItem = item;
-    _dragResize = resize;
-    _dragX = item.x; _dragY = item.y; _dragW = item.w; _dragH = item.h;
-  }
-
-  void _moveDrag(PointerMoveEvent e, NesWidgetItem item, double scale, bool resize) {
-    if (_dragStart == null || _dragItem != item || _dragResize != resize) return;
-    final dx = (e.localPosition.dx - _dragStart!.dx) / scale;
-    final dy = (e.localPosition.dy - _dragStart!.dy) / scale;
-    setState(() {
-      if (resize) {
-        item.w = (_dragW! + dx).clamp(40.0, nesCanvasBaseW - item.x);
-        item.h = (_dragH! + dy).clamp(40.0, nesCanvasBaseH - item.y);
-      } else {
-        item.x = (_dragX! + dx).clamp(0.0, nesCanvasBaseW - item.w);
-        item.y = (_dragY! + dy).clamp(0.0, nesCanvasBaseH - item.h);
-      }
-    });
+    final sx = item.x, sy = item.y, sw = item.w, sh = item.h;
+    GameControlAdd.startDrag(context, startGlobal: e.position, scale: scale,
+      onUpdate: (dx, dy, finished) {
+        if (!mounted) return;
+        if (finished) { _persist(); return; }
+        setState(() {
+          if (resize) {
+            item.w = (sw + dx).clamp(40.0, nesCanvasBaseW - item.x);
+            item.h = (sh + dy).clamp(40.0, nesCanvasBaseH - item.y);
+          } else {
+            item.x = (sx + dx).clamp(0.0, nesCanvasBaseW - item.w);
+            item.y = (sy + dy).clamp(0.0, nesCanvasBaseH - item.h);
+          }
+        });
+      });
   }
 
   Widget _buildItem(NesWidgetItem item, double scale) {
