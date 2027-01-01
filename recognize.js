@@ -850,7 +850,7 @@
             </div>
             <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
               <thead><tr style="text-align:left;color:#90caf9;">
-                <th style="padding:4px;">#</th><th>OCR原文</th><th>英雄</th><th>校验(100库)</th><th>操作</th>
+                <th style="padding:4px;">#</th><th>OCR原文</th><th>英雄</th><th>校验(100库)</th><th>操作</th><th style="padding:4px;" title="勾选参与减伤计算">减伤</th>
               </tr></thead>
               <tbody id="recBody"></tbody>
             </table>
@@ -902,42 +902,46 @@
       }
     }
 
-    // 识别结果减伤展示（与脚本解析面板的减伤计算一致：前7 + 全 + 单卡明细，可切换减伤表）
+    // 识别结果减伤展示（按每行复选框勾选计算，区分洗炼总减伤与其他减伤，可切换减伤表）
     function renderRecDr(results){
       const card = $('recDrCard');
       if(!card) return;
       if(typeof window.calculateDamageReductionForCards !== 'function'){ card.style.display = 'none'; return; }
       if(window.loadDamageReductionData) window.loadDamageReductionData();
-      const heroes = (results||[]).filter(r=>!r._deleted && r.valid && r.valid.ok).map(r=>r.hero);
+      const rows = (results||[]).filter(r=>!r._deleted && r.valid && r.valid.ok);
       const isSpirit = (n)=> n.includes('精灵') || n==='幻球' || n==='冰球';
-      const battle = heroes.filter(c=>!isSpirit(c));
-      if(battle.length === 0){ card.style.display = 'none'; return; }
-      // 🔴 当前查看的减伤表（可下拉切换；默认「我的」）
+      const allBattle = rows.map(r=>r.hero).filter(c=>!isSpirit(c));
+      const picked = rows.filter(r=>r._drOn !== false).map(r=>r.hero);
+      const battle = picked.filter(c=>!isSpirit(c));
+      if(allBattle.length === 0){ card.style.display = 'none'; return; }
       let tbl = window._recDrTable;
       if(!tbl || !window.drTables || !window.drTables[tbl]) tbl = (window.drActiveTable) || '我的';
       window._recDrTable = tbl;
-      const allDr = window.calculateDamageReductionForCards(battle, 'my', tbl);
-      const first7 = battle.slice(0,7);
-      const first7Dr = window.calculateDamageReductionForCards(first7, 'my', tbl);
-      let c1 = first7Dr<100?'#ff6b6b':first7Dr<130?'#ffd700':'#4ecdc4';
-      let c2 = allDr<100?'#ff6b6b':allDr<130?'#ffd700':'#4ecdc4';
-      const details = battle.slice(0,15).map(n=>{
+      let bd = null;
+      if(typeof window.getDamageReductionBreakdown === 'function'){
+        try{ bd = window.getDamageReductionBreakdown(battle.map(n=>({name:n})), 'my', tbl); }catch(e){}
+      }
+      if(!bd) bd = { total: window.calculateDamageReductionForCards(battle, 'my', tbl), refine: 0, chariot: 0, xiaoye: 0, qiuzhang: 0, baoku: 0 };
+      const other = parseFloat((bd.chariot + bd.xiaoye + bd.qiuzhang + bd.baoku).toFixed(1));
+      const allDr = window.calculateDamageReductionForCards(allBattle, 'my', tbl);
+      const first7Dr = window.calculateDamageReductionForCards(allBattle.slice(0,7), 'my', tbl);
+      const drColor = (v)=> v<100?'#ff6b6b':v<130?'#ffd700':'#4ecdc4';
+      const details = allBattle.slice(0,15).map(n=>{
         const d = window.calculateDamageReductionForCards([n],'my',tbl,true);
         const c = d<30?'#ff6b6b':d<50?'#ffd700':'#4ecdc4';
-        return `${n}:<b style="color:${c}">${d}%</b>`;
+        const on = picked.includes(n);
+        return `<span style="opacity:${on?1:0.4};text-decoration:${on?'none':'line-through'}">${n}:<b style="color:${c}">${d}%</b></span>`;
       });
-      // 减伤表切换下拉
       let selHtml = '';
       if(typeof window.drTableSelectOptions === 'function'){
         selHtml = `<select id="recDrTableSel" onchange="window.switchRecDrTable(this.value)" title="切换减伤表" style="margin-left:8px;font-size:0.72rem;background:rgba(0,0,0,0.35);border:1px solid rgba(78,205,196,0.4);color:#4ecdc4;padding:2px 6px;border-radius:6px;cursor:pointer;">${window.drTableSelectOptions(tbl)}</select>`;
       }
       card.style.display = 'block';
       card.innerHTML = `<div style="font-size:0.78rem;color:#4ecdc4;font-weight:700;margin-bottom:6px;">🛡️ 识别到的卡 · 减伤${selHtml}</div>
-        <div style="display:flex;gap:14px;font-size:0.92rem;margin-bottom:6px;">
-          <span>前7张：<b style="color:${c1}">${first7Dr}%</b></span>
-          <span>全部：<b style="color:${c2}">${allDr}%</b></span>
-        </div>
-        <div style="font-size:0.74rem;color:rgba(255,255,255,0.75);line-height:1.6;">📋 单卡：${details.join(' ｜ ')}</div>`;
+        <div style="font-size:0.94rem;margin-bottom:4px;">勾选(${battle.length}张) 总减伤：<b style="color:${drColor(bd.total)}">${bd.total}%</b></div>
+        <div style="font-size:0.86rem;color:#ffd700;margin-bottom:4px;">＝ 洗炼总减伤 <b style="color:#ffd700">${bd.refine}%</b> ＋ 其他减伤 <b style="color:#ffab91">${other}%</b></div>
+        <div style="font-size:0.7rem;color:rgba(255,255,255,0.55);margin-bottom:6px;">其他：战车${bd.chariot}% ｜ 小野${bd.xiaoye}% ｜ 酋长${bd.qiuzhang}% ｜ 宝库${bd.baoku}%　（全部 ${allDr}% · 前7张 ${first7Dr}%）</div>
+        <div style="font-size:0.74rem;color:rgba(255,255,255,0.75);line-height:1.6;">📋 单卡洗炼：${details.join(' ｜ ')}</div>`;
     }
     // 识别结果减伤表切换
     window.switchRecDrTable = function(name){
@@ -963,8 +967,17 @@
             <td style="padding:4px;">${r.text}</td>
             <td style="padding:4px;font-weight:600;color:#fff;">${r.hero}</td>
             <td style="padding:4px;">${validCellHtml(r.valid)}</td>
-            <td style="padding:4px;"><button data-del="${r.idx}" title="删除这张（识别多了就删掉）" style="background:rgba(244,67,54,0.25);color:#ff8a80;border:none;border-radius:6px;cursor:pointer;padding:2px 8px;font-size:0.72rem;">✕ 删</button></td>`;
+            <td style="padding:4px;"><button data-del="${r.idx}" title="删除这张（识别多了就删掉）" style="background:rgba(244,67,54,0.25);color:#ff8a80;border:none;border-radius:6px;cursor:pointer;padding:2px 8px;font-size:0.72rem;">✕ 删</button></td>
+            <td style="padding:4px;text-align:center;"><input type="checkbox" data-dr-idx="${r.idx}" ${r._drOn !== false ? 'checked' : ''} title="勾选这张卡参与减伤计算" style="cursor:pointer;accent-color:#4ecdc4;"></td>`;
           tb.appendChild(tr);
+        });
+        // 绑定减伤勾选
+        tb.querySelectorAll('input[data-dr-idx]').forEach(cb=>{
+          cb.onchange = ()=>{
+            const r = results.find(x=>x.idx===+cb.getAttribute('data-dr-idx'));
+            if(r) r._drOn = cb.checked;
+            renderRecDr(results);
+          };
         });
         // 绑定删除
         tb.querySelectorAll('button[data-del]').forEach(b=>{

@@ -9,7 +9,7 @@
   // 兜底映射（manifest 拉取失败时使用）
   const FALLBACK = {
     skinmaker: { src: 'app-skinmaker.js', v: '1', preload: false },
-    recognize: { src: 'recognize.js', v: '8', preload: true },
+    recognize: { src: 'recognize.js', v: '13', preload: true },
     deepsea: { src: 'app-deepsea.js', v: '1', preload: true }
   };
   const loaded = Object.create(null);
