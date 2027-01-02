@@ -1,9 +1,9 @@
 {
   "version": "2.4.6",
-  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.2.apk",
-  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.2.ipa",
-  "body": "新增：NES/GBA 3 个存档卡槽、GBA 屏幕自由缩放拖动、本地游戏多选与返回选择、后台游戏库多选批量上传；优化：模拟器界面与操作统一（默认竖屏、透明动画背景、顶部按钮一致），切换游戏与切模拟器更流畅、云端游戏列表与下载更稳定，修复键盘改键无响应",
-  "updated": "2026-12-27 17:02",
-  "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.3.2.apk",
-  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.3.2.ipa"
+  "apk": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.4.6.apk",
+  "ipa": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.4.6.ipa",
+  "body": "新增：一键连招宏与按住连发/连跳按键；NES/GBA/街机/内置游戏统一可自定义按键布局，摇杆方向键自由添加摆放；内置打砖块（百余种图形、道具与钢砖、无限关卡）、俄罗斯方块、华容道、推箱子；顶栏一键切换模拟器、3 个带日期存档卡槽与 8-bit 音效。修复：切换模拟器按键重叠、按键编辑位置错乱、状态栏遮挡、内置游戏画面卡顿，以及打砖块穿砖/卡球/接球不发射",
+  "updated": "2027-01-02 17:53",
+  "apk2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-android-v2.4.6.apk",
+  "ipa2": "https://gitee.com/dragon-soars-across-the-world_0/tfjl-app-store/releases/download/app-v1/tfjl-ios-v2.4.6.ipa"
 }
