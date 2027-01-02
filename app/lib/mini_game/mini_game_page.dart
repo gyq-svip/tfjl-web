@@ -440,9 +440,9 @@ class _MiniGamePageState extends State<MiniGamePage> {
         ListTile(dense: true, leading: const Icon(Icons.keyboard, color: Color(0xFFFFD24A)),
           title: const Text('⌨️ 按键功能设置（A/B 自定义）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'keys')),
-        ListTile(dense: true, leading: const Icon(Icons.save, color: Color(0xFFFFD24A)),
-          title: const Text('💾 存档卡槽（3 个）', style: TextStyle(fontSize: 13)),
-          onTap: () => Navigator.pop(ctx, 'save')),
+        ListTile(dense: true, leading: Icon(_engine.paused ? Icons.play_arrow : Icons.pause, color: Color(0xFFFFD24A)),
+          title: Text(_engine.paused ? '▶ 继续游戏' : '⏸ 暂停游戏', style: const TextStyle(fontSize: 13)),
+          onTap: () => Navigator.pop(ctx, 'pause')),
         ListTile(dense: true, leading: const Icon(Icons.restore, color: Color(0xFFFF8A80)),
           title: const Text('↩ 恢复默认布局', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'reset')),
@@ -465,8 +465,9 @@ class _MiniGamePageState extends State<MiniGamePage> {
       await _enterEdit();
     } else if (act == 'keys') {
       _keyMapMenu();
-    } else if (act == 'save') {
-      _showSaveMenu();
+    } else if (act == 'pause') {
+      _engine.paused = !_engine.paused;
+      _frameNotifier.value++;
     } else if (act == 'reset') {
       setState(() => _items = ArcadeLayout.miniDefaults());
       await _persistLayout();
@@ -640,13 +641,13 @@ class _MiniGamePageState extends State<MiniGamePage> {
                       if (!_editing) { await _enterEdit(); }
                       else { setState(() => _editing = false); await _persistLayout(); }
                     }),
+                IconButton(tooltip: '存档（3 个卡槽）', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
+                    onPressed: _showSaveMenu),
                 IconButton(tooltip: '声音开关', icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off,
                     color: _soundOn ? const Color(0xFF4ECDC4) : Colors.white54),
                     onPressed: _toggleSound),
                 IconButton(tooltip: '更多设置', icon: const Icon(Icons.more_vert, color: Colors.white),
                     onPressed: _moreMenu),
-                IconButton(tooltip: '暂停', icon: Icon(_engine.paused ? Icons.play_arrow : Icons.pause, color: Colors.white70),
-                    onPressed: () { _engine.paused = !_engine.paused; _frameNotifier.value++; }),
               ]),
             ),
             // 状态条 + 一键切换内置游戏
