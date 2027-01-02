@@ -123,6 +123,8 @@ class BreakoutEngine extends MiniEngine {
   int get steelBricks => alive.where((v) => v == 2).length; // 打不掉的钢砖数
   bool get burstDone => _burstDone;
   bool get stuck => balls.isNotEmpty && balls.every((b) => b.stuck);
+  /// 只要有任意球被磁铁吸住，就允许按 A 发射并提示
+  bool get hasStuckBall => balls.any((b) => b.stuck);
   double get speedFactor => 1.0 + (level - 1).clamp(0, 100) * 0.008; // 每关只 +0.8%
   double get curPaddleW => _wideT > 0 ? paddleW * 1.5 : paddleW;
   double get curVelMul => ballFactor * speedFactor * (_slowT > 0 ? 0.65 : 1.0) * (_fastT > 0 ? 1.3 : 1.0);
@@ -462,6 +464,73 @@ class BreakoutEngine extends MiniEngine {
     return true;
   }
 
+  /// 球与砖块（含钢砖）碰撞：按最小穿透轴把球推出砖外并强制速度朝外，
+  /// 既防止高速穿砖，也防止球嵌在钢砖内上下无限来回弹。
+  void _collideBricks(MiniBall ball) {
+    const r = 3.2;
+    final c0 = ((ball.x - r - bx0) / cellW).floor().clamp(-1, bcols);
+    final c1 = ((ball.x + r - bx0) / cellW).floor().clamp(-1, bcols);
+    final r0 = ((ball.y - r - by0) / cellH).floor().clamp(-1, brows);
+    final r1 = ((ball.y + r - by0) / cellH).floor().clamp(-1, brows);
+    int? hitI;
+    double bestPen = double.infinity;
+    for (int rr = r0; rr <= r1; rr++) {
+      if (rr < 0 || rr >= brows) continue;
+      for (int cc = c0; cc <= c1; cc++) {
+        if (cc < 0 || cc >= bcols) continue;
+        final i = idx(cc, rr);
+        if (alive[i] == 0) continue;
+        final rx = bx0 + cc * cellW;
+        final ry = by0 + rr * cellH;
+        final ox = math.min(ball.x + r - rx, rx + cellW - (ball.x - r));
+        final oy = math.min(ball.y + r - ry, ry + cellH - (ball.y - r));
+        if (ox > 0 && oy > 0 && math.min(ox, oy) < bestPen) {
+          bestPen = math.min(ox, oy);
+          hitI = i;
+        }
+      }
+    }
+    if (hitI == null) return;
+    final cc = hitI % bcols, rr = hitI ~/ bcols;
+    final rx = bx0 + cc * cellW;
+    final ry = by0 + rr * cellH;
+    // 穿透道具直接穿过可破坏砖，但钢砖依然要反弹
+    if (_pierceT > 0 && alive[hitI] == 1) {
+      _destroy(hitI, chain: true, hitX: ball.x, hitY: ball.y);
+      if (_sfxAcc > 0.05) { MiniSfx.I.play('brick'); _sfxAcc = 0; }
+      return;
+    }
+    final oxL = ball.x + r - rx;
+    final oxR = rx + cellW - (ball.x - r);
+    final oyT = ball.y + r - ry;
+    final oyB = ry + cellH - (ball.y - r);
+    final ox = math.min(oxL, oxR), oy = math.min(oyT, oyB);
+    if (ox < oy) {
+      final fromLeft = oxL < oxR;
+      ball.x = fromLeft ? rx - r - 0.05 : rx + cellW + r + 0.05;
+      ball.vx = fromLeft ? -ball.vx.abs() : ball.vx.abs();
+    } else {
+      final fromTop = oyT < oyB;
+      ball.y = fromTop ? ry - r - 0.05 : ry + cellH + r + 0.05;
+      ball.vy = fromTop ? -ball.vy.abs() : ball.vy.abs();
+    }
+    if (alive[hitI] == 2) {
+      // 钢砖只反弹，不消除、不加分、不触发道具或分裂
+      if (_sfxAcc > 0.06) { MiniSfx.I.play('steel'); _sfxAcc = 0; }
+    } else {
+      final bomb = isBomb(hitI);
+      _destroy(hitI, chain: (bomb && _chainBudget <= 0) || (hitI % 11 == 0), hitX: ball.x, hitY: ball.y);
+      if (bomb && balls.length < maxBalls) {
+        balls.add(MiniBall(ball.x, ball.y, ball.vx.abs() + 25, -70));
+        balls.add(MiniBall(ball.x, ball.y, -ball.vx.abs() - 25, -70));
+      }
+      if (_sfxAcc > 0.055) {
+        MiniSfx.I.play(bomb ? 'gold' : 'brick');
+        _sfxAcc = 0;
+      }
+    }
+  }
+
   void _burst() {
     if (_burstDone) return;
     _burstDone = true;
@@ -490,7 +559,7 @@ class BreakoutEngine extends MiniEngine {
     if (key == 'select') { reset(); return; }
     if (key == 'start') { paused = !paused; return; }
     if (paused) return;
-    if (stuck && (key == 'a' || key == 'up')) _launch();
+    if (hasStuckBall && (key == 'a' || key == 'up')) _launch();
   }
 
   @override
@@ -507,19 +576,20 @@ class BreakoutEngine extends MiniEngine {
     _score2xT = math.max(0, _score2xT - dt);
     _multiCooldown = math.max(0, _multiCooldown - dt);
     final pw = curPaddleW;
-    // 磁铁到期后自动把仍粘着的球全部发出，避免「有的球接到了发不出去」
+    // 磁铁到期后自动把仍粘着的球全部发出（即使场上还有其它球在飞）
     final wasMagnet = _magnetT > 0;
     _magnetT = math.max(0, _magnetT - dt);
-    if (wasMagnet && _magnetT <= 0 && stuck) _launch();
-    if (stuck) {
-      final held = balls.where((b) => b.stuck).toList();
-      for (int k = 0; k < held.length; k++) {
-        held[k].x = (paddleX + pw / 2 + (k - (held.length - 1) / 2) * 9).clamp(4.0, cw - 4.0);
-        held[k].y = paddleY - 8;
-      }
-    }
+    if (wasMagnet && _magnetT <= 0) _launch();
     if (_held.contains('left')) paddleX = (paddleX - paddleSpeed * dt).clamp(0.0, cw - pw);
     if (_held.contains('right')) paddleX = (paddleX + paddleSpeed * dt).clamp(0.0, cw - pw);
+    // 被吸住的球始终跟随挡板（必须先更新挡板坐标），避免球留在原地像「发不出去」
+    final heldBalls = balls.where((b) => b.stuck).toList();
+    if (heldBalls.isNotEmpty) {
+      for (int k = 0; k < heldBalls.length; k++) {
+        heldBalls[k].x = (paddleX + pw / 2 + (k - (heldBalls.length - 1) / 2) * 9).clamp(4.0, cw - 4.0);
+        heldBalls[k].y = paddleY - 8;
+      }
+    }
     if (_held.contains('b')) _bHold += dt;
     else _bHold = 0;
     final boost = boostFactor;
@@ -540,86 +610,44 @@ class BreakoutEngine extends MiniEngine {
     final vel = curVelMul;
     for (final ball in List<MiniBall>.from(balls)) {
       if (ball.stuck) continue;
-      ball.x += ball.vx * dt * boost * vel;
-      ball.y += ball.vy * dt * boost * vel;
-      if (ball.x < 3.5) { ball.x = 3.5; ball.vx = ball.vx.abs(); }
-      if (ball.x > cw - 3.5) { ball.x = cw - 3.5; ball.vx = -ball.vx.abs(); }
-      if (ball.y < 3.5) { ball.y = 3.5; ball.vy = ball.vy.abs(); }
-
-      final cc0 = ((ball.x - bx0) / cellW).floor();
-      final rr0 = ((ball.y - by0) / cellH).floor();
-      if (cc0 >= 0 && cc0 < bcols && rr0 >= 0 && rr0 < brows) {
-        if (_pierceT > 0) {
-          final i = idx(cc0, rr0);
-          if (alive[i] == 2) {
-            // 穿透球也打不掉钢砖：反弹
-            ball.vx = -ball.vx;
-            ball.vy = -ball.vy;
-            if (_sfxAcc > 0.06) { MiniSfx.I.play('steel'); _sfxAcc = 0; }
-          } else if (alive[i] == 1) {
-            _destroy(i, chain: true, hitX: ball.x, hitY: ball.y);
-            if (_sfxAcc > 0.05) { MiniSfx.I.play('brick'); _sfxAcc = 0; }
+      // 子步进：每步位移不超过 3px（小于 cellH 8.4 与球半径 3.2），
+      // 防止按住 B 渐进加速 + fast 道具时一帧跨过整排钢砖（隧道穿透）
+      final frameDx = ball.vx * dt * boost * vel;
+      final frameDy = ball.vy * dt * boost * vel;
+      final sub = (math.max(frameDx.abs(), frameDy.abs()) / 3.0).ceil().clamp(1, 24);
+      final subDt = dt / sub;
+      for (int s = 0; s < sub; s++) {
+        ball.x += ball.vx * subDt * boost * vel;
+        ball.y += ball.vy * subDt * boost * vel;
+        if (ball.x < 3.5) { ball.x = 3.5; ball.vx = ball.vx.abs(); }
+        if (ball.x > cw - 3.5) { ball.x = cw - 3.5; ball.vx = -ball.vx.abs(); }
+        if (ball.y < 3.5) { ball.y = 3.5; ball.vy = ball.vy.abs(); }
+        _collideBricks(ball);
+        if (!_burstDone && ball.y <= by0 + cellH * 2) _burst();
+        if (ball.vy > 0 && ball.y >= paddleY - 4 && ball.y <= paddleY + 14 &&
+            ball.x >= paddleX - 4 && ball.x <= paddleX + pw + 4) {
+          ball.y = paddleY - 5;
+          if (_magnetT > 0 && balls.where((b) => b.stuck).length < 3) {
+            ball.stuck = true;
+            message = '🧲 吸球 · 按 A 瞄准发球';
+            MiniSfx.I.play('paddle');
+          } else {
+            final hit = ((ball.x - paddleX) / pw - 0.5).clamp(-0.5, 0.5);
+            final spd = math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy).clamp(100.0, 210.0);
+            final ang = hit * 1.35;
+            ball.vx = spd * math.sin(ang);
+            ball.vy = -spd * math.cos(ang);
+            if (_sfxAcc > 0.08) { MiniSfx.I.play('paddle'); _sfxAcc = 0; }
           }
-        } else {
-          outer:
-          for (int rr = rr0 - 1; rr <= rr0 + 1; rr++) {
-            if (rr < 0 || rr >= brows) continue;
-            for (int cc = cc0 - 1; cc <= cc0 + 1; cc++) {
-              if (cc < 0 || cc >= bcols) continue;
-              final i = idx(cc, rr);
-              if (alive[i] == 0) continue;
-              final rx = bx0 + cc * cellW;
-              final ry = by0 + rr * cellH;
-              if (ball.x + 3.2 > rx && ball.x - 3.2 < rx + cellW &&
-                  ball.y + 3.2 > ry && ball.y - 3.2 < ry + cellH) {
-                final ox = math.min(ball.x + 3.2 - rx, rx + cellW - (ball.x - 3.2));
-                final oy = math.min(ball.y + 3.2 - ry, ry + cellH - (ball.y - 3.2));
-                if (ox < oy) ball.vx = -ball.vx;
-                else ball.vy = -ball.vy;
-                if (alive[i] == 2) {
-                  // 钢砖只反弹，不消除、不加分、不触发道具或分裂
-                  if (_sfxAcc > 0.06) { MiniSfx.I.play('steel'); _sfxAcc = 0; }
-                } else {
-                  final bomb = isBomb(i);
-                  _destroy(i, chain: (bomb && _chainBudget <= 0) || (i % 11 == 0), hitX: ball.x, hitY: ball.y);
-                  if (bomb && balls.length < maxBalls) {
-                    balls.add(MiniBall(ball.x, ball.y, ball.vx.abs() + 25, -70));
-                    balls.add(MiniBall(ball.x, ball.y, -ball.vx.abs() - 25, -70));
-                  }
-                  if (_sfxAcc > 0.055) {
-                    MiniSfx.I.play(bomb ? 'gold' : 'brick');
-                    _sfxAcc = 0;
-                  }
-                }
-                break outer;
-              }
-            }
-          }
+          break;
         }
-      }
-      if (!_burstDone && ball.y <= by0 + cellH * 2) _burst();
-      if (ball.vy > 0 && ball.y >= paddleY - 4 && ball.y <= paddleY + 14 &&
-          ball.x >= paddleX - 4 && ball.x <= paddleX + pw + 4) {
-        ball.y = paddleY - 5;
-        if (_magnetT > 0 && balls.where((b) => b.stuck).length < 3) {
-          ball.stuck = true;
-          message = '🧲 吸球 · 按 A 瞄准发球';
+        if (_shieldT > 0 && ball.y > ch - 6 && ball.vy > 0) {
+          ball.y = ch - 7;
+          ball.vy = -ball.vy.abs();
           MiniSfx.I.play('paddle');
-        } else {
-          final hit = ((ball.x - paddleX) / pw - 0.5).clamp(-0.5, 0.5);
-          final spd = math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy).clamp(100.0, 210.0);
-          final ang = hit * 1.35;
-          ball.vx = spd * math.sin(ang);
-          ball.vy = -spd * math.cos(ang);
-          if (_sfxAcc > 0.08) { MiniSfx.I.play('paddle'); _sfxAcc = 0; }
         }
+        if (ball.y > ch + 10) { balls.remove(ball); break; }
       }
-      if (_shieldT > 0 && ball.y > ch - 6 && ball.vy > 0) {
-        ball.y = ch - 7;
-        ball.vy = -ball.vy.abs();
-        MiniSfx.I.play('paddle');
-      }
-      if (ball.y > ch + 10) balls.remove(ball);
     }
 
     if (balls.isEmpty) {
@@ -777,7 +805,7 @@ class _BreakoutPainter extends CustomPainter {
     for (final ball in e.balls) {
       canvas.drawCircle(Offset(ball.x, ball.y), 3.2, ballPaint);
     }
-    if (e.stuck) {
+    if (e.hasStuckBall) {
       final tp = _cachedText(_powerCache, 'launch', '按 A / Space 发球',
           const TextStyle(color: Colors.white70, fontSize: 13));
       tp.paint(canvas, Offset((size.width - tp.width) / 2, 330));
