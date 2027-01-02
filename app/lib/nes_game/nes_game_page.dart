@@ -535,17 +535,15 @@ class _NesGamePageState extends State<NesGamePage> {
       NesWidgetType.startSelect => const Size(110, 48),
       NesWidgetType.macro => const Size(84, 48),
     };
-    final macroCount = _items.where((e) => e.type == NesWidgetType.macro).length;
     setState(() {
       _items.add(NesWidgetItem(
         id: id, type: type, btn: btn, macroId: macroId,
-        x: type == NesWidgetType.macro
-            ? ((nesCanvasBaseW - size.width) / 2 + ((macroCount % 3) - 1) * 92)
-                .clamp(0.0, nesCanvasBaseW - size.width)
-            : (nesCanvasBaseW - size.width) / 2,
-        y: type == NesWidgetType.macro
-            ? (320.0 - (macroCount ~/ 3) * 56).clamp(0.0, nesCanvasBaseH - size.height)
-            : 320,
+        x: GameControlAdd.placeNew(_items.length, w: size.width, h: size.height,
+            baseW: nesCanvasBaseW, baseH: nesCanvasBaseH,
+            isScreen: type == NesWidgetType.screen).x,
+        y: GameControlAdd.placeNew(_items.length, w: size.width, h: size.height,
+            baseW: nesCanvasBaseW, baseH: nesCanvasBaseH,
+            isScreen: type == NesWidgetType.screen).y,
         w: size.width, h: size.height,
       ));
     });
@@ -849,6 +847,7 @@ class _NesGamePageState extends State<NesGamePage> {
       Positioned.fill(child: child),
       Positioned.fill(
         child: Listener(
+          behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startDrag(e, item, scale, false),
           child: Container(decoration: BoxDecoration(
             border: Border.all(color: const Color(0xFF7CFC9B), width: 1.2),
@@ -864,15 +863,16 @@ class _NesGamePageState extends State<NesGamePage> {
         right: 0, top: 0,
         child: GestureDetector(
           onTap: () => _removeWidget(item),
-          child: Container(width: 18, height: 18, color: const Color(0xDDFF8A80),
+          child: Container(width: 26, height: 26, color: const Color(0xDDFF8A80),
             child: const Icon(Icons.close, size: 12, color: Colors.white)),
         ),
       ),
       Positioned(
         right: 0, bottom: 0,
         child: Listener(
+          behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startDrag(e, item, scale, true),
-          child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
+          child: Container(width: 28, height: 28, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),
       ),

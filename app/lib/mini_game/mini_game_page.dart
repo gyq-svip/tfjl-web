@@ -546,11 +546,11 @@ class _MiniGamePageState extends State<MiniGamePage> {
       _ => ArcadeCtlType.screen,
     };
     final it = ArcadeLayout.itemFor(t);
-    final cnt = _items.where((e) => e.type == t).length;
-    if (cnt > 0) {
-      it.x = (it.x + 26.0 * cnt).clamp(0.0, ArcadeLayout.baseW - it.w);
-      it.y = (it.y + 22.0 * cnt).clamp(0.0, ArcadeLayout.baseH - it.h);
-    }
+    final pos = GameControlAdd.placeNew(_items.length, w: it.w, h: it.h,
+      baseW: ArcadeLayout.baseW, baseH: ArcadeLayout.baseH,
+      isScreen: t == ArcadeCtlType.screen);
+    it.x = pos.x;
+    it.y = pos.y;
     setState(() => _items.add(it));
     await _persistLayout();
   }
@@ -655,7 +655,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('分数 ${_engine.score} · 最高 ${_engine.best} · '
                         '${_engine.kind == "breakout"
-                            ? "∞ 命 · 第 ${_engine.level} 关 · 第 ${(_engine as BreakoutEngine).wave} 波 · ${(_engine as BreakoutEngine).shapeName}"
+                            ? "∞ 命 · 砖 ${(_engine as BreakoutEngine).aliveBricks}"
                             : (_engine.kind == "tetris" ? "消行 ${_engine.extra} · 等级 ${_engine.level}"
                                 : (_engine.kind == "snake" ? "长度 ${_engine.extra + 3} · 等级 ${_engine.level}"
                                     : "最大块 ${_engine.extra}"))}',
@@ -695,6 +695,39 @@ class _MiniGamePageState extends State<MiniGamePage> {
                 ]),
               ),
             ),
+            // 打砖块关卡/波次/道具条：放在画面外，不遮挡游戏窗口
+            if (_engine.kind == 'breakout')
+              ValueListenableBuilder<int>(
+                valueListenable: _frameNotifier,
+                builder: (_, __, ___) {
+                  final b = _engine as BreakoutEngine;
+                  final powers = b.activePowerLabels;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xAA1A2038),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: const Color(0x66FFD24A), width: 0.8),
+                      ),
+                      child: Row(children: [
+                        Text('第 ${b.level} 关 · 第 ${b.wave} 波 · ${b.shapeName}',
+                            style: const TextStyle(color: Color(0xFFFFD24A), fontSize: 10.5, fontWeight: FontWeight.bold)),
+                        const Spacer(),
+                        Text('${b.balls.length} 球',
+                            style: const TextStyle(color: Color(0xFF7CFC9B), fontSize: 10.5)),
+                        if (powers.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Flexible(child: Text(powers.join(' '),
+                              style: const TextStyle(color: Color(0xFFCE93D8), fontSize: 9.5),
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        ],
+                      ]),
+                    ),
+                  );
+                },
+              ),
             // 编辑工具条（与街机页一致）
             if (_editing)
               Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -787,14 +820,14 @@ class _MiniGamePageState extends State<MiniGamePage> {
       Positioned(right: 0, top: 0,
         child: GestureDetector(
           onTap: () { setState(() => _items.remove(item)); _persistLayout(); },
-          child: Container(width: 18, height: 18, color: const Color(0xDDFF8A80),
+          child: Container(width: 26, height: 26, color: const Color(0xDDFF8A80),
             child: const Icon(Icons.close, size: 12, color: Colors.white)),
         )),
       Positioned(right: 0, bottom: 0,
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startDrag(e.localPosition, item, scale, true),
-          child: Container(width: 18, height: 18, color: const Color(0xDD4ECDC4),
+          child: Container(width: 28, height: 28, color: const Color(0xDD4ECDC4),
             child: const Icon(Icons.open_in_full, size: 10, color: Colors.white)),
         )),
     ]);

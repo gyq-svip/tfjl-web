@@ -101,6 +101,28 @@ class GameControlAdd {
     );
   }
 
+  /// 四端共用：新增控件落在画面中部可见区并自动错开，不再默认堆到最下面，
+  /// 与 NES 的「添加后直接拖到想放的位置」一致。
+  static ({double x, double y}) placeNew(
+    int existingCount, {
+    required double w,
+    required double h,
+    double baseW = 360,
+    double baseH = 620,
+    bool isScreen = false,
+  }) {
+    if (isScreen) return (x: (baseW - w) / 2, y: 8.0);
+    final slot = existingCount % 12;
+    final col = slot % 4;
+    final row = slot ~/ 4;
+    final x = (baseW - w) / 2 + (col - 1.5) * 62;
+    final y = 330.0 + row * 72.0 + (col % 2) * 12.0;
+    return (
+      x: x.clamp(0.0, baseW - w),
+      y: y.clamp(0.0, baseH - h),
+    );
+  }
+
   /// 四端共用：全屏 Overlay 捕获拖动/缩放，避免拖出控件范围后丢失 pointer move 导致位置错乱。
   /// [onUpdate] 回调 (dx, dy, finished)，dx/dy 为换算到 360x620 画布逻辑坐标的增量。
   static void startDrag(

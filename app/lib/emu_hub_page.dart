@@ -67,7 +67,7 @@ Future<void> switchEmulatorFromTitle(BuildContext context, String current) async
     _ => const ArcadeGamePage(),
   };
   Navigator.pushReplacement(context, PageRouteBuilder(
-    opaque: false,
+    opaque: true,
     pageBuilder: (_, __, ___) => page,
     transitionsBuilder: (_, a, __, child) =>
         FadeTransition(opacity: a, child: child),
@@ -80,7 +80,7 @@ Future<void> showEmuHubSheet(BuildContext context) async {
   Telemetry.I.enterPage('emu_hub');
   void open(Widget page) {
     Navigator.push(context, PageRouteBuilder(
-      opaque: false,
+      opaque: true,
       pageBuilder: (_, __, ___) => page,
       transitionsBuilder: (_, a, __, child) =>
           FadeTransition(opacity: a, child: child),

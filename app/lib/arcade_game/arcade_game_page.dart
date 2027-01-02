@@ -438,7 +438,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
     };
     if (page == null) return;
     await Navigator.pushReplacement(context, PageRouteBuilder(
-      opaque: false,
+      opaque: true,
       pageBuilder: (_, __, ___) => page,
       transitionsBuilder: (_, a, __, child) =>
           FadeTransition(opacity: a, child: child),
@@ -708,11 +708,12 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       _ => ArcadeCtlType.screen,
     };
     final it = _defaultItemFor(pick);
-    final cnt = _items.where((e) => e.type == pick).length;
+    final pos = GameControlAdd.placeNew(_items.length, w: it.w, h: it.h,
+      baseW: ArcadeLayout.baseW, baseH: ArcadeLayout.baseH,
+      isScreen: pick == ArcadeCtlType.screen);
     final item = ArcadeCtlItem(
       type: pick,
-      x: (it.x + 26.0 * cnt).clamp(0.0, ArcadeLayout.baseW - it.w),
-      y: (it.y + 18.0 * cnt).clamp(0.0, ArcadeLayout.baseH - it.h),
+      x: pos.x, y: pos.y,
       w: it.w, h: it.h,
     );
     setState(() {
@@ -850,7 +851,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           IconButton(tooltip: '选择本地游戏文件', icon: const Icon(Icons.folder_open, size: 20, color: Color(0xFF4ECDC4)),
             onPressed: _coreReady ? _pickLocalRom : null),
           IconButton(tooltip: '存档（3 个卡槽）', icon: const Icon(Icons.save, size: 20, color: Color(0xFFFFD24A)),
-            onPressed: _coreReady ? _saveMenu : null),
+            onPressed: _saveMenu),
           IconButton(tooltip: '声音开关', icon: Icon(_ctrl.soundOn ? Icons.volume_up : Icons.volume_off, size: 20),
             onPressed: _toggleSound),
           IconButton(tooltip: '更多设置（布局/摇杆/键盘/进度）', icon: const Icon(Icons.more_vert, size: 20),
@@ -901,6 +902,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       Positioned.fill(child: child),
       Positioned.fill(
         child: Listener(
+          behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startDrag(e, item, scale, false),
           child: Container(
             decoration: BoxDecoration(
@@ -921,7 +923,7 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
             setState(() => _items.remove(item));
             _persistLayout();
           },
-          child: Container(width: 22, height: 22,
+          child: Container(width: 26, height: 26,
             decoration: const BoxDecoration(color: Color(0xFFFF6B6B), shape: BoxShape.circle),
             child: const Icon(Icons.close, size: 14, color: Colors.white)),
         ),
@@ -929,8 +931,9 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       Positioned(
         right: 0, bottom: 0,
         child: Listener(
+          behavior: HitTestBehavior.opaque,
           onPointerDown: (e) => _startDrag(e, item, scale, true),
-          child: Container(width: 18, height: 18, color: const Color(0xFF7CFC9B),
+          child: Container(width: 28, height: 28, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),
       ),
