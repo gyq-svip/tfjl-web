@@ -205,7 +205,7 @@ Future<void> showEmuHubSheet(BuildContext context) async {
         card(
           emoji: '👾',
           title: '街机模拟器',
-          desc: '内置 4 款原创益智街机（打砖块 / 俄罗斯方块 / 贪吃蛇 / 2048），另支持 PGM 核心 + 游戏 zip 本地导入',
+          desc: '内置原创益智街机（打砖块 / 俄罗斯方块 / 华容道 / 推箱子），另支持 PGM 核心 + 游戏 zip 本地导入',
           tags: const ['内置原创街机', 'PGM 本地导入', '一键连招宏'],
           accent: const Color(0xFFFFB74D),
           page: const ArcadeGamePage(),

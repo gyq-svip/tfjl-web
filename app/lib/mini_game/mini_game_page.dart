@@ -13,14 +13,14 @@ import '../telemetry.dart';
 import 'mini_game_engines.dart';
 import 'mini_game_sfx.dart';
 
-/// 👾 街机模拟器内置原创益智游戏：打砖块 / 俄罗斯方块 / 贪吃蛇 / 2048
+/// 👾 街机模拟器内置原创益智游戏：打砖块 / 俄罗斯方块 / 华容道 / 推箱子
 /// 纯 Dart 原创绘制与合成音效，不含任何 ROM / BIOS / 第三方素材；
 /// 与 NES / GBA / 街机 PGM 共用同一套自定义控件布局（ArcadeLayout），
 /// 支持每个按键自由映射到当前游戏动作、3 存档卡槽、电脑键盘与 emu_play 埋点。
 class MiniGamePage extends StatefulWidget {
   const MiniGamePage({super.key, this.initialKind = 'breakout'});
 
-  final String initialKind; // breakout | tetris | snake | 2048
+  final String initialKind; // breakout | tetris | klotski | sokoban
 
   @override
   State<MiniGamePage> createState() => _MiniGamePageState();
@@ -32,7 +32,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
   static const String _tuneKey = 'tfjl_mini_tune_v1';
   static const String _keyMapKey = 'tfjl_mini_keymap_v1_';
   static const String _soundKey = 'tfjl_mini_sound_v1';
-  static const List<String> _kinds = ['breakout', 'tetris', 'snake', '2048'];
+  static const List<String> _kinds = ['breakout', 'tetris', 'klotski', 'sokoban'];
   static const List<String> _physKeys = [
     'left', 'right', 'up', 'down', 'A', 'B', 'X', 'Y', 'L', 'R', 'START', 'SELECT'
   ];
@@ -62,8 +62,15 @@ class _MiniGamePageState extends State<MiniGamePage> {
             'a': '旋转方块', 'b': '快速下落（硬降）', 'x': '加速下落（按住软降）',
             'start': '暂停 / 继续', 'select': '重新开始',
           },
+        'klotski' => const {
+            'up': '▲ 上 / 推块', 'down': '▼ 下 / 推块',
+            'left': '◀ 左 / 推块', 'right': '▶ 右 / 推块',
+            'a': '选中 / 切换块', 'b': '取消选中',
+            'start': '暂停 / 继续', 'select': '重新开始',
+          },
         _ => const {
-            'up': '▲ 上', 'down': '▼ 下', 'left': '◀ 左', 'right': '▶ 右',
+            'up': '▲ 上推', 'down': '▼ 下推', 'left': '◀ 左推', 'right': '▶ 右推',
+            'a': '重新开始 / 下一关', 'b': '撤销一步',
             'start': '暂停 / 继续', 'select': '重新开始',
           },
       };
@@ -79,8 +86,14 @@ class _MiniGamePageState extends State<MiniGamePage> {
             'a': ['A', 'up'], 'b': ['B'], 'x': ['X', 'down'],
             'start': ['START'], 'select': ['SELECT'],
           },
+        'klotski' => {
+            'up': ['up'], 'down': ['down'], 'left': ['left'], 'right': ['right'],
+            'a': ['A'], 'b': ['B'],
+            'start': ['START'], 'select': ['SELECT'],
+          },
         _ => {
             'up': ['up'], 'down': ['down'], 'left': ['left'], 'right': ['right'],
+            'a': ['A'], 'b': ['B'],
             'start': ['START'], 'select': ['SELECT'],
           },
       };
@@ -437,7 +450,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
           title: const Text('🎚 手感设置（球速 / 左右连移延迟）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'tune')),
         ListTile(dense: true, leading: const Icon(Icons.casino, color: Color(0xFFFFB74D)),
-          title: const Text('🎲 切换内置游戏（打砖块 / 俄罗斯方块 / 贪吃蛇 / 2048）', style: TextStyle(fontSize: 13)),
+          title: const Text('🎲 切换内置游戏（打砖块 / 俄罗斯方块 / 华容道 / 推箱子）', style: TextStyle(fontSize: 13)),
           onTap: () => Navigator.pop(ctx, 'game')),
         ListTile(dense: true, leading: const Icon(Icons.swap_horiz, color: Color(0xFF64B5F6)),
           title: const Text('🎮 切换模拟器（NES / GBA / 街机）', style: TextStyle(fontSize: 13)),
@@ -647,8 +660,9 @@ class _MiniGamePageState extends State<MiniGamePage> {
                         '${_engine.kind == "breakout"
                             ? "∞ 命 · 砖 ${(_engine as BreakoutEngine).aliveBricks}"
                             : (_engine.kind == "tetris" ? "消行 ${_engine.extra} · 等级 ${_engine.level}"
-                                : (_engine.kind == "snake" ? "长度 ${_engine.extra + 3} · 等级 ${_engine.level}"
-                                    : "最大块 ${_engine.extra}"))}',
+                                : (_engine.kind == "klotski"
+                                    ? "步数 ${_engine.extra} · 第 ${_engine.level} 关"
+                                    : "步数 ${_engine.extra} · 第 ${_engine.level} 关"))}',
                         style: const TextStyle(color: Colors.white, fontSize: 11.5)),
                     Text(_engine.message.isNotEmpty ? _engine.message : _engine.hint,
                         style: const TextStyle(color: Colors.white60, fontSize: 9.5),
@@ -771,13 +785,26 @@ class _MiniGamePageState extends State<MiniGamePage> {
               fit: BoxFit.contain, // 等比缩放居中，绝不把画面压扁或拉伸
               child: SizedBox(
                 width: 320, height: 400,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.45),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white24),
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerUp: (e) {
+                    if (_engine.kind == 'klotski') {
+                      final c = ((e.localPosition.dx - 40) / 60).floor();
+                      final r = ((e.localPosition.dy - 68) / 60).floor();
+                      if (c >= 0 && c < 4 && r >= 0 && r < 5) {
+                        _engine.onTapCell(c, r);
+                        _frameNotifier.value++;
+                      }
+                    }
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: CustomPaint(painter: _engine.painter()),
                   ),
-                  child: CustomPaint(painter: _engine.painter()),
                 ),
               ),
             ),

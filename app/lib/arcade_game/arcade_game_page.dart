@@ -469,10 +469,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
           child: Text('内置街机游戏（原创 · 点开即玩）',
             style: TextStyle(fontSize: 11, color: Color(0xFFFF8A80)))),
         for (final mini in const <Map<String, String>>[
-          {'label': '🧱 打砖块', 'desc': '∞ 命 · 12 种图形渐进 · 冲顶爆发多球 · 3 存档卡槽', 'kind': 'breakout'},
+          {'label': '🧱 打砖块', 'desc': '∞ 命 · 120 种图形 · 钢砖与道具 · 手动发球', 'kind': 'breakout'},
           {'label': '🟦 俄罗斯方块', 'desc': '落点投影 · 左右按一下只走一格 · 按 A 重开', 'kind': 'tetris'},
-          {'label': '🐍 贪吃蛇', 'desc': '十字键转向 · 吃食物变长 · 3 存档卡槽', 'kind': 'snake'},
-          {'label': '🔢 2048', 'desc': '十字键滑动合并 · 合成 2048', 'kind': '2048'},
+          {'label': '🀄 华容道', 'desc': '横刀立马 6 关 · 点块选中 + 十字键滑动 · 3 存档卡槽', 'kind': 'klotski'},
+          {'label': '📦 推箱子', 'desc': '经典 6 关 · 十字键推箱 · B 撤销 · 3 存档卡槽', 'kind': 'sokoban'},
         ])
           ListTile(dense: true,
             leading: const Icon(Icons.casino, size: 18, color: Color(0xFFFF8A80)),
@@ -1024,8 +1024,8 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
             for (final mini in const <Map<String, dynamic>>[
               {'label': '🧱 打砖块', 'kind': 'breakout', 'bg': 0xDDFF8A80, 'fg': 0xFF231622},
               {'label': '🟦 俄罗斯方块', 'kind': 'tetris', 'bg': 0xDD64B5F6, 'fg': 0xFF141B2B},
-              {'label': '🐍 贪吃蛇', 'kind': 'snake', 'bg': 0xDD7CFC9B, 'fg': 0xFF0E2418},
-              {'label': '🔢 2048', 'kind': '2048', 'bg': 0xDDFFD24A, 'fg': 0xFF2B2108},
+              {'label': '华容道', 'kind': 'klotski', 'bg': 0xDD7CFC9B, 'fg': 0xFF0E2418},
+              {'label': '推箱子', 'kind': 'sokoban', 'bg': 0xDDFFD24A, 'fg': 0xFF2B2108},
             ])
               ElevatedButton.icon(
                 onPressed: () => _openBuiltin(mini['kind'] as String),
