@@ -94,7 +94,7 @@ class BreakoutEngine extends MiniEngine {
   static const double cellH = 8.4;
   static const double paddleW = 150;
   static const double paddleY = 366;
-  static const int maxBalls = 160;
+  static const int maxBalls = 24; // 限制球数，避免指数膨胀与画面卡顿
 
   double paddleX = (cw - paddleW) / 2;
   double paddleSpeed = 520;
@@ -111,9 +111,12 @@ class BreakoutEngine extends MiniEngine {
   final Set<String> _held = {};
 
   double _slowT = 0, _fastT = 0, _wideT = 0, _shieldT = 0, _pierceT = 0, _score2xT = 0, _magnetT = 0;
+  double _multiCooldown = 0;
+  int _chainBudget = 0; // 每次冲顶连锁的消除预算，防止瞬间清屏
 
   int get totalBricks => bcols * brows;
-  int get aliveBricks => _aliveCount;
+  int get aliveBricks => _aliveCount; // 可破坏砖数
+  int get steelBricks => alive.where((v) => v == 2).length; // 打不掉的钢砖数
   bool get burstDone => _burstDone;
   bool get stuck => balls.isNotEmpty && balls.every((b) => b.stuck);
   double get speedFactor => 1.0 + (level - 1).clamp(0, 100) * 0.008; // 每关只 +0.8%
@@ -143,10 +146,10 @@ class BreakoutEngine extends MiniEngine {
   static int colorIdx(int i, int level) => (i * 7 + level * 3 + i ~/ bcols) % 8;
   static int glyphIdx(int i, int level) => (i * 11 + level * 5 + (i ~/ bcols) * 3) % 12;
 
-  /// 约每 23 块随机出 1 块道具砖，种类随砖块与关卡变化
+  /// 约每 71 块随机出 1 块道具砖，避免道具过密导致瞬间通关
   static MiniPower? powerAt(int i, int level) {
     final h = (i * 2654435761 + level * 40503) & 0xFFFFFFFF;
-    if (h % 23 != 0) return null;
+    if (h % 71 != 0) return null;
     return MiniPower.values[((h >> 5) % 9)];
   }
 
@@ -344,59 +347,89 @@ class BreakoutEngine extends MiniEngine {
     alive = List<int>.filled(totalBricks, 0);
     final p = (level - 1) % shapeNames.length;
     final tier = (level - 1) ~/ shapeNames.length; // 每 120 关才升一档
-    int count = 0;
     for (int r = 0; r < brows; r++) {
       for (int c = 0; c < bcols; c++) {
-        if (_brickAt(r, c, p, tier)) {
-          alive[idx(c, r)] = 1;
-          count++;
-        }
+        if (_brickAt(r, c, p, tier)) alive[idx(c, r)] = 1;
       }
     }
-    if (count < 40) {
-      // 兜底：保证每关都有足够砖块
+    // 钢砖（打不掉）：第 9 关起逐步出现，横排始终留 3~5 格入口缺口，越后面越难
+    final steelRows = level < 9 ? 0 : (level < 21 ? 1 : (level < 41 ? 2 : 3));
+    final gapW = level < 21 ? 5 : (level < 41 ? 4 : 3);
+    for (int k = 0; k < steelRows; k++) {
+      final r = [10, 20, 27][k];
+      final gapStart = ((level * 7 + k * 11) % (bcols - gapW - 2)) + 1;
+      for (int c = 0; c < bcols; c++) {
+        if (c >= gapStart && c < gapStart + gapW) continue;
+        alive[idx(c, r)] = 2;
+      }
+    }
+    if (level >= 21) {
+      final scatter = ((level - 21) ~/ 10).clamp(0, 8) + 2;
+      for (int k = 0; k < scatter; k++) {
+        final h = (k * 2654435761 + level * 40503) & 0xFFFFFFFF;
+        final c = 1 + (h % (bcols - 2));
+        final r = 4 + ((h >> 8) % (brows - 8));
+        if (alive[idx(c, r)] == 1) alive[idx(c, r)] = 2;
+      }
+    }
+    _aliveCount = alive.where((v) => v == 1).length;
+    if (_aliveCount < 40) {
       for (int r = 4; r < 22; r++) {
-        for (int c = 2; c < bcols - 2; c++) {
-          if (alive[idx(c, r)] == 0 && (r + c) % 3 == 0) { alive[idx(c, r)] = 1; count++; }
+        for (int c = 2; c < bcols - 2 && _aliveCount < 60; c++) {
+          if (alive[idx(c, r)] == 0 && (r + c) % 3 == 0) {
+            alive[idx(c, r)] = 1;
+            _aliveCount++;
+          }
         }
       }
     }
-    _aliveCount = count;
     _chain.clear();
     _burstDone = false;
     wave = 0;
   }
 
   void _launch() {
-    for (final b in balls) {
-      if (b.stuck) {
-        b.stuck = false;
-        b.vx = 105 * ballFactor * speedFactor;
-        b.vy = -145 * ballFactor * speedFactor;
-      }
+    final held = balls.where((b) => b.stuck).toList();
+    if (held.isEmpty) return;
+    final s = 145 * ballFactor * speedFactor;
+    final pw = curPaddleW;
+    for (int k = 0; k < held.length; k++) {
+      final b = held[k];
+      // 多个球扇形分散发射，避免完全重叠看起来只有 1 个球
+      final t = held.length == 1 ? 0.0 : (k / (held.length - 1) - 0.5) * 1.5;
+      b.stuck = false;
+      b.vx = s * math.sin(t);
+      b.vy = -s * math.cos(t);
+      b.x = (paddleX + pw / 2 + (k - (held.length - 1) / 2) * 9).clamp(4.0, cw - 4.0);
+      b.y = paddleY - 8;
     }
+    MiniSfx.I.play('paddle');
   }
 
   void _applyPower(MiniPower p, double x, double y) {
+    // 同时只保留一种限时道具，不叠加放大
+    _slowT = _fastT = _wideT = _shieldT = _pierceT = _score2xT = _magnetT = 0;
     switch (p) {
       case MiniPower.multiBall:
-        final n = math.min(8, balls.length.clamp(1, 8));
-        for (int k = 0; k < n && balls.length < maxBalls; k++) {
-          final ang = -0.9 + k * 0.25;
+        // 每次最多 +2 球，带冷却，球数上限 24
+        if (_multiCooldown > 0 || balls.length >= 12) return;
+        _multiCooldown = 2.0;
+        for (int k = 0; k < 2 && balls.length < maxBalls; k++) {
+          final ang = k == 0 ? -0.35 : 0.35;
           final spd = 145 * curVelMul;
           balls.add(MiniBall(x, y, spd * math.sin(ang), -spd * math.cos(ang)));
         }
-      case MiniPower.slow: _slowT = 7.0; _fastT = 0;
-      case MiniPower.fast: _fastT = 5.0; _slowT = 0;
-      case MiniPower.wide: _wideT = 12.0;
-      case MiniPower.shield: _shieldT = 10.0;
-      case MiniPower.pierce: _pierceT = 6.0;
-      case MiniPower.score2x: _score2xT = 12.0;
-      case MiniPower.magnet: _magnetT = 10.0;
+      case MiniPower.slow: _slowT = 4.0;
+      case MiniPower.fast: _fastT = 3.0;
+      case MiniPower.wide: _wideT = 6.0;
+      case MiniPower.shield: _shieldT = 4.5;
+      case MiniPower.pierce: _pierceT = 2.5;
+      case MiniPower.score2x: _score2xT = 5.0;
+      case MiniPower.magnet: _magnetT = 4.0;
       case MiniPower.bomb:
         final cc = ((x - bx0) / cellW).round(), rr = ((y - by0) / cellH).round();
-        for (int dr = -2; dr <= 2; dr++) {
-          for (int dc = -2; dc <= 2; dc++) {
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
             final nc = cc + dc, nr = rr + dr;
             if (nc >= 0 && nc < bcols && nr >= 0 && nr < brows) _chain.add(idx(nc, nr));
           }
@@ -407,7 +440,7 @@ class BreakoutEngine extends MiniEngine {
   }
 
   bool _destroy(int i, {bool chain = true, double? hitX, double? hitY}) {
-    if (i < 0 || i >= totalBricks || alive[i] == 0) return false;
+    if (i < 0 || i >= totalBricks || alive[i] != 1) return false; // 钢砖(2)与空格(0)都打不掉
     alive[i] = 0;
     _aliveCount--;
     score += (_score2xT > 0 ? 4 : 2);
@@ -430,7 +463,8 @@ class BreakoutEngine extends MiniEngine {
     _burstDone = true;
     _burstCooldown = 2.2;
     wave += 1;
-    final n = (30 + level * 2).clamp(30, 56);
+    final n = (10 + level).clamp(10, 18);
+    _chainBudget = 48;
     for (int k = 0; k < n && balls.length < maxBalls; k++) {
       final x = bx0 + ((k % bcols) + 0.5) * cellW;
       final y = by0 + cellH * 1.2 + (k % 3) * 3;
@@ -467,10 +501,18 @@ class BreakoutEngine extends MiniEngine {
     _shieldT = math.max(0, _shieldT - dt);
     _pierceT = math.max(0, _pierceT - dt);
     _score2xT = math.max(0, _score2xT - dt);
-    _magnetT = math.max(0, _magnetT - dt);
+    _multiCooldown = math.max(0, _multiCooldown - dt);
     final pw = curPaddleW;
+    // 磁铁到期后自动把仍粘着的球全部发出，避免「有的球接到了发不出去」
+    final wasMagnet = _magnetT > 0;
+    _magnetT = math.max(0, _magnetT - dt);
+    if (wasMagnet && _magnetT <= 0 && stuck) _launch();
     if (stuck) {
-      for (final ball in balls) { ball.x = paddleX + pw / 2; ball.y = paddleY - 8; }
+      final held = balls.where((b) => b.stuck).toList();
+      for (int k = 0; k < held.length; k++) {
+        held[k].x = (paddleX + pw / 2 + (k - (held.length - 1) / 2) * 9).clamp(4.0, cw - 4.0);
+        held[k].y = paddleY - 8;
+      }
     }
     if (_held.contains('left')) paddleX = (paddleX - paddleSpeed * dt).clamp(0.0, cw - pw);
     if (_held.contains('right')) paddleX = (paddleX + paddleSpeed * dt).clamp(0.0, cw - pw);
@@ -482,9 +524,10 @@ class BreakoutEngine extends MiniEngine {
       _burstCooldown -= dt;
       if (_burstCooldown <= 0) _burstDone = false;
     }
-    for (int k = 0; k < 16 && _chain.isNotEmpty; k++) {
+    for (int k = 0; k < 8 && _chain.isNotEmpty && _chainBudget > 0; k++) {
+      _chainBudget--;
       final i = _chain.removeLast();
-      if (_destroy(i, chain: _burstDone) && _sfxAcc > 0.06) {
+      if (_destroy(i, chain: false) && _sfxAcc > 0.06) {
         MiniSfx.I.play('brick');
         _sfxAcc = 0;
       }
@@ -504,11 +547,17 @@ class BreakoutEngine extends MiniEngine {
       if (cc0 >= 0 && cc0 < bcols && rr0 >= 0 && rr0 < brows) {
         if (_pierceT > 0) {
           final i = idx(cc0, rr0);
-          if (alive[i] != 0) {
+          if (alive[i] == 2) {
+            // 穿透球也打不掉钢砖：反弹
+            ball.vx = -ball.vx;
+            ball.vy = -ball.vy;
+            if (_sfxAcc > 0.06) { MiniSfx.I.play('steel'); _sfxAcc = 0; }
+          } else if (alive[i] == 1) {
             _destroy(i, chain: true, hitX: ball.x, hitY: ball.y);
             if (_sfxAcc > 0.05) { MiniSfx.I.play('brick'); _sfxAcc = 0; }
           }
         } else {
+          outer:
           for (int rr = rr0 - 1; rr <= rr0 + 1; rr++) {
             if (rr < 0 || rr >= brows) continue;
             for (int cc = cc0 - 1; cc <= cc0 + 1; cc++) {
@@ -523,17 +572,22 @@ class BreakoutEngine extends MiniEngine {
                 final oy = math.min(ball.y + 3.2 - ry, ry + cellH - (ball.y - 3.2));
                 if (ox < oy) ball.vx = -ball.vx;
                 else ball.vy = -ball.vy;
-                final bomb = isBomb(i);
-                _destroy(i, chain: _burstDone || bomb || (i % 3 == 0), hitX: ball.x, hitY: ball.y);
-                if (bomb && balls.length < maxBalls) {
-                  balls.add(MiniBall(ball.x, ball.y, ball.vx.abs() + 25, -70));
-                  balls.add(MiniBall(ball.x, ball.y, -ball.vx.abs() - 25, -70));
+                if (alive[i] == 2) {
+                  // 钢砖只反弹，不消除、不加分、不触发道具或分裂
+                  if (_sfxAcc > 0.06) { MiniSfx.I.play('steel'); _sfxAcc = 0; }
+                } else {
+                  final bomb = isBomb(i);
+                  _destroy(i, chain: (bomb && _chainBudget <= 0) || (i % 11 == 0), hitX: ball.x, hitY: ball.y);
+                  if (bomb && balls.length < maxBalls) {
+                    balls.add(MiniBall(ball.x, ball.y, ball.vx.abs() + 25, -70));
+                    balls.add(MiniBall(ball.x, ball.y, -ball.vx.abs() - 25, -70));
+                  }
+                  if (_sfxAcc > 0.055) {
+                    MiniSfx.I.play(bomb ? 'gold' : 'brick');
+                    _sfxAcc = 0;
+                  }
                 }
-                if (_sfxAcc > 0.055) {
-                  MiniSfx.I.play(bomb ? 'gold' : 'brick');
-                  _sfxAcc = 0;
-                }
-                break;
+                break outer;
               }
             }
           }
@@ -543,7 +597,7 @@ class BreakoutEngine extends MiniEngine {
       if (ball.vy > 0 && ball.y >= paddleY - 4 && ball.y <= paddleY + 14 &&
           ball.x >= paddleX - 4 && ball.x <= paddleX + pw + 4) {
         ball.y = paddleY - 5;
-        if (_magnetT > 0) {
+        if (_magnetT > 0 && balls.where((b) => b.stuck).length < 3) {
           ball.stuck = true;
           message = '🧲 吸球 · 按 A 瞄准发球';
           MiniSfx.I.play('paddle');
@@ -568,7 +622,8 @@ class BreakoutEngine extends MiniEngine {
       balls.add(MiniBall(paddleX + pw / 2, paddleY - 8, 105, -145, true));
       message = '∞ 命 · 按 A 发球';
     }
-    if (_aliveCount <= 0) {
+    if (_aliveCount <= 0 || !alive.contains(1)) {
+      _aliveCount = 0;
       level += 1;
       _makeBricks();
       balls
@@ -608,7 +663,7 @@ class BreakoutEngine extends MiniEngine {
     final raw = d['bricks'] as List<dynamic>?;
     if (raw != null && raw.length == totalBricks) {
       alive = raw.map((v) => (v as num).toInt()).toList();
-      _aliveCount = alive.where((v) => v != 0).length;
+      _aliveCount = alive.where((v) => v == 1).length;
     } else {
       _makeBricks();
     }
@@ -652,6 +707,18 @@ class _BreakoutPainter extends CustomPainter {
       final col = power != null ? power.color : (bomb ? const Color(0xFFFFE57F) : _breakoutPalette[ci]);
       final rect = Rect.fromLTWH(rx + 0.5, ry + 0.5,
           BreakoutEngine.cellW - 1.2, BreakoutEngine.cellH - 1.2);
+      if (e.alive[i] == 2) {
+        // 钢砖：金属灰 + 斜纹 + 铆钉，明确表示打不掉
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(1.2)),
+          box..color = const Color(0xFF6E7B91));
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(1.2)),
+          Paint()..style = PaintingStyle.stroke..color = const Color(0xFFCFD8E6)..strokeWidth = 0.8);
+        canvas.drawLine(Offset(rx + 2, ry + BreakoutEngine.cellH - 2),
+            Offset(rx + BreakoutEngine.cellW - 2, ry + 2),
+            Paint()..color = const Color(0xAA3A4558)..strokeWidth = 1.0);
+        canvas.drawCircle(Offset(rx + 2.5, ry + 2.5), 0.9, Paint()..color = const Color(0xFFE8EDF5));
+        continue;
+      }
       canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(1.5)), box..color = col);
       if (power != null) {
         // 特殊道具砖：白色描边 + 道具字样

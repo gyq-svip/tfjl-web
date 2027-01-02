@@ -45,7 +45,6 @@ class _MiniGamePageState extends State<MiniGamePage> {
   final ValueNotifier<int> _frameNotifier = ValueNotifier<int>(0);
   Timer? _timer;
   Timer? _turboTimer;
-  OverlayEntry? _dragLayer;
   final Set<String> _activePhysical = {};
   DateTime _lastTick = DateTime.now();
   double _ballFactor = 0.85;
@@ -102,7 +101,6 @@ class _MiniGamePageState extends State<MiniGamePage> {
   void dispose() {
     _timer?.cancel();
     _turboTimer?.cancel();
-    _dragLayer?.remove();
     _frameNotifier.dispose();
     super.dispose();
   }
@@ -555,32 +553,24 @@ class _MiniGamePageState extends State<MiniGamePage> {
     await _persistLayout();
   }
 
-  void _startDrag(Offset pointerStart, ArcadeCtlItem item, double scale, bool resize) {
-    final startSize = Size(item.w, item.h);
-    final start = Offset(item.x, item.y);
-    late final Listener listener;
-    listener = Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerMove: (e) {
-        final dx = (e.localPosition.dx - pointerStart.dx) / scale;
-        final dy = (e.localPosition.dy - pointerStart.dy) / scale;
+  ControlDrag? _drag;
+
+  ControlDrag _beginDrag(PointerDownEvent e, ArcadeCtlItem item, double scale, bool resize) {
+    final sx = item.x, sy = item.y, sw = item.w, sh = item.h;
+    return GameControlAdd.beginDrag(e, scale,
+      onUpdate: (dx, dy, finished) {
+        if (!mounted) return;
+        if (finished) { _persistLayout(); return; }
         setState(() {
           if (resize) {
-            item.w = (startSize.width + dx).clamp(34, 340);
-            item.h = (startSize.height + dy).clamp(28, 480);
+            item.w = (sw + dx).clamp(34.0, ArcadeLayout.baseW - item.x);
+            item.h = (sh + dy).clamp(28.0, ArcadeLayout.baseH - item.y);
           } else {
-            item.x = (start.dx + dx).clamp(0, ArcadeLayout.baseW - item.w);
-            item.y = (start.dy + dy).clamp(0, ArcadeLayout.baseH - item.h);
+            item.x = (sx + dx).clamp(0.0, ArcadeLayout.baseW - item.w);
+            item.y = (sy + dy).clamp(0.0, ArcadeLayout.baseH - item.h);
           }
         });
-      },
-      onPointerUp: (_) { _persistLayout(); _dragLayer?.remove(); _dragLayer = null; },
-      onPointerCancel: (_) { _persistLayout(); _dragLayer?.remove(); _dragLayer = null; },
-      child: const SizedBox.expand(),
-    );
-    _dragLayer?.remove();
-    _dragLayer = OverlayEntry(builder: (_) => listener);
-    Overlay.of(context).insert(_dragLayer!);
+      });
   }
 
   void _startTurbo(String phys) {
@@ -715,7 +705,7 @@ class _MiniGamePageState extends State<MiniGamePage> {
                         Text('第 ${b.level} 关 · 第 ${b.wave} 波 · ${b.shapeName}',
                             style: const TextStyle(color: Color(0xFFFFD24A), fontSize: 10.5, fontWeight: FontWeight.bold)),
                         const Spacer(),
-                        Text('${b.balls.length} 球',
+                        Text('${b.balls.length} 球${b.steelBricks > 0 ? ' · 钢 ${b.steelBricks}' : ''}',
                             style: const TextStyle(color: Color(0xFF7CFC9B), fontSize: 10.5)),
                         if (powers.isNotEmpty) ...[
                           const SizedBox(width: 6),
@@ -809,7 +799,10 @@ class _MiniGamePageState extends State<MiniGamePage> {
       Positioned.fill(
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => _startDrag(e.localPosition, item, scale, false),
+          onPointerDown: (e) => _drag = _beginDrag(e, item, scale, false),
+          onPointerMove: (e) => _drag?.move(e),
+          onPointerUp: (_) { _drag?.end(); _drag = null; },
+          onPointerCancel: (_) { _drag?.end(); _drag = null; },
           child: Container(decoration: BoxDecoration(
             border: Border.all(color: const Color(0xFF7CFC9B), width: 1.2),
           ), alignment: Alignment.topLeft,
@@ -826,7 +819,10 @@ class _MiniGamePageState extends State<MiniGamePage> {
       Positioned(right: 0, bottom: 0,
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => _startDrag(e.localPosition, item, scale, true),
+          onPointerDown: (e) => _drag = _beginDrag(e, item, scale, true),
+          onPointerMove: (e) => _drag?.move(e),
+          onPointerUp: (_) { _drag?.end(); _drag = null; },
+          onPointerCancel: (_) { _drag?.end(); _drag = null; },
           child: Container(width: 28, height: 28, color: const Color(0xDD4ECDC4),
             child: const Icon(Icons.open_in_full, size: 10, color: Colors.white)),
         )),

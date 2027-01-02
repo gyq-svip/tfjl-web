@@ -123,34 +123,27 @@ class GameControlAdd {
     );
   }
 
-  /// 四端共用：全屏 Overlay 捕获拖动/缩放，避免拖出控件范围后丢失 pointer move 导致位置错乱。
-  /// [onUpdate] 回调 (dx, dy, finished)，dx/dy 为换算到 360x620 画布逻辑坐标的增量。
-  static void startDrag(
-    BuildContext context, {
-    required Offset startGlobal,
-    required double scale,
+  /// 四端共用：在一次指针手势内直接由原 Listener 接管 down/move/up。
+  /// 注意：不能在 onPointerDown 里插入全屏 Overlay —— Flutter 会把该指针的
+  /// move/up 继续派发给最初命中的 RenderObject，新 Overlay 收不到任何事件。
+  static ControlDrag beginDrag(
+    PointerDownEvent e,
+    double scale, {
     required void Function(double dx, double dy, bool finished) onUpdate,
-  }) {
-    OverlayEntry? entry;
-    entry = OverlayEntry(
-      builder: (_) => Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerMove: (e) => onUpdate(
-          (e.position.dx - startGlobal.dx) / scale,
-          (e.position.dy - startGlobal.dy) / scale,
-          false,
-        ),
-        onPointerUp: (_) {
-          onUpdate(0, 0, true);
-          entry?.remove();
-        },
-        onPointerCancel: (_) {
-          onUpdate(0, 0, true);
-          entry?.remove();
-        },
-        child: const SizedBox.expand(),
-      ),
-    );
-    Overlay.of(context).insert(entry);
-  }
+  }) => ControlDrag(e.position, scale, onUpdate);
+}
+
+class ControlDrag {
+  ControlDrag(this.startGlobal, this.scale, this.onUpdate);
+  final Offset startGlobal;
+  final double scale;
+  final void Function(double dx, double dy, bool finished) onUpdate;
+
+  void move(PointerMoveEvent e) => onUpdate(
+        (e.position.dx - startGlobal.dx) / scale,
+        (e.position.dy - startGlobal.dy) / scale,
+        false,
+      );
+
+  void end() => onUpdate(0, 0, true);
 }

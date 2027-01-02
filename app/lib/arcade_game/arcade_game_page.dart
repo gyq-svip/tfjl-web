@@ -746,9 +746,11 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
     _persistLayout();
   }
 
-  void _startDrag(PointerDownEvent e, ArcadeCtlItem item, double scale, bool resize) {
+  ControlDrag? _drag;
+
+  ControlDrag _beginDrag(PointerDownEvent e, ArcadeCtlItem item, double scale, bool resize) {
     final sx = item.x, sy = item.y, sw = item.w, sh = item.h;
-    GameControlAdd.startDrag(context, startGlobal: e.position, scale: scale,
+    return GameControlAdd.beginDrag(e, scale,
       onUpdate: (dx, dy, finished) {
         if (!mounted) return;
         if (finished) { _persistLayout(); return; }
@@ -903,7 +905,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
       Positioned.fill(
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => _startDrag(e, item, scale, false),
+          onPointerDown: (e) => _drag = _beginDrag(e, item, scale, false),
+          onPointerMove: (e) => _drag?.move(e),
+          onPointerUp: (_) { _drag?.end(); _drag = null; },
+          onPointerCancel: (_) { _drag?.end(); _drag = null; },
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
@@ -932,7 +937,10 @@ class _ArcadeGamePageState extends State<ArcadeGamePage> {
         right: 0, bottom: 0,
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => _startDrag(e, item, scale, true),
+          onPointerDown: (e) => _drag = _beginDrag(e, item, scale, true),
+          onPointerMove: (e) => _drag?.move(e),
+          onPointerUp: (_) { _drag?.end(); _drag = null; },
+          onPointerCancel: (_) { _drag?.end(); _drag = null; },
           child: Container(width: 28, height: 28, color: const Color(0xFF7CFC9B),
             child: const Icon(Icons.drag_handle, size: 12, color: Color(0xFF07231F))),
         ),
